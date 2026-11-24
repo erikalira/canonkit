@@ -83,3 +83,125 @@ A usuária instalou as skills com `npx skills add a2ui-project/a2ui` (CLI `skill
 - **Oferta casada:** no fim, um prompt "uma vez só" oferece instalar `find-skills`, com Yes como padrão. Provavelmente um contra-exemplo: o canonkit não deveria instalar nada que não foi pedido.
 
 Owners: **Archie** para o formato da instalação (é contrato público do canonkit) e **Gard** para a avaliação de risco e para os symlinks. Entrega: a mesma seção de resultado, separada da do A2UI.
+
+## Resultado da pergunta extra (2026-11-24, Archie e Gard)
+
+Os dois rodaram em paralelo, só leitura, em `opus`/`high` por pedido da usuária. O `canonkit models show` indicava Archie em opus/medium e Gard em sonnet/medium. Nenhum host de rede foi negado. Os dois leram `skills.sh` e `raw.githubusercontent.com` via WebFetch. Nenhum montou uma sonda empírica: não havia a ferramenta Write, e a análise vem do código e dos testes existentes.
+
+**Veredito: manter o formato atual do `canonkit install`** (uma cópia por harness, lista fixa de 4 harnesses, sem oferta casada). Não adotar symlink, nem como opção. Nada bloqueia, e nenhum risco urgente ou segredo exposto. O que vale aproveitar do `skills` CLI é pouco e pontual (lista abaixo). As duas skills "Med Risk" são decisão da usuária, com o Gard aconselhando.
+
+### 1. Diretório canônico com symlinks: não adotar (Archie e Gard concordam)
+
+- Recusar link é regra de segurança deliberada e testada. A gravação global faz `lstat` em cada componente do caminho e recusa symlink ou junction (`bin/install-manifest.js:70-81`, `bin/security.js:123-133`). A escrita atômica repete a checagem antes do `rename` (`bin/install-manifest.js:93-106`). Os packs fazem o mesmo (`bin/stack-packs.js:58-59`). Há testes para HOME ligado por link e para junction (`test/e2e/cli-hooks.test.js:626-636`, `test/e2e/uninstall.test.js:374-387`).
+- A deduplicação já existe onde ela importa: `~/.agents/skills` é uma entrada só, com donos `[codex, opencode]` (`bin/cli.js:2401-2405`, `:4240`). Claude e Copilot só leem o próprio diretório. Os agentes não admitem link, porque o formato muda por harness (`.md`, `.toml`, `.agent.md`, `bin/cli.js:4232`).
+- O manifesto guarda um ID e um hash por arquivo físico (`bin/cli.js:4237-4243`). É isso que detecta cópia editada, gera o `.local.bak` (`bin/install-manifest.js:386-390`) e permite desinstalar por entrada. Com link, o alvo passa a ser controlado por outra ferramenta.
+- A sandbox foi verificada: o Bash lê `~/.claude/skills/orchestrate/SKILL.md`, que é cópia real, e não lê `~/.claude/skills/a2ui/SKILL.md`, porque o alvo fica em `~/.agents`. Com link, shell e hooks perderiam a leitura das skills do canonkit.
+- No Windows, symlink de diretório exige privilégio ou modo desenvolvedor (https://nodejs.org/api/fs.html#fssymlinktarget-path-type-callback). Os testes já pulam em EPERM. Uma opção a mais dobraria a matriz de CI.
+- Sinal para reavaliar (inferência): surgir um harness que só leia um caminho canônico compartilhado.
+
+### 2. Escolha de agentes: não trazer os 79 alvos (Archie)
+
+Lista fixa com o menu desmarcado (`bin/cli.js:452-478`, `docs/install.md:35-41`). O OpenCode fica fora de propósito, por causa do fallback para `~/.claude/CLAUDE.md`. Formatos que ninguém testa virariam promessa falsa. Ideia opcional (MEDIUM; Pixie para o menu, Archie para o contrato): mostrar "(detectado)" ao lado de Claude, Codex e Copilot, **sem pré-marcar**. Pré-marcar mudaria o contrato documentado, e o OpenCode nunca entraria.
+
+### 3. Avaliação de risco antes de instalar (Gard)
+
+- **Seria teatro:** nota Snyk/Socket para specialists e packs, que saem do próprio pacote, publicado com `--provenance --ignore-scripts` (`.github/workflows/release.yml:181`). Não chamar serviço externo no install nem bloquear por nota de terceiro.
+- **Ajudaria:**
+  - (a) O equivalente útil ao aviso "full agent permissions": mostrar o `access` de cada agente antes de gravar e avisar que no Codex, OpenCode e Copilot o agente é instalado sem restrição (`docs/install.md:621,634`). MEDIUM (saída do install = contrato público): Archie para o formato, Bob implementa, Gard revisa.
+  - (b) Ferramentas de terceiros já estão bem cobertas: pin, `--ignore-scripts` e `--only-binary` (`docs/tools.md:64,70,77`), mais comando, locais e confirmação (`docs/install.md:88-96`). No máximo, uma linha sobre rodar um binário de terceiro com os privilégios da usuária e comparar a versão detectada com o pin. LOW, Bob.
+  - (c) Documentar `npx canonkit@<versão>` e `npm audit signatures`. LOW, Spencer.
+
+### 4. Oferta casada: contra-exemplo (Archie e Gard)
+
+O CLI deles oferece, dentro de uma instalação já aprovada, um item não pedido com Yes como padrão, e esse item serve para instalar mais itens. O análogo no canonkit é aceitável: Graphify e OpenSpec só vêm pré-marcados se o binário já existe, e uma ferramenta ausente é pulada com instruções, nunca instalada (`bin/cli.js:509`, `:527-529`, `:545-553`). A linha existe no código, mas não está escrita. Regra proposta, a ser redigida pelo Spencer e aprovada pelo Archie (LOW): *"O canonkit instala e executa apenas o que a pessoa escolheu nesta execução; nunca oferece um item fora do pedido, e só pré-seleciona o que já está presente na máquina, sem baixar, instalar ou executar código novo."* Fitness function: um teste de menu afirmando que uma ferramenta ausente nunca vem pré-marcada.
+
+### 5. Convivência com o `skills` CLI (já coberta, com lacunas pequenas)
+
+- **(a) Destino de skill do core é symlink de outra ferramenta:** o preflight valida todos os destinos antes de gravar (`bin/cli.js:922-924`) e aborta; pela leitura do código, `--dry-run` também mostra a recusa. Lacuna: a mensagem é "Security destination contains a symbolic link or junction", sem o caminho (`bin/security.js:130-132`).
+- **(b) O mesmo diretório físico:** só ocorre via link e cai em (a). Cenário realista (inferência): `npx skills add erikalira/canonkit -g` criaria `~/.agents/skills/orchestrate` real e `~/.claude/skills/orchestrate` como link. `install --claude` recusaria. `install --codex` sobrescreveria, com `.local.bak`, e deixaria o lock do `skills` CLI divergente.
+- **(c) Entradas alheias:** `reference` só grava nomes de `skills/` e `write` recusa caminhos fora do catálogo (`bin/install-manifest.js:356`). `uninstall` só percorre o manifesto e só remove diretório vazio (`:452`, `:482`, `:521-526`). Os links `a2ui*` ficam intactos.
+- Lacunas:
+  - `reference` não tem preflight (`bin/cli.js:4351-4357`, `2337-2364`): grava os blocos e só depois falha nas skills. Rodar de novo completa.
+  - Nenhum teste cobre um symlink no destino de uma skill do core.
+  - `doctor` não verifica skills (`bin/cli.js:2828-3141`): uma skill do core trocada por link ou por cópia de terceiro passa despercebida.
+  - `docs/install.md:1333` sugere que `~/.agents/skills` é só do canonkit.
+
+### 6. As duas skills "Med Risk" (Gard; a decisão é da usuária)
+
+O achado do Snyk é o mesmo nas duas: W011, "Third-party content exposure (indirect prompt injection risk)", nota 0.10 (https://skills.sh/vercel-labs/skills/find-skills/security/snyk, https://skills.sh/a2ui-project/a2ui/a2ui-migration/security/snyk). Gen e Socket deram "Pass" para a `find-skills`.
+
+- **`find-skills`: recomenda remover** (risco MEDIUM, ação LOW).
+  - A descrição dispara com qualquer "how do I do X", então fica ativa em quase toda sessão.
+  - O corpo manda rodar `npx skills add <owner/repo@skill> -g -y`: instala no global, pula a confirmação e não fixa versão.
+  - Escolhe skill por popularidade, não por revisão.
+  - Contorna "não instalar o que não foi pedido" e o roteamento de dependência que executa código para o Gard.
+  - Continuam valendo o prompt de permissão do Bash e a allowlist de rede.
+- **`a2ui-migration`: manter só se houver uma migração de A2UI em vista**, e de preferência no projeto (LOW). O gatilho é estreito. Mas a seção "Adding a case" manda gravar `references/...` ao lado do próprio arquivo, ou seja, no diretório global compartilhado. O procedimento também instala dependências, roda o CI do repositório alheio e afrouxa pins.
+
+### Seguimentos propostos (nenhum aplicado)
+
+| # | Seguimento | Risco | Owner / quem faz |
+|---|---|---|---|
+| 1 | Mensagem do preflight passa a citar o caminho e o motivo, mais um teste e2e com `~/.claude/skills/orchestrate` como symlink (status 1, caminho na saída, nada gravado, skip em EPERM) | LOW | Bob; Quinn revisa o teste |
+| 2 | `reference` reaproveita o preflight de `planInstall` | LOW | Bob |
+| 3 | `doctor` avisa (WARN) quando uma skill do core é link ou diverge do hash do manifesto | MEDIUM | Bob; Gard revisa |
+| 4 | Seção de convivência com `npx skills` em `docs/install.md`: corrigir `:1333` e avisar para não instalar o canonkit pelo `skills` CLI | LOW | Spencer |
+| 5 | Regra "nunca oferecer item fora do pedido" em `docs/tools.md`/`docs/install.md`, mais um teste de menu | LOW | Spencer redige, Archie aprova; Bob faz o teste |
+| 6 | Mostrar o `access` por agente antes de gravar, com aviso de "sem restrição" fora do Claude Code | MEDIUM | Archie (formato), Bob, Gard revisa |
+| 7 | Opcional: "(detectado)" no menu de harnesses, sem pré-marcar | MEDIUM | Pixie e Archie |
+| 8 | Remover `find-skills`; decidir o destino de `a2ui-migration` | LOW | Usuária |
+
+Sem ADR: registrar a decisão neste handoff basta (Archie).
+
+**O que NÃO fazer:**
+- Adotar symlink ou junction.
+- Afrouxar `regularPath`/`safePath` para seguir links "conhecidos".
+- Abrir `~/.agents` no `allowRead` para compensar (se a usuária quiser auditar pelo Bash, basta `~/.agents/skills`, e a decisão é dela).
+- Pré-marcar o OpenCode.
+- Oferecer qualquer item não pedido.
+- Fazer `uninstall` ou `reference` tocar em entradas fora do catálogo.
+
+### Achados incidentais
+
+- **Links quebrados na `a2ui-migration`:** os relativos `../../../specification/...`, `../natural-writing` e `../pr-hygiene` pressupõem o repositório A2UI e quebram no escopo global. Confiança alta. Owner: upstream.
+- **Sem auditoria local das skills de `~/.agents`:** a sandbox não lê o diretório e o Read é barrado por `blockReadsOutsideWorkingDirectories`. Só a ferramenta Skill alcança o conteúdo. Confiança alta.
+- **`test/e2e/uninstall.test.js:374` depende do dashboard compilado:** um checkout limpo falha sem `npm run dashboard:build`. Confiança alta na causa, média sobre o CI já fazer esse build.
+- **Mensagem genérica do preflight** (`bin/security.js:130-132`): coberta pelo seguimento 1.
+
+### Decisões da usuária (2026-11-24)
+
+- **Linha do A2UI no Gard:** antes de decidir se entra como mudança própria, o Gard lê o resto da spec v1.0 (a partir do caractere 100000) para checar URL, imagem e prompt injection. Resultado no adendo abaixo.
+- **Seguimentos 1 a 5:** aprovados para implementar numa mudança separada de `feat/ui-lean-states`, num branch criado a partir do `main` local. O 3 é MEDIUM (Gard revisa depois). Os 6 a 8 ficam só registrados.
+
+## Adendo: resto da spec A2UI v1.0 (2026-11-24, Gard, opus/high)
+
+**Veredito: a linha do Gard fica, com ajustes.** Fontes: `a2ui.org/specification/v1.0-a2ui/` do caractere 100000 até o fim, `llms.txt`, `concepts/catalogs/`, `concepts/actions-and-functions/` e `specification/v1.0-basic-catalog-implementation-guide/`, todos via WebFetch. Nenhum host negado. Os trechos vieram do resumo do WebFetch e são literais só entre aspas.
+
+**Correção do Resultado:** "não orienta sobre URL e imagem" vale só para a spec principal. O guia do catálogo básico tem regras de esquema.
+
+- **(a) Prompt injection:** nada na spec. O mais próximo: o agente envia componentes, "never raw HTML, CSS, or executable scripts" (`concepts/catalogs/`). A spec não trata a UI como não confiável, então a linha do Gard precisa dizer isso.
+- **(b) `openUrl`:**
+  - O guia exige "Strictly validate that the resolved URL protocol/scheme is either `https:` or `http:`" e gesto físico real.
+  - A spec, em "Security Boundaries and Verification", manda declarar funções com `requiresUserActivation` como `rendererOnly`, fora do alcance do agente.
+  - Não há lista de origens nem confirmação.
+- **(c) Imagem:**
+  - Aceita só `http:`, `https:`, `data:` e caminho relativo; rejeita `//host`. `data:` não tem restrição de MIME.
+  - Nada sobre origem: uma URL `https://atacante/?d=<dado>` vaza dado e IP sem gesto (inferência).
+  - O Text proíbe links e imagens no Markdown, mas pede um parser Markdown "when possible". Um parser padrão reabre (b) e (c) (inferência).
+- **(d) Limites:** toda mensagem valida contra esquema; há limites só no regex (256 e 4.096 code points). Não há limite de tamanho de mensagem, de número de componentes nem de profundidade. Um `data:` "can be megabytes long".
+- **(e) Outros:**
+  - `sendDataModel` vai "exclusively to the agent that created the surface" (confirmado).
+  - Novo: `action.metadata.extensions` pode levar "authorization tokens back to the agent". É um fluxo de segredo que não deve cair no prompt.
+  - A autorização no backend não está na spec: fica como princípio do Gard.
+
+**Texto proposto** para estender `agents/gard.md:20` (ou um bullet logo abaixo):
+
+> Agent-generated UI (A2UI and the like) is untrusted output even from your own agent: it renders only through a fixed component catalog, never as HTML or code, and Markdown text without raw HTML, links or images; a side-effect function runs only on a real user gesture and is never agent-callable (`rendererOnly`); an action reaching the backend is authorized as the person's own request; every model-supplied URL and media source is untrusted input — scheme allow-list (`http`/`https`; `data:` for media only, never protocol-relative `//`), plus an origin allow-list or proxy wherever the surface shows data an outbound image URL could leak; surface state goes only to the agent that created it, and any token in action metadata stays out of the prompt; set message size, component count and depth limits in the renderer, since the protocol sets none.
+
+**Seguimento:** MEDIUM (muda o comportamento de revisão de um agente). Virgo aplica, Quinn revisa depois e o Gard confere se o sentido mudar.
+
+**Decisão da usuária (2026-11-24):** entra como mudança própria, na **versão condensada** abaixo. O Gard confere se o sentido se manteve, Virgo aplica, Quinn revisa depois. Branch próprio a partir do `main` local; sem commit sem perguntar.
+
+> Agent-generated UI (A2UI and the like) is untrusted output: fixed component catalog only, never HTML/code or Markdown links/images; side effects need a real user gesture and are never agent-callable; backend actions are authorized as the person's own; model-supplied URLs/media need a scheme allow-list plus an origin allow-list or proxy where data could leak; tokens in action metadata stay out of the prompt; the renderer caps message size and depth.
+
+**Incidental (upstream):** `llms.txt` aponta para `v1.0-basic-catalog-implementation-guide.md`, que vem vazio porque a diretiva `--8<--` não resolve. Quem lê a versão para LLM perde as regras de mídia e de `openUrl`. Confiança média.
