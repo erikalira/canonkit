@@ -66,8 +66,8 @@ Depois dos grupos vem a **síntese** (Archie, com a Integration Review da skill 
 
 ## Estado do repositório
 
-- O branch `feat/ui-lean-states` está 1 commit à frente do remoto (`bbb2b6d`, análise do A2UI).
-- `catalogo-agent-skills.md` e este handoff estão no índice (staged, status `A`), mas ainda não foram commitados. Sugestão: mover o catálogo para `docs/plans/` junto com este handoff, se a usuária concordar.
+- O branch `feat/ui-lean-states` está 2 commits à frente do remoto (`bbb2b6d`, análise do A2UI; `1922114`, este handoff).
+- `catalogo-agent-skills.md` e este handoff foram commitados em `1922114`. O catálogo continua na raiz. Sugestão: movê-lo para `docs/plans/`, junto com este handoff, se a usuária concordar.
 - Ainda não existem as worktrees `.worktrees/gard-agent-ui` e `.worktrees/install-coexistence` (passos no handoff do A2UI). Este overview não depende delas.
 
 ## Resultado
@@ -265,3 +265,47 @@ O mesmo branch leva o Scott S3, em `docs/install.md:1126`, logo depois de "There
 - **Bloco gerenciado:** entra a linha de 18 palavras (mudança B).
 - **Modern Web Guidance:** remover. A ação é da usuária, fora do repositório. Antes, ela confere onde o instalador gravou e tira qualquer regra allow para `npx … modern-web-guidance` ou `npx *`.
 - **Chrome DevTools MCP:** endurecer tudo. Versão fixa, `--no-performance-crux`, estatísticas desligadas e perfil isolado. A ação é da usuária.
+
+### Aplicado (2026-11-24/25)
+
+D, B e E estão aplicadas, cada uma num branch criado a partir do `main` local (`d0471c7`). Os branches não têm upstream e não houve push. Os commits são da usuária.
+
+| Mudança | Branch | Commit | Quem aplicou | Revisão |
+|---|---|---|---|---|
+| D + seguimento 4 do A2UI | `docs/third-party-coexistence` | `78a8691` | lead, inline (LOW) | nenhuma despachada; texto já fechado neste handoff |
+| B | `feat/skill-mandatory-precedence` | `60ffac1` | Virgo | Quinn aprovou depois da última edição |
+| E | `feat/evidence-verification` | `565c89c` | Virgo | Quinn aprovou; Perry concordou com o sentido das linhas dele |
+
+- **D:** nova seção "Third-party skills, plugins and MCP servers" em `docs/install.md`, antes de "Upgrading from `meu-time`".
+  - Ela começa pelo seguimento 4 do A2UI: as pastas de skills são compartilhadas, e o canonkit não deve ser instalado por um instalador genérico como `npx skills add`.
+  - Depois vem o texto aprovado da D, sem nome de produto.
+  - O Scott S3 entrou depois de "There is no stack detection".
+  - O trecho de `~/.agents/skills` foi corrigido para dizer que outras ferramentas também guardam skills ali, com link para a seção nova.
+  - Pendente, se a usuária quiser: Archie aprovar o texto e Gard conferir a parte de segurança. Ninguém foi despachado para isso.
+- **B:** a linha de 18 palavras entrou em `reference/agents-block.md`.
+  - O caso novo `low-skill-mandatory-stays-low` em `evals/routing-cases.json` espera `none: true` e `says: "\bLOW\b"`.
+  - A Quinn bloqueou um primeiro `notSays`, que reprovaria respostas corretas como "Low risk, high confidence".
+  - Brecha aceita: o caso não pega uma resposta que sobe o risco sem despachar ninguém, nem uma que roda o fluxo da skill inline.
+  - O `npm run eval` não rodou, porque abre sessões reais de modelo.
+- **E:** as 4 frases entraram como no texto do plano.
+  - Em `skills/orchestrate/SKILL.md`, a frase virou mais uma oração no parágrafo de "Briefing a review", logo antes de "For a tiny change…".
+  - Nenhum nome de ferramenta entrou em `agents/perry.md`.
+- **Orçamento de palavras** (`test/e2e/cli-install.test.js:552-572`):
+  - com B: Claude 2.970, Codex 2.909 e OpenCode 2.934;
+  - sem B (branch da E): 2.952, 2.891 e 2.916;
+  - a E não muda a conta, porque o teste só conta as descrições das skills.
+- **Validação:**
+  - `npm run validate` passa, com o aviso de sempre (sem checagem de sintaxe Bash no modo portable).
+  - `test/eval.test.js` passa (26 de 26).
+  - `node --test "test/*.test.js"` no branch da E: 746 passam, 16 são pulados e 3 falham na sandbox.
+    - Duas falhas vêm de `dashboard/dist`, que não existe porque o `vite` não está instalado.
+    - A terceira é o teste do PATH em `test/cli-harness.test.js:43`.
+    - Pela leitura da Quinn, nenhuma das três vem das edições, mas ninguém rodou esses testes no `main` limpo.
+  - A suíte e2e não rodou, salvo o teste de orçamento.
+  - Falta uma rodada completa fora da sandbox: `npm ci`, `npm run dashboard:build` e `npm test`.
+- **Notas de release:** ficam para o próximo release, cobrindo D, B e E, com o Spencer (decisão da usuária).
+- **Ainda não aplicados:** S (depois do branch da linha do A2UI no Gard), P (adiado) e os seguimentos 1, 2, 3 e 5 do A2UI.
+
+**Achados incidentais desta etapa:**
+- **O teste do PATH depende do ambiente** (`test/cli-harness.test.js:43`): pode falhar onde há um `claude` no PATH. Candidato à regra de fixtures de CI, que pede fixar o PATH no teste. Confiança média.
+- **Em `agents/perry.md`, "memory or time … is a leak" é um pouco solto para o tempo:** o tempo também cresce por cache frio. Segundo o Perry, "repeated and undone" cobre a maior parte, e ele não propõe mudança. Confiança baixa.

@@ -172,6 +172,7 @@ Sem ADR: registrar a decisão neste handoff basta (Archie).
 
 - **Linha do A2UI no Gard:** antes de decidir se entra como mudança própria, o Gard lê o resto da spec v1.0 (a partir do caractere 100000) para checar URL, imagem e prompt injection. Resultado no adendo abaixo.
 - **Seguimentos 1 a 5:** aprovados para implementar numa mudança separada de `feat/ui-lean-states`, num branch criado a partir do `main` local. O 3 é MEDIUM (Gard revisa depois). Os 6 a 8 ficam só registrados.
+  - **Seguimento 4 aplicado** (2026-11-24) no branch `docs/third-party-coexistence` (commit `78a8691`), junto com a mudança D de `docs/plans/tools-overview-handoff.md` (ver "Aplicado" lá). Os seguimentos 1, 2, 3 e 5 continuam pendentes.
 
 ## Adendo: resto da spec A2UI v1.0 (2026-11-24, Gard, opus/high)
 
