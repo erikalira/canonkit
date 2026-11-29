@@ -13,8 +13,6 @@ a handoff keep their details there; items without one carry them inline.
   antes/depois"). Waits for enough post-3.2.1 review dispatches; until then the
   effect of proposals 1 and 2 is UNMEASURED. Checked 2026-11-16: the two
   telemetry files are absent in this environment; keep this item open.
-- [ ] **Decisions** ([handoff](docs/plans/canonkit-improvements-handoff.md)):
-  keep `skills/context-tune` in core or not; unknown keys WARN or FAIL.
 
 ### P3 — improvements without urgency
 
