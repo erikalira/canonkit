@@ -1008,6 +1008,15 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.deepEqual(await calls(), [["graphify", "--version"]]);
   });
 
+  test("a core.hooksPath with control characters is printed filtered", { skip: !gitDir }, async () => {
+    const { project, tool, env } = await setup("graphify-hookspath-escape", { git: true });
+    spawnSync("git", ["-C", project, "config", "core.hooksPath", "hooks\x1b[31mred"], { env: env() });
+    const r = tool(["add", "graphify", "--with-git-hooks", "--yes"]);
+    assert.equal(r.status, 1);
+    assert.match(r.out, /core\.hooksPath is set \(hooks\?\[31mred\)/);
+    assert.doesNotMatch(r.out, /\x1b/);
+  });
+
   // A FIFO read with readFileSync blocks forever: the child gets a timeout so a regression fails instead of hanging the suite.
   const timedTool = (s, args, extra) => spawnSync(process.execPath, [CLI, "tool", ...args], { cwd: s.project, encoding: "utf8", timeout: 30000, killSignal: "SIGKILL", env: isolatedEnv(s.home, s.env(extra)) });
   const mkfifo = (file) => spawnSync("mkfifo", [file]).status === 0;
@@ -1082,6 +1091,22 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.match(r.stdout + r.stderr, /post-commit already exists and is not graphify's; canonkit never overwrites a git hook/);
     assert.equal((await lstat(hook)).isFIFO(), true);
     assert.deepEqual(await s.calls(), [["graphify", "--version"]]);
+  });
+
+  test("a FIFO AGENTS.md is refused without hanging by tool add, add --dry-run and remove", { skip: WIN || !gitDir, timeout: 90000 }, async (t) => {
+    for (const args of [["add", "graphify", "--yes"], ["add", "graphify", "--dry-run"], ["remove", "graphify"]]) {
+      const s = await setup(`fifo-agents-${args.join("-").replace(/\W+/g, "")}`, { git: true });
+      const agents = path.join(s.project, "AGENTS.md");
+      if (!mkfifo(agents)) return t.skip("mkfifo is not available");
+      const r = timedTool(s, args);
+      assert.equal(r.error, undefined, `${args.join(" ")} did not terminate: ${r.error?.message}`);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stderr, /AGENTS\.md is not a regular file; canonkit did not touch it\./);
+      assert.doesNotMatch(r.stderr, /\n\s+at /, "no stack trace");
+      assert.equal((await lstat(agents)).isFIFO(), true);
+      assert.deepEqual(await s.calls(), []);
+      assert.equal(existsSync(path.join(s.project, ".gitignore")), false, "nothing written");
+    }
   });
 
   test("a symlinked directory below a real write root is refused naming it, with nothing run", { skip: WIN }, async () => {

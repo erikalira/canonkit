@@ -100,20 +100,21 @@ export async function collectEnvironment({ cwd = process.cwd(), env = process.en
   const bwrap = platform === "linux" ? resolve("bwrap", options) : null;
   const socat = platform === "linux" ? resolve("socat", options) : null;
   const evidence = classifyEnvironment({ platform, release, procVersion, env, dockerMarker: platform === "linux" && exists("/.dockerenv"), bwrap, socat });
-  let claude = resolve("claude", options);
+  let claude = resolve("claude", options), projectLocal = false;
   if (claude) {
     try {
       const executable = realpathSync.native(claude), project = realpathSync.native(cwd);
       const relative = path.relative(project, executable);
-      if (!relative || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) claude = null;
+      if (!relative || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) { claude = null; projectLocal = true; }
     } catch (err) { if (!["ENOENT", "EACCES", "EPERM"].includes(err.code)) throw err; claude = null; }
   }
   const probeEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !LOADER_ENV.test(key)));
-  const ignored = !dryRun && !claude ? windowsOnlyHits("claude", options)[0] : undefined;
+  // A project-local claude is the reason, not a Windows copy further down PATH.
+  const ignored = !dryRun && !claude && !projectLocal ? windowsOnlyHits("claude", options)[0] : undefined;
   return {
     ...evidence,
     claudeVersion: !dryRun && claude ? version(claude, { project: cwd, env: probeEnv, platform, windowsRoots }) : null,
-    versionEvidence: dryRun ? "not-probed-dry-run" : claude ? "trusted-binary-version" : ignored ? "windows-binary-ignored" : "binary-unavailable",
+    versionEvidence: dryRun ? "not-probed-dry-run" : claude ? "trusted-binary-version" : projectLocal ? "project-local-binary-ignored" : ignored ? "windows-binary-ignored" : "binary-unavailable",
     ...(ignored ? { ignoredWindowsBinary: ignored } : {}),
   };
 }
@@ -499,12 +500,14 @@ export const TELEMETRY_READ_ITEM = "~/.claude/canonkit-activity";
 export const TELEMETRY_EXPOSURE = "Every sandboxed command could read your activity history: session IDs, project names, agent names, and the paths of files that gates flagged, including secret-looking files. Older records can also hold the first 80 characters of commands and dispatch descriptions. It holds no prompts and no tool output.";
 
 /**
- * True when `~/.claude` or the telemetry folder is a symbolic link. The sandbox resolves links while
- * normalizeReadPath is lexical, so an entry could expose the link's target. Absent paths are fine.
+ * True when `~/.claude` or the telemetry folder is a symbolic link, or could not be checked. The
+ * sandbox resolves links while normalizeReadPath is lexical, so an entry could expose the link's
+ * target. Only an absent path (ENOENT) is fine; any other lstat error (ENOTDIR, EACCES, ...) fails
+ * closed, so the entry is not offered.
  */
 export async function telemetryReadSymlink(home = os.homedir()) {
   for (const target of [path.join(home, ".claude"), path.join(home, ".claude", "canonkit-activity")]) {
-    try { if ((await lstat(target)).isSymbolicLink()) return true; } catch { /* absent or unreadable: nothing to follow */ }
+    try { if ((await lstat(target)).isSymbolicLink()) return true; } catch (err) { if (err?.code !== "ENOENT") return true; }
   }
   return false;
 }
