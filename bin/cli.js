@@ -3458,6 +3458,20 @@ function gitHooksPreflight(project, { withGitHooks = false } = {}) {
     return fail(["graphify-out/.graphify_python is committed, and graphify's hooks run the interpreter it names. Remove it from git first."]);
   }
 
+  // With --with-git-hooks graphify also writes .gitattributes (its merge driver),
+  // and a symlink there would send that write wherever it points.
+  if (withGitHooks) {
+    let st = null;
+    try {
+      st = lstatSync(path.join(project, ".gitattributes"));
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+    }
+    if (st && (st.isSymbolicLink() || !st.isFile())) {
+      return fail([".gitattributes in this project is a symlink or not a regular file, and graphify's merge driver would write through it. Nothing was run."]);
+    }
+  }
+
   const chain = [
     "To chain graphify yourself: read the existing hook, then run `graphify hook install`",
     "(it appends a marked block to an existing hook file) or call graphify from your hook",
@@ -3645,12 +3659,19 @@ const harnessStaticTouches = () => ["adds to the harnesses configured earlier; r
  * would send the tool's writes wherever it points. Every literal segment of a
  * touch path is checked, up to its first glob segment and the first absent one:
  * a directory segment (or one followed by "/") must be a real directory, a
- * literal final file must not be a symlink. Returns the first offender's
+ * literal final file must not be a symlink. A literal top-level file (a single
+ * segment, e.g. `CLAUDE.md`) is walked as a final file too. AGENTS.md and
+ * .gitignore are canonkit's own writes, not touches, and are handled where
+ * they are written (through symlinks on purpose). Returns the first offender's
  * relative path ("/" separators), or null.
  */
 function unsafeWriteRoot(tool, project, keys) {
   const texts = [...tool.touches, ...keys.map((k) => tool.harness.touches[k])];
-  const paths = new Set(texts.flatMap((t) => t.replace(/\s+\(.*$/, "").split(/,\s*/)).filter((p) => /^\.?[A-Za-z0-9_-]+\//.test(p)));
+  const paths = new Set(
+    texts
+      .flatMap((t) => t.replace(/\s+\(.*$/, "").split(/,\s*/))
+      .filter((p) => /^\.?[A-Za-z0-9_-]+\//.test(p) || (/^\.?[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(p) && p !== "." && p !== "..")),
+  );
   for (const p of paths) {
     const segs = p.split("/");
     const trailing = segs[segs.length - 1] === "";
@@ -4994,6 +5015,7 @@ if (invokedDirectly) {
 
 export {
   main,
+  unsafeWriteRoot,
   applyBlock,
   chooseTargets,
   readAgents,

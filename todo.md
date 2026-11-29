@@ -12,13 +12,13 @@ None open.
 
 ### P3 — improvements without urgency
 
-- [ ] **`tool add` leftover from the issue #36 review** (Gard, 2026-11-14).
-  Predates 3.2.1 and does not block it.
-  - **Top-level file targets not walked:** `unsafeWriteRoot` only checks touch
-    paths that contain a `/`, so a literal top-level target (e.g. `AGENTS.md`)
-    that is a symlink is not refused. Today `AGENTS.md` is written through on
-    purpose (see the cli-tools test), so decide first whether any such target
-    should be refused. Confidence: medium.
+- [x] **`tool add` leftover from the issue #36 review** (Gard, 2026-11-14;
+  done 2026-11-29 on `chore/p3-backlog`, Bob implemented, Gard approved after
+  the last edit). Decision: `AGENTS.md` and `.gitignore` stay written through
+  symlinks (canonkit's own writes, not touches). `unsafeWriteRoot` now walks
+  single-segment touch files and refuses a symlink (no registry entry has one
+  yet); with `--with-git-hooks`, `gitHooksPreflight` refuses a `.gitattributes`
+  that is a symlink or not a regular file (graphify's merge driver writes it).
 - [ ] **Issue #36 leftovers** (checked 2026-11-16 against 3.2.1). The
   issue is still open on GitHub; the 3.2.1 change closed its three main gaps
   (fsmonitor/`GIT_*` in `tool add` git calls, FIFO reads in `tool add` and the
@@ -44,6 +44,21 @@ None open.
     U+2028/2029 pass through into reported paths. Cosmetic.
   - **`windowsOnlyHits` not injectable** in `collectEnvironment`, unlike
     `resolve` and `version`. Harmless while the default roots are `[]`.
+  - **Write roots not walked for harness-less tools** (lead, 2026-11-29):
+    `toolAdd` calls `unsafeWriteRoot` only when `tool.harness` exists
+    (`bin/cli.js`, ~3763), so graphify's `graphify-out/` is never checked and a
+    symlink there is written through. Confidence: high (read, not run).
+  - **Preflight lstat errors end in a stack trace** (Gard, 2026-11-29): a
+    non-ENOENT `lstat` error in `gitHooksPreflight`'s `.gitattributes` check
+    (and in `unsafeWriteRoot`) is rethrown, and the preflight call in `toolAdd`
+    has no try/catch, so it is not a clean "Nothing was run". Local access
+    only. Confidence: medium.
+  - **`.gitattributes` refusal tests** (lead, 2026-11-29): only a symlink with
+    and without `--with-git-hooks` is tested; a directory or a dangling link
+    there is not. Confidence: high.
+  - **Touch names with spaces or non-ASCII are not walked** (Gard,
+    2026-11-29): `unsafeWriteRoot`'s charset skips e.g. `My File.md`; no
+    registry entry has one. Widen it only if one appears. Confidence: high.
 - [ ] **Always-loaded context over its 3,000-word ceiling** (found 2026-11-28).
   Default profile ≈ 3,331 words (`wc -w`): agents block 2,208, Claude block
   731, agent descriptions 363, model-invocable skill descriptions 50; the

@@ -63,6 +63,13 @@ read only, file tools or shell, every project, one project or one session, and
 which settings file each needs. It says which notes were observed on WSL2 rather than taken
 from the Claude Code docs.
 
+Also (fix, branch `chore/p3-backlog`): `tool add graphify --with-git-hooks`
+refuses, before graphify runs, when `.gitattributes` is a symlink or not a
+regular file, since graphify's merge driver would write through it (git ignores
+a symlinked `.gitattributes` anyway). `tool add` also refuses a tool whose
+registry entry names a top-level file that is a symlink; no current tool does.
+`AGENTS.md` and `.gitignore` are still written through symlinks, as before.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.

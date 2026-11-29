@@ -1081,6 +1081,26 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.equal(r.status, 0, r.stdout + r.stderr);
   });
 
+  test("a symlinked .gitattributes is refused with --with-git-hooks, nothing runs, and the target is untouched", { skip: WIN || !gitDir, timeout: 60000 }, async () => {
+    const s = await setup("graphify-link-attrs", { git: true });
+    const target = path.join(s.project, "real-attrs");
+    await writeFile(target, "* text=auto\n");
+    await symlink("real-attrs", path.join(s.project, ".gitattributes"));
+    const r = timedTool(s, ["add", "graphify", "--with-git-hooks", "--yes"]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout + r.stderr, /\.gitattributes in this project is a symlink or not a regular file/);
+    assert.deepEqual(await s.calls(), [["graphify", "--version"]], "only the version probe ran, no install");
+    assert.equal(readFileSync(target, "utf8"), "* text=auto\n");
+  });
+
+  test("a symlinked .gitattributes does not block graphify without --with-git-hooks", { skip: WIN || !gitDir, timeout: 60000 }, async () => {
+    const s = await setup("graphify-link-attrs-nohooks", { git: true });
+    await writeFile(path.join(s.project, "real-attrs"), "* text=auto\n");
+    await symlink("real-attrs", path.join(s.project, ".gitattributes"));
+    const r = timedTool(s, ["add", "graphify", "--yes"]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  });
+
   test("a FIFO git hook is refused without hanging and is not overwritten", { skip: WIN || !gitDir, timeout: 60000 }, async (t) => {
     const s = await setup("graphify-fifo-hook", { git: true });
     const hook = path.join(s.project, ".git", "hooks", "post-commit");

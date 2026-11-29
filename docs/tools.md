@@ -278,7 +278,9 @@ nor a merge driver. `--yes` skips the confirmation without enabling them.
 `.git/config` and `.gitattributes`, with a risk warning before the confirmation.
 In that mode it **does not run** if a `post-commit` or `post-checkout` that is not
 graphify's already exists, or if `core.hooksPath` is set; in that case it prints
-how to chain them by hand and exits with 1. A graphify `--dry-run` does not run
+how to chain them by hand and exits with 1. It also refuses a `.gitattributes`
+that is a symlink or not a regular file, since the merge driver would write
+through it. A graphify `--dry-run` does not run
 that check, so it does not show that refusal. In both modes it still requires Git,
 the repository root, and the checks on files that could replace the package or the
 hooks' interpreter.
