@@ -2,9 +2,28 @@
 
 ## Evidence
 
-Baseline `first_call.context` from 34 dispatches (`docs/plans/agent-tool-surface-handoff.md`): allowlist agents 24-28k; `full`, `inspect` and specialists without `access` 42-44k. Tool use measured across those dispatches: Bob used Edit, Bash, Read, Write, ToolSearch and chrome-devtools (MCP); Perry used chrome-devtools, Bash, ToolSearch, Read; no reviewer called `Skill`, `Grep` or `Glob`. All subagent cache writes were `ephemeral_5m`.
+Baseline `first_call.context` from 34 dispatches (see "Baseline" below): allowlist agents 24-28k; `full`, `inspect` and specialists without `access` 42-44k. Tool use measured across those dispatches: Bob used Edit, Bash, Read, Write, ToolSearch and chrome-devtools (MCP); Perry used chrome-devtools, Bash, ToolSearch, Read; no reviewer called `Skill`, `Grep` or `Glob`. All subagent cache writes were `ephemeral_5m`.
 
 The harness already strips `AskUserQuestion`, `EnterPlanMode`, `ExitPlanMode` and `ScheduleWakeup` from subagents; in a background dispatch, only `Artifact`, `SendMessage` and the Claude Docs MCP are effectively removed. So part of any denylist is redundant with the harness, and the realistic gain is below the ~16k gap.
+
+### Baseline
+
+Measured 2026-11-18. `first_call.context` is the context of the first API call, deduplicated by `message.id` (same logic as `scanTranscript`), computed from the subagent transcripts (`~/.claude/projects/*/<session>/subagents/agent-<id>.jsonl`) of the 34 dispatches with an `agent_end`. Task 6.2 compares against this table.
+
+| Restriction today | Agent (n) | Mean | Range |
+|---|---|---|---|
+| allowlist `read` | Archie (2) | 27.6k | 27.5-27.6k |
+| allowlist `read` | Gard (4) | 27.5k | 27.1-28.3k |
+| allowlist `read` | Quinn (3) | 24.3k | 19.2-27.0k |
+| allowlist `write-docs` | Spencer (4) | 27.6k | 27.2-28.2k |
+| `full` (none) | Bob (9) | 44.0k | 42.8-44.8k |
+| `full` (none) | Pipe (1) | 43.5k | - |
+| `full` (none) | Virgo (0) | no data | - |
+| denylist `inspect` | Perry (5) | 43.6k | 43.3-43.8k |
+| denylist `inspect` | Pixie (3) | 41.6k | 41.4-41.7k |
+| no `access` (specialist) | Nova (3) | 42.0k | 41.8-42.3k |
+
+One more point: a trivial Quinn dispatch on 2026-11-18 (no tool calls) measured 25.5k. The measurement scripts were not kept; `first_call` now comes from the dispatch-log hook itself.
 
 ## Decisions
 
