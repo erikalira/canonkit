@@ -4178,7 +4178,9 @@ async function gitIgnoreSandboxFiles(ctx, { remove = false } = {}) {
 
   if (skipped.length) ctx.log(`Skipped, already addressed by a line outside the block (yours win): ${skipped.join(", ")}`);
   if (mine.length) ctx.log(`Hiding ${mine.length} placeholder${mine.length === 1 ? "" : "s"}: ${mine.map((c) => c.name).join(", ")}`);
+  else if (skipped.length) ctx.log(`All ${skipped.length} placeholder${skipped.length === 1 ? "" : "s"} found ${skipped.length === 1 ? "is" : "are"} already addressed by your own exclude lines; nothing to add.`);
   else ctx.log("No 0-byte untracked sandbox placeholders to hide.");
+  if (observed.length) ctx.log("The files stay on disk by design: the sandbox recreates them, so deleting them does not stick. To hide them in your editor too, see \"Sandbox placeholders, per clone\" in canonkit's docs/install.md.");
   if (text === (raw ?? "")) ctx.log("already current: exclude file");
   else {
     await ctx.writeAtomic(file, text);

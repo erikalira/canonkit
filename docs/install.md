@@ -1079,6 +1079,48 @@ Honest limits:
   (it gained content or became a symlink), or became a directory where only a file
   fits (e.g. `.mcp.json`); a real directory under a directory-capable name is quiet.
 
+When every placeholder found is already covered by exclude lines of your own, the
+command says "already addressed by your own exclude lines; nothing to add": git
+already ignores them. Either way the files stay on disk by design: the sandbox
+recreates them, so deleting them does not stick.
+
+### 2. Hide them in the editor too
+
+Git ignoring them does not hide them from the VS Code explorer. canonkit writes no
+editor settings; to hide them, add this `files.exclude` to your **user** settings
+(every project) or to the workspace settings of a `.code-workspace` file you keep
+to yourself. Avoid a `.vscode/settings.json` your team commits: the names are
+machine-local noise, not project files.
+
+```jsonc
+"files.exclude": {
+  ".bash_profile": true, ".bashrc": true, ".gitconfig": true, ".gitmodules": true,
+  ".idea": true, ".mcp.json": true, ".profile": true, ".ripgreprc": true,
+  ".zprofile": true, ".zshrc": true,
+  ".claude/agents": true, ".claude/commands": true, ".claude/hooks": true,
+  ".claude/launch.json": true, ".claude/loop.md": true, ".claude/output-styles": true,
+  ".claude/routines": true, ".claude/scheduled_tasks.json": true,
+  ".claude/settings.local.json": true, ".claude/workflows": true,
+  "**/.claude/.cc-writes": true
+}
+```
+
+The names without `**/` match only at each workspace folder's root. The exclude
+hides by name, like the git block: a real `.mcp.json`, `.gitmodules` or
+`.claude/agents` you later create is hidden from the explorer too, so drop its line
+when that project has one. `**/.claude/.cc-writes` covers the empty folders
+Claude Code leaves in subdirectories (for example `openspec/.claude/.cc-writes`).
+
+### 3. A placeholder that is read-only
+
+The placeholder is created read-only (mode 444), so saving into it from VS Code
+fails with "File is read-only" and offers **Overwrite**. Replacing it is safe:
+choose Overwrite, or run `chmod 644 <file>` from your own terminal (not from a
+Claude Code session). Inside a sandboxed session the path stays write-protected
+afterwards; the sandbox still blocks writes to it. Once the file has real
+content, the git block still hides it until you re-run
+`canonkit git-ignore-sandbox-files` (reconcile) or `--remove`; `doctor` warns.
+
 It reduces noise in `git status`; it protects nothing. Reasoning:
 [ADR 0007](adr/0007-sandbox-placeholder-exclude.md).
 

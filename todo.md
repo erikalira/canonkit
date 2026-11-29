@@ -12,26 +12,6 @@ None open.
 
 ### P3 — improvements without urgency
 
-- [ ] **Sandbox placeholders still clutter the editor after
-  `git-ignore-sandbox-files`** (user, 2026-11-17). Git is clean, but the
-  worktree still holds ~20 0-byte files and `.cc-writes/` dirs (`.bashrc`,
-  `.zshrc`, `.gitconfig`, `.mcp.json`, `.idea`, `.claude/agents`,
-  `.claude/settings.local.json`…, plus `dashboard/.claude/.cc-writes` and
-  `openspec/.claude/.cc-writes`), all shown in the VS Code explorer. The command
-  then prints "No 0-byte untracked sandbox placeholders to hide", which reads as
-  "nothing to fix" while the user still sees them. Two gaps:
-  1. **Editor noise**: offer an opt-in `files.exclude` for the same static names
-     (where: `.vscode/settings.json` is shared, user settings are not per
-     project — decide), or at least document it. The sandbox recreates the
-     files, so deleting them does not stick.
-  2. **Read-only trap**: the placeholder is mode 444; saving into it fails in
-     VS Code ("File is read-only… Overwrite"). Document that it is safe to
-     replace (`chmod 644` from the user's own terminal, or Overwrite), that the
-     sandbox still blocks writes to it afterwards, and that a file with real
-     content stays hidden by the exclude block until a reconcile.
-  Also reword the "nothing to hide" message to say git already ignores them and
-  the files stay on disk by design. Confidence: high (observed in this
-  worktree). Next step: decide the editor option; docs part is LOW.
 - [ ] **Doc: giving a session access to another folder or repository**
   (user, 2026-11-17; asked repeatedly). One table in `docs/install.md`
   (sandbox section) covering: read only vs read-write; file tools (Read/Edit)

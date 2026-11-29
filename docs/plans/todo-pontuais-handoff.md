@@ -50,6 +50,13 @@ instance, a denied host), the agent marks the checks untested and tells you what
 holds it and what to close or change, without working around it. Its effect on
 agent behavior has not been measured.
 
+Also (fix + docs, branch `chore/p3-backlog`): `git-ignore-sandbox-files` no longer
+says "No 0-byte untracked sandbox placeholders to hide" when your own exclude
+lines already cover every placeholder; it says so and adds that the files stay
+on disk by design. The install guide now shows how to hide the placeholders in
+the VS Code explorer (user `files.exclude`, not a shared `.vscode/settings.json`)
+and what to do when a read-only placeholder blocks a save.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.
