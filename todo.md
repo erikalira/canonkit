@@ -8,11 +8,7 @@ a handoff keep their details there; items without one carry them inline.
 
 ### P2 — consistency and pending decisions
 
-- [ ] **Measure review speed before/after via telemetry**
-  ([handoff](docs/plans/review-speed-handoff.md), proposal 3, "Medição
-  antes/depois"). Waits for enough post-3.2.1 review dispatches; until then the
-  effect of proposals 1 and 2 is UNMEASURED. Checked 2026-11-16: the two
-  telemetry files are absent in this environment; keep this item open.
+None open.
 
 ### P3 — improvements without urgency
 
@@ -265,6 +261,12 @@ a handoff keep their details there; items without one carry them inline.
     Spencer checks for doc drift.
 
 ### P4 — evaluations, user actions and cosmetics
+
+- [ ] **Compare the next reviewer-instruction change against the review-speed
+  baseline** ([handoff](docs/plans/review-speed-handoff.md), "Linha de base
+  pós-3.2.1"). The 3.2.1 before/after is impossible: telemetry starts after
+  that release, so the effect of proposals 1 and 2 stays UNMEASURED. Pick this
+  up only when a change to how Quinn, Gard, Archie or Perry review ships.
 
 - [ ] **Real-model evaluations** (spend credit; need authorization):
   - full quality corpus baseline and learning loop / stack pack effectiveness

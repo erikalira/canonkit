@@ -4,7 +4,23 @@ Criado em 2026-11-14. Não fazer commit sem autorização.
 
 **Estado (2026-11-15):** proposta 1 entregue no commit 60243b8 (`skills/orchestrate/SKILL.md` › "Briefing a review"). Proposta 2 entregue na 3.2.1: um parágrafo de leitura econômica antes do "Pre-report gate" de Quinn, Gard, Archie e Perry. Proposta 3: a usuária optou por não tirar a linha de base, e o efeito continua **UNMEASURED**. O procedimento para a medição futura está em "Medição antes/depois", abaixo.
 
-**Checagem (2026-11-16):** neste ambiente, `~/.claude/canonkit-activity/events.jsonl` e `tool-results.jsonl` ainda não existem. Não há amostra disponível para comparar; a proposta 3 permanece aberta e **UNMEASURED**. Retomar quando houver pelo menos cinco dispatches comparáveis de cada lado do corte definido abaixo, com acesso aos arquivos de telemetria.
+**Checagem (2026-11-29):** a telemetria existe, mas o primeiro evento é de 2026-11-16 21:43 UTC, depois do merge da 3.2.1 (`f1d65a3`, 2026-11-16 18:29 UTC). Há 66 dispatches de revisão depois do corte e **zero antes**, e o lado "antes" não vai aparecer. A comparação antes/depois da proposta 3 é impossível, e o efeito das propostas 1 e 2 fica **UNMEASURED** de vez. A usuária decidiu guardar os números atuais como linha de base para a próxima mudança nos revisores (abaixo).
+
+## Linha de base pós-3.2.1
+
+Medida em 2026-11-29 com o procedimento de "Medição antes/depois": `agent_end` deduplicado por `id`, agentes quinn/gard/archie/perry, de 2026-11-16 a 2026-11-29. Foram 66 dispatches (Perry 20, Gard 17, Quinn 16, Archie 13), 52 com `complete: true`. Projetos: futlens 34, canonkit 20, python-tts 6, live-development-observatory 5, web 1. Os diffs não foram pareados por tamanho, então os números servem como referência, não como controle.
+
+| Métrica por dispatch | Mediana | Máximo |
+|---|---|---|
+| `duration_ms` | 112.701 (~1 min 53 s) | 34.326.589 (~9,5 h; provavelmente uma retomada depois de horas parada) |
+| `tokens.total` | 348.457 | 16.934.616 |
+| `tokens.output` | 5.810 | 73.508 |
+| `tokens.api_calls` | 8 | 155 |
+| `report_chars` | 3.949 | 19.134 |
+| soma de `chars` de tool_result do subagente | 22.646 | 92.415 |
+| maior `chars` de um tool_result | 8.290 | 29.990 |
+
+`tool_uses` não veio numérico no `agent_end` e ficou de fora. Ao comparar, use o mesmo filtro e prefira dispatches com `complete: true` e diffs de tamanho parecido. Cinco ou mais de cada lado.
 
 ## Objetivo
 
@@ -69,4 +85,4 @@ Não existe linha de base anterior à mudança. Use como corte a data de instala
 
 ## Próximo passo
 
-Retomar a proposta 3 quando os arquivos de telemetria estiverem disponíveis e houver pelo menos cinco dispatches de revisão comparáveis de cada lado do corte. Até lá, manter a eficácia **UNMEASURED**; as propostas 1 e 2 já foram entregues.
+Nenhum até a próxima mudança na forma como Quinn, Gard, Archie ou Perry revisam. Quando ela sair, use a data de instalação como corte e compare os dispatches depois dela com a "Linha de base pós-3.2.1". Este handoff pode ser removido depois dessa comparação. As propostas 1 e 2 já foram entregues, e o efeito delas continua **UNMEASURED**.
