@@ -1372,18 +1372,6 @@ signal. Direct inspection can suffice, and advice can be reused while task conte
 and evidence are unchanged. Selected consultations record actual results and
 failures; the procedure does not install an MCP server or enforce a hook gate.
 Existing review requirements still apply.
-### 2. Sync from the checkout
-
-```bash
-node bin/cli.js reference --claude --codex
-```
-
-Run from this checkout to test source changes locally before an npm release.
-
-This syncs the global reference blocks and skills from the checkout without a
-full core installation. Start a fresh session so the runtime loads the updated
-instructions, with your existing Laya MCP connected. See the
-[procedure](../skills/orchestrate/laya-handoffs.md) for the experiment's evidence.
 
 The `context-tune` skill is a different kind: **it only runs when you call it**
 (`/context-tune` in Claude Code, `$context-tune` in Codex). It measures the output
@@ -1447,6 +1435,19 @@ The roster states facts about the agents — which layer they are in, who has a
 veto, who runs on opus. Those facts are stored elsewhere, so they can drift
 without anything breaking. `validate.sh` is what makes that break (see
 [maintaining.md](maintaining.md#validation)).
+
+### 2. Sync from the checkout
+
+```bash
+node bin/cli.js reference --claude --codex
+```
+
+Run from this checkout to test source changes locally before an npm release.
+
+This syncs the global reference blocks and skills from the checkout without a
+full core installation. Start a fresh session so the runtime loads the updated
+instructions, with your existing Laya MCP connected. See the
+[procedure](../skills/orchestrate/laya-handoffs.md) for the experiment's evidence.
 
 ## Upgrading from `meu-time`
 

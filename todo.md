@@ -12,16 +12,6 @@ None open.
 
 ### P3 — improvements without urgency
 
-- [ ] **`docs/install.md`: skill paragraphs sit under the wrong heading**
-  (lead, 2026-11-28). The Laya paragraph (~L1216–1220) runs into
-  `### 2. Sync from the checkout` with no blank line, and the `context-tune`,
-  `learning-loop` and `backlog-cycle` paragraphs (~L1235–1267) plus the
-  following `AGENTS.md` paragraph now fall under "2. Sync from the checkout"
-  instead of "1. Sync global reference blocks and skills". Fix: move the sync
-  command block below them (or the paragraphs above it) and add the blank line;
-  then the "described below" pointer at ~L1206 can become an anchor link.
-  Confidence: high (headings checked with `grep "^#"`); impact low.
-
 - [ ] **Keep the reviewers' `## Reading code and diffs` copies in sync** (Quinn,
   2026-11-15). The section is identical in `agents/quinn.md`, `gard.md`,
   `archie.md` and `perry.md`, but no check asserts that, so the four can drift
