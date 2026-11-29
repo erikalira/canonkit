@@ -46,7 +46,7 @@ cd my-project
 npx canonkit install
 ```
 
-Requires Node 18+ on Linux, macOS and Windows; in a terminal, all four runtimes start unselected and you must choose at least one. The runtime menu is followed by project setup: Yes opens the tools, specialists and stack menus (Graphify and OpenSpec start selected; specialists and stacks start empty); Claude Code and Codex then show model and security recommendations, which you can apply, keep current or customize, before a final USER / PROJECT summary asks before any writes.
+Requires Node 22+ on Linux, macOS and Windows. To keep one copy on the machine instead of `npx`, run `npm install --global canonkit` and then `canonkit install`; updating and uninstalling are covered in [Install globally with npm](docs/install.md#install-globally-with-npm). In a terminal, all four runtimes start unselected and you must choose at least one. The runtime menu is followed by project setup: Yes opens the tools, specialists and stack menus (Graphify and OpenSpec start selected; specialists and stacks start empty); Claude Code and Codex then show model and security recommendations, which you can apply, keep current or customize, before a final USER / PROJECT summary asks before any writes.
 
 ### Install without the runtime menu
 

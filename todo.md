@@ -8,12 +8,6 @@ a handoff keep their details there; items without one carry them inline.
 
 ### P2 — consistency and pending decisions
 
-- [ ] **Alternative Canonkit installation channels** (target a near-term
-  release). Alongside the documented `npx canonkit install`, document global
-  npm installation and evaluate Homebrew, WinGet and a standalone installer
-  script. Keep every channel on the same CLI implementation and version/update
-  path; account for platform and runtime requirements and ongoing manifest
-  maintenance.
 - [ ] **Measure review speed before/after via telemetry**
   ([handoff](docs/plans/review-speed-handoff.md), proposal 3, "Medição
   antes/depois"). Waits for enough post-3.2.1 review dispatches; until then the
