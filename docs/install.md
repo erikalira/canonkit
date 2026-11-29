@@ -555,6 +555,84 @@ Shell restrictions do not cover file tools, web tools, MCP servers, hooks or
 subagents automatically. Those surfaces have separate controls and unknowns.
 In particular, native Windows shell commands remain outside Claude's OS sandbox.
 
+### Giving a session another folder or repository
+
+With `permissions.blockReadsOutsideWorkingDirectories` on, the file tools
+(Read, Edit, Write) refuse paths outside the working directories, and sandboxed
+commands lose read access to your home folder. To let a session use another
+folder, choose the row that matches what it needs: read only or read-write, file
+tools or shell, one project or every project, or this session only.
+
+| Need | Where | File tools | Shell (sandboxed Bash) |
+|---|---|---|---|
+| Read-write, every project | `"/abs/path"` in `permissions.additionalDirectories` in `~/.claude/settings.json` | read and write | read and write |
+| Read-write, this project only | `permissions.additionalDirectories` in the project's `.claude/settings.local.json`, in a git repository that does not track that file | read and write | read and write (documented, not tested here) |
+| File tools read only | one of the two rows above, plus `"Edit(//abs/path/**)"` in `permissions.deny` in the same file | read only | still read and write |
+| Shell read only, every project | `"/abs/path"` in `sandbox.filesystem.allowRead` in `~/.claude/settings.json` | blocked | read only |
+| This session only | `/add-dir /abs/path` in the session, or `claude --add-dir /abs/path` at start | read and write | read and write |
+
+- **Committed project settings are not reliable for this.** The docs say an
+  `additionalDirectories` entry only in the project's `.claude/settings.json`, or
+  in a `settings.local.json` that git tracks, does not count as a working
+  directory for the read block; outside a git repository `settings.local.json`
+  counts as repository settings too
+  ([read block](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories)).
+  Claude Code adds that file to your global git excludes the first time it
+  writes it, so it normally stays untracked.
+  On WSL2 an entry in the committed `.claude/settings.json` still let the file
+  tools reach the folder, and the sandbox allowed shell writes there, but shell
+  reads stayed blocked (observed).
+  An `allowRead` entry in the project's `.claude/settings.json` was also ignored
+  when tested on WSL2. The docs say sandbox filesystem lists from every scope are
+  merged, so the cause is not documented. Use the user-settings rows.
+- **Read only means file tools only.** A deny rule stops Read, Edit and Write but
+  not shell commands or scripts they start
+  ([Read and Edit rules](https://code.claude.com/docs/en/permissions#read-and-edit)).
+  `Edit(...)` covers Write too; the docs say to use it instead of `Write(...)`.
+  When a session should never write to a folder, prefer the shell read-only row
+  and keep the folder out of `additionalDirectories`.
+- **Path syntax differs.** Permission rules write an absolute path as `//abs/path`
+  (`/path` is relative to the settings file). Sandbox filesystem lists take
+  `/abs/path` as absolute and `~/path` as relative to your home folder.
+- **The other repository gets placeholders too.** Once a folder is writable by
+  the shell, the sandbox write-protects its configuration files
+  ([protected paths](https://code.claude.com/docs/en/sandboxing#protected-paths)).
+  On WSL2 the same empty placeholder files then appeared in that repository's
+  root (observed, not in the Claude Code docs); see
+  [Sandbox placeholders, per clone](#sandbox-placeholders-per-clone).
+- **The project's `settings.local.json` may be a read-only placeholder.**
+  Replace it from your own terminal, as in
+  [A placeholder that is read-only](#3-a-placeholder-that-is-read-only).
+- **`/add-dir` was unavailable in the VS Code extension.** It answered "isn't
+  available in this environment" (observed; the docs do not say so). Use a
+  settings row there instead. In a terminal, from Claude Code 2.1.326 a folder
+  outside your workspace trust asks for trust first.
+- **No restart is needed in principle.** Claude Code reloads `permissions` and
+  the sandbox filesystem lists in the running session
+  ([when edits take effect](https://code.claude.com/docs/en/settings#when-edits-take-effect)).
+  If the Read tool still refuses the folder, restart the session (seen once, not
+  confirmed).
+
+For example, another repository in every project with the file tools kept read
+only, in `~/.claude/settings.json` (the shell can still write there):
+
+```json
+{
+  "permissions": {
+    "additionalDirectories": ["/home/me/dev/other-repo"],
+    "deny": ["Edit(//home/me/dev/other-repo/**)"]
+  }
+}
+```
+
+Without the read block (Claude Code's default), sandboxed commands can already
+read "most of the machine"
+([what the sandbox restricts](https://code.claude.com/docs/en/sandboxing#what-the-sandbox-restricts)),
+so only writes and the file tools need the rows above.
+
+As with network destinations, agents do not edit these files; they name the
+folder, the row and the file, and you make the change.
+
 ### Diagnosis and conservative reversal
 
 `doctor` remains read-only. Alongside `OK`, `WARN` and `FAIL` severity, security

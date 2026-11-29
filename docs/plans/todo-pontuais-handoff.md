@@ -57,6 +57,12 @@ on disk by design. The install guide now shows how to hide the placeholders in
 the VS Code explorer (user `files.exclude`, not a shared `.vscode/settings.json`)
 and what to do when a read-only placeholder blocks a save.
 
+Also (docs, branch `chore/p3-backlog`): the install guide has a new section,
+"Giving a session another folder or repository", with a table: read-write or
+read only, file tools or shell, every project, one project or one session, and
+which settings file each needs. It says which notes were observed on WSL2 rather than taken
+from the Claude Code docs.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.
