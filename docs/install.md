@@ -161,6 +161,39 @@ quote, or an OpenCode older than 2. Project security is preflighted before the
 selected installation writes too. `doctor` checks selected/installed targets;
 an absent unselected runtime does not create false Claude-specific failures.
 
+### Install globally with npm
+
+`npx` fetches the package on each run that its cache does not cover. To keep
+one copy on the machine instead, install the same npm package globally:
+
+```bash
+npm install --global canonkit
+canonkit install
+```
+
+This is the same package and CLI that `npx canonkit` runs. It needs Node 22 or
+later, like every channel. The package has no install script, and its only
+dependency is the runtime menu (see above). Every command and flag on this
+page works the same with `canonkit` in place of `npx canonkit`. The CLI's own
+messages still print `npx canonkit ...`; type them either way.
+
+- **Update:** `npm install --global canonkit@latest`, then `canonkit install`
+  again to refresh what is installed under your home folder. Updating the
+  package alone changes no installed agent, block or hook.
+- **Which version runs:** `canonkit --version` reports the global copy.
+  `npx canonkit` may run a different one (a project's local copy, or what
+  npx's cache resolves), so pick one channel and stay with it.
+- **Uninstall:** run `canonkit uninstall` before `npm uninstall --global canonkit`.
+  Removing the package does not remove what it installed. If the package is
+  already gone, `npx canonkit uninstall` still works from the recorded manifest.
+- **Permissions:** if `npm install --global` fails with `EACCES` on Linux or
+  macOS, fix npm's global prefix (a Node version manager does this) rather than
+  running npm with `sudo`.
+
+Homebrew, WinGet and a standalone installer script are not offered; why, and
+what would reopen the question, is in
+[ADR 0009](adr/0009-installation-channels.md).
+
 ### 3. Install from a clone
 
 ```bash

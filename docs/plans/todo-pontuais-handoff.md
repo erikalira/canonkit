@@ -28,6 +28,11 @@ or BOM-prefixed `models.json` no longer aborts with "not valid JSON";
 file) as `AGENTS.md` or as a Codex/OpenCode hook file instead of hanging; on
 WSL the git calls behind `tool add` no longer pick a Windows `git` from PATH.
 
+Also (docs, branch `docs/install-channels`): the install guide now documents
+`npm install --global canonkit` (update, uninstall, version check); the README
+states Node 22+ instead of 18+; ADR 0009 records why Homebrew, WinGet and a
+standalone installer script are not offered yet.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.
