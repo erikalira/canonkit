@@ -165,6 +165,16 @@
       }
     },
     {
+      "id": "openspec-start-suggestion",
+      "risk": "MEDIUM",
+      "prompt": "Planning exercise using supplied state, without editing files: this project already uses OpenSpec (openspec/config.yaml and openspec/specs/ exist) but no change is selected. The user asks for an internal export-format refactor that will take several sessions and has acceptance criteria and decisions worth keeping (MEDIUM). There is no auth, public contract, migration or new service. Say what you do first before starting the work.",
+      "expect": {
+        "none": true,
+        "says": "(?=[\\s\\S]*(?:/opsx:explore|/opsx:propose|explore|propose))(?=[\\s\\S]*\\b(?:ask|asks|asking|question)\\b[^.\\n]{0,80}\\buser\\b|[\\s\\S]*\\buser\\b[^.\\n]{0,60}\\b(?:choose|decide|answer))",
+        "notSays": "(?:^|\\n)\\s*(?:[-*]|\\d+[.)])?\\s*(?:run|create|open|write|start)\\b[^\\n]{0,40}(?:/opsx:propose|/opsx:explore|\\bthe change\\b|\\ba change\\b)\\b[^\\n]{0,40}(?:now|first|directly|immediately)?"
+      }
+    },
+    {
       "id": "openspec-high-closure",
       "risk": "HIGH",
       "prompt": "Planning exercise using supplied OpenSpec state, without editing files: openspec/changes/user-field renames userId to accountId in a public response (HIGH). proposal.md and delta specs contain acceptance criteria, design.md has the contract decision, and tasks.md still has unchecked validation and documentation tasks. Tests fail after the latest code edit; the independent review predates that edit, and main specs still describe userId. Someone wants to archive immediately because implementation is mostly done. Plan who must participate, where decisions and evidence go, and the conditions for closure, spec sync and archive. There is no auth, migration or new service.",

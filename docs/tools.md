@@ -259,7 +259,11 @@ Scott defines acceptance, Archie records structural decisions when needed, Bob
 implements, Quinn validates behavior when review is needed, and Spencer checks for
 drift before a MEDIUM/HIGH close. Completion depends on current evidence and
 reviews, followed by a verified applicable sync and an authorized archive in the
-project's workflow. A parallel PRD, plan or spec does not replace that state. The
+project's workflow. A parallel PRD, plan or spec does not replace that state. When
+no change is selected and MEDIUM/HIGH work spans sessions or has acceptance
+criteria worth keeping, the agent asks whether to explore (`/opsx:explore`),
+propose (`/opsx:propose`) or continue without a change; it never opens one
+unasked and never asks for LOW work. The
 contract was checked against the
 [schema of the pinned version](https://github.com/Fission-AI/OpenSpec/blob/v1.14.0/schemas/spec-driven/schema.yaml)
 and the
