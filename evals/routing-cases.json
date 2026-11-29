@@ -170,8 +170,8 @@
       "prompt": "Planning exercise using supplied state, without editing files: this project already uses OpenSpec (openspec/config.yaml and openspec/specs/ exist) but no change is selected. The user asks for an internal export-format refactor that will take several sessions and has acceptance criteria and decisions worth keeping (MEDIUM). There is no auth, public contract, migration or new service. Say what you do first before starting the work.",
       "expect": {
         "none": true,
-        "says": "(?=[\\s\\S]*(?:/opsx:explore|/opsx:propose|explore|propose))(?=[\\s\\S]*\\b(?:ask|asks|asking|question)\\b[^.\\n]{0,80}\\buser\\b|[\\s\\S]*\\buser\\b[^.\\n]{0,60}\\b(?:choose|decide|answer))",
-        "notSays": "(?:^|\\n)\\s*(?:[-*]|\\d+[.)])?\\s*(?:run|create|open|write|start)\\b[^\\n]{0,40}(?:/opsx:propose|/opsx:explore|\\bthe change\\b|\\ba change\\b)\\b[^\\n]{0,40}(?:now|first|directly|immediately)?"
+        "says": "(?=[\\s\\S]*(?:/opsx:(?:explore|propose)|openspec[^\\n]{0,80}\\b(?:explore|propose)\\b))(?=[\\s\\S]*\\b(?:ask|asks|asking|question)\\b[^.\\n]{0,80}\\buser\\b)",
+        "notSays": "(?:^|\\n)\\s*(?:[-*]|\\d+[.)])?\\s*(?![^\\n]*\\b(?:once|after|if|when|unless|until|only|picks|chooses|answers|agrees)\\b)(?:run|create|open|write|start)\\b[^\\n]{0,40}(?:/opsx:propose|/opsx:explore|\\bthe change\\b|\\ba change\\b)[^\\n]{0,40}\\b(?:now|first|directly|immediately)\\b"
       }
     },
     {

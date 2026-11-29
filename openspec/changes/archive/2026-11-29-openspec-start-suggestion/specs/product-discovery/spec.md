@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Suggest an OpenSpec change when qualifying work starts
-When the project already uses OpenSpec, no change is selected, and the work is MEDIUM or HIGH and either spans sessions or has acceptance criteria and decisions worth keeping, the agent SHALL ask the user whether to explore first (`/opsx:explore`), propose the change (`/opsx:propose`) or continue without a change, with the recommended option first. The agent MUST NOT open a change on its own, MUST NOT ask for LOW work, and MUST NOT suggest adopting OpenSpec in a project that does not use it.
+When the project already uses OpenSpec, no change is selected, and the work is MEDIUM or HIGH and either spans sessions, or has both acceptance criteria and decisions worth keeping, the agent SHALL ask the user whether to explore first (`/opsx:explore`), propose the change (`/opsx:propose`) or continue without a change, with the recommended option first. The agent MUST NOT open a change on its own, MUST NOT ask for LOW work, and MUST NOT suggest adopting OpenSpec in a project that does not use it.
 
 #### Scenario: Qualifying work with no selected change
 - **WHEN** MEDIUM or HIGH work that spans sessions starts in an OpenSpec project with no selected change
@@ -16,6 +16,10 @@ When the project already uses OpenSpec, no change is selected, and the work is M
 #### Scenario: Project without OpenSpec
 - **WHEN** the project does not use OpenSpec
 - **THEN** the agent makes no OpenSpec suggestion
+
+#### Scenario: User declines
+- **WHEN** the user chooses to continue without a change
+- **THEN** the agent proceeds and does not ask again for the same work
 
 #### Scenario: Change already selected
 - **WHEN** a change is already selected for the work

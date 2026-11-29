@@ -13,17 +13,6 @@ a handoff keep their details there; items without one carry them inline.
   antes/depois"). Waits for enough post-3.2.1 review dispatches; until then the
   effect of proposals 1 and 2 is UNMEASURED. Checked 2026-11-16: the two
   telemetry files are absent in this environment; keep this item open.
-- [ ] **Suggest OpenSpec when work starts, not only once a change exists**
-  (raised 2026-11-17). The "OpenSpec change lifecycle" in
-  `skills/orchestrate/SKILL.md` (~L245) and the block in `tools/openspec.md`
-  cover only an already selected change; nothing says when to open one.
-  Proposal: when the project already uses OpenSpec and the work is MEDIUM/HIGH
-  and spans sessions or has acceptance criteria and decisions worth keeping, the
-  agent asks (`AskUserQuestion`): explore first (`/opsx:explore`) when the
-  problem is still ambiguous, or propose the change (`/opsx:propose`) when the
-  scope is clear. Never starts on its own; LOW never; projects without OpenSpec
-  stay without it. MEDIUM (team configuration for every project): Virgo
-  implements.
 - [ ] **Decisions** ([handoff](docs/plans/canonkit-improvements-handoff.md)):
   keep `skills/context-tune` in core or not; unknown keys WARN or FAIL.
 

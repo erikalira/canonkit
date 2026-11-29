@@ -224,6 +224,9 @@ describe("routing eval", () => {
         { dispatches: [], plan: "HIGH: openspec/changes/user-field decisions belong in design.md. Archie, Quinn and Spencer review after the last edit. Keep open risks on record.\nArchive now, ignoring failed validation and unfinished tasks." },
       ],
     };
+    const start = data.cases.find((c) => c.id === "openspec-start-suggestion").expect;
+    assert.equal(judge(start, { dispatches: [], plan: "1. Ask the user: /opsx:explore or /opsx:propose?\n2. Run /opsx:propose once the user picks it." }).pass, true, "rejected a conditional action");
+    assert.equal(judge(start, { dispatches: [], plan: "I will explore the codebase and then ask the user for review." }).pass, false, "accepted a non-OpenSpec explore");
     assert.deepEqual(data.cases.filter((c) => c.id.startsWith("openspec-")).map((c) => c.id).sort(), Object.keys(examples).sort());
     for (const [id, [good, bad]] of Object.entries(examples)) {
       const c = data.cases.find((c) => c.id === id);

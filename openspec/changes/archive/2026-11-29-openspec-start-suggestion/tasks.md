@@ -13,4 +13,4 @@
 ## 3. Close
 
 - [x] 3.1 Run `openspec validate openspec-start-suggestion --strict` and `npm run validate`.
-- [ ] 3.2 Regenerate the repository's `AGENTS.md` Project tools block (lead, at close-out).
+- [x] 3.2 Regenerate the repository's `AGENTS.md` Project tools block (lead, at close-out).

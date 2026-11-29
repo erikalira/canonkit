@@ -247,13 +247,15 @@ unresolved failed check remains explicit, never a pass.
 Use this bridge where the project already uses OpenSpec: **OpenSpec = durable
 state; CanonKit = governance; Graphify = code evidence.**
 
-Start: with OpenSpec in use and no change selected, MEDIUM/HIGH work that spans
-sessions or has acceptance criteria and decisions worth keeping gets one question
-(Claude Code: `AskUserQuestion`; otherwise a plain question), recommended option
-first: explore first (`/opsx:explore`, problem still ambiguous), propose the
-change (`/opsx:propose`, scope clear) or continue without a change. Never open a
-change unasked; LOW never asks; without OpenSpec, suggest nothing. Once a change
-is selected, follow the steps below.
+Start: with OpenSpec in use (`openspec/config.yaml` exists or the project's
+instructions list the tool) and no change selected, MEDIUM/HIGH work that spans
+sessions, or has both acceptance criteria and decisions worth keeping, gets one
+question (Claude Code: `AskUserQuestion`; otherwise a plain question),
+recommended option first: explore first (`/opsx:explore`, problem still
+ambiguous), propose the change (`/opsx:propose`, scope clear) or continue without
+a change. Never open a change unasked; LOW never asks; without OpenSpec, suggest
+nothing; once declined, do not ask again for the same work. Once a change is
+selected, follow the steps below.
 
 1. Resolve the selected change, planning root and configured schema before work.
    Read its existing artifacts and applicable main specs. The usual locations

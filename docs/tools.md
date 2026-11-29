@@ -260,8 +260,8 @@ implements, Quinn validates behavior when review is needed, and Spencer checks f
 drift before a MEDIUM/HIGH close. Completion depends on current evidence and
 reviews, followed by a verified applicable sync and an authorized archive in the
 project's workflow. A parallel PRD, plan or spec does not replace that state. When
-no change is selected and MEDIUM/HIGH work spans sessions or has acceptance
-criteria worth keeping, the agent asks whether to explore (`/opsx:explore`),
+no change is selected and MEDIUM/HIGH work spans sessions, or has both acceptance
+criteria and decisions worth keeping, the agent asks whether to explore (`/opsx:explore`),
 propose (`/opsx:propose`) or continue without a change; it never opens one
 unasked and never asks for LOW work. The
 contract was checked against the
