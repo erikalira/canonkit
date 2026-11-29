@@ -90,7 +90,7 @@ export function classifyEnvironment({ platform = process.platform, release = os.
 // Every probe of a harness binary (here and in model-discovery.js) drops them.
 export const LOADER_ENV = /^(?:NODE_OPTIONS|NODE_PATH|PYTHONPATH|PYTHONSTARTUP|BASH_ENV|ENV|RUBYOPT|PERL5OPT|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_.*)$/i;
 
-export async function collectEnvironment({ cwd = process.cwd(), env = process.env, platform = process.platform, release = os.release(), dryRun = false, read = readFile, exists = existsSync, resolve = resolveBin, version = binVersion, windowsRoots = [] } = {}) {
+export async function collectEnvironment({ cwd = process.cwd(), env = process.env, platform = process.platform, release = os.release(), dryRun = false, read = readFile, exists = existsSync, resolve = resolveBin, version = binVersion, windowsOnly = windowsOnlyHits, windowsRoots = [] } = {}) {
   let procVersion = "";
   if (platform === "linux") {
     try { procVersion = await read("/proc/version", "utf8"); } catch (err) { if (!absent(err) && err.code !== "EACCES") throw err; }
@@ -110,7 +110,7 @@ export async function collectEnvironment({ cwd = process.cwd(), env = process.en
   }
   const probeEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !LOADER_ENV.test(key)));
   // A project-local claude is the reason, not a Windows copy further down PATH.
-  const ignored = !dryRun && !claude && !projectLocal ? windowsOnlyHits("claude", options)[0] : undefined;
+  const ignored = !dryRun && !claude && !projectLocal ? windowsOnly("claude", options)[0] : undefined;
   return {
     ...evidence,
     claudeVersion: !dryRun && claude ? version(claude, { project: cwd, env: probeEnv, platform, windowsRoots }) : null,

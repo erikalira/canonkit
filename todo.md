@@ -19,46 +19,28 @@ None open.
   single-segment touch files and refuses a symlink (no registry entry has one
   yet); with `--with-git-hooks`, `gitHooksPreflight` refuses a `.gitattributes`
   that is a symlink or not a regular file (graphify's merge driver writes it).
-- [ ] **Issue #36 leftovers** (checked 2026-11-16 against 3.2.1). The
-  issue is still open on GitHub; the 3.2.1 change closed its three main gaps
-  (fsmonitor/`GIT_*` in `tool add` git calls, FIFO reads in `tool add` and the
-  legacy-hook migration, nested write roots). Close the issue once these are
-  done or moved here for good. Still open:
-  - **FIFO reads in install and `tool list`** (found 2026-11-28, Bob): the
-    `AGENTS.md` reads in `rebuildProjectBlock` and `readInstallCatalog`
-    (`bin/cli.js`, the latter also reached by `tool list`) still use
-    `existsSync` + `readFile`, so a FIFO there hangs. `tool add/remove` and
-    doctor were fixed on `fix/todo-pontuais`. Confidence: medium, not run.
-  - **WSL "git is not on PATH" message** (Gard, P3, 2026-11-28):
-    `gitIgnoreSandboxFiles` says "git is not on PATH (or only inside the
-    project)" also when only a Windows git exists, now that `sandboxGit` skips
-    it. Consider "or only as a Windows copy". Confidence: high.
-  - **No seam to test `sandboxGit`'s WSL filter** (Bob/Gard, 2026-11-28):
-    `readWindowsRoots()` reads `/proc/self/mounts` and the CLI never injects
-    it; add a seam if that code is touched again.
-  - **Dangling `AGENTS.md` symlink** (Gard, 2026-11-28): read as ENOENT, so
-    `tool add/remove` treat it as empty and write through `writeAtomic`;
-    unchanged behavior, `writeAtomic` on a dangling link not verified.
-    Confidence: medium.
-  - **`plain()` keeps bidi and line separators:** U+202A–202E, U+2066–2069,
-    U+2028/2029 pass through into reported paths. Cosmetic.
-  - **`windowsOnlyHits` not injectable** in `collectEnvironment`, unlike
-    `resolve` and `version`. Harmless while the default roots are `[]`.
-  - **Write roots not walked for harness-less tools** (lead, 2026-11-29):
-    `toolAdd` calls `unsafeWriteRoot` only when `tool.harness` exists
-    (`bin/cli.js`, ~3763), so graphify's `graphify-out/` is never checked and a
-    symlink there is written through. Confidence: high (read, not run).
-  - **Preflight lstat errors end in a stack trace** (Gard, 2026-11-29): a
-    non-ENOENT `lstat` error in `gitHooksPreflight`'s `.gitattributes` check
-    (and in `unsafeWriteRoot`) is rethrown, and the preflight call in `toolAdd`
-    has no try/catch, so it is not a clean "Nothing was run". Local access
-    only. Confidence: medium.
-  - **`.gitattributes` refusal tests** (lead, 2026-11-29): only a symlink with
-    and without `--with-git-hooks` is tested; a directory or a dangling link
-    there is not. Confidence: high.
-  - **Touch names with spaces or non-ASCII are not walked** (Gard,
-    2026-11-29): `unsafeWriteRoot`'s charset skips e.g. `My File.md`; no
-    registry entry has one. Widen it only if one appears. Confidence: high.
+- [x] **Issue #36: write roots without harness** (done 2026-11-29 on
+  `chore/p3-backlog`): `tool add` checks graphify's `graphify-out/` before
+  running the tool; symlink and non-directory targets are refused.
+- [x] **Issue #36: FIFO reads in install and `tool list`** (done 2026-11-29):
+  specialist block rebuild and install catalog use the regular-file guard for
+  `AGENTS.md`; bounded CLI tests cover specialist add and tool list.
+- [x] **Issue #36: preflight inspection and `.gitattributes` coverage** (done
+  2026-11-29): `lstat` errors at write roots and `.gitattributes` give clean
+  refusals; tests cover errors, a directory and a dangling link.
+- [x] **Issue #36: WSL Git diagnosis and test seam** (done 2026-11-29): a
+  Windows-only `git` is named, and `sandboxGit` accepts injected Windows roots
+  for a regression test.
+- [x] **Issue #36: dangling `AGENTS.md` link** (done 2026-11-29): a dangling
+  link is refused and preserved; valid links to regular files remain supported.
+- [x] **Issue #36: path display and environment testability** (done
+  2026-11-29): reported paths replace bidi controls and Unicode line
+  separators; `collectEnvironment` accepts an injected Windows-only detector.
+- [x] **Issue #36: touch names with spaces or non-ASCII** (decision
+  2026-11-29): no current registry entry needs these names. Keep the present
+  parser and widen it when a declared touch path first requires it; rationale
+  is in `openspec/changes/archive/2026-11-29-issue-36-leftovers/design.md`.
+  The GitHub issue can be closed after this branch's changes are integrated.
 - [ ] **Always-loaded context over its 3,000-word ceiling** (found 2026-11-28).
   Default profile ≈ 3,331 words (`wc -w`): agents block 2,208, Claude block
   731, agent descriptions 363, model-invocable skill descriptions 50; the

@@ -70,6 +70,17 @@ a symlinked `.gitattributes` anyway). `tool add` also refuses a tool whose
 registry entry names a top-level file that is a symlink; no current tool does.
 `AGENTS.md` and `.gitignore` are still written through symlinks, as before.
 
+Also (fixes, branch `chore/p3-backlog`): `tool add` checks declared write
+roots even for tools without harness choices, including graphify's
+`graphify-out/`, before running setup; filesystem inspection errors identify the
+path and error code without exposing OS details or running setup. The install
+catalog, `tool list` and specialist block rebuild refuse a FIFO `AGENTS.md`
+without hanging; a dangling
+`AGENTS.md` link is refused instead of being replaced. Graphify's
+`.gitattributes` preflight reports inspection errors without a stack trace,
+and the WSL git message identifies a Windows-only copy. Reported paths now
+replace bidirectional controls and Unicode line separators with `?`.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.

@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 
-import { unsafeWriteRoot } from "../bin/cli.js";
+import { unsafeWriteRoot, unsafeWriteRootMessage, gitHooksPreflight } from "../bin/cli.js";
 
 const WIN = process.platform === "win32";
 const root = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "canonkit-uwr-")));
@@ -19,7 +19,7 @@ function project() {
   mkdirSync(dir);
   return dir;
 }
-const fake = (touches) => ({ touches, harness: { touches: {} } });
+const fake = (touches, harness = { touches: {} }) => ({ touches, ...(harness ? { harness } : {}) });
 
 test("a top-level touch file that is a symlink is refused by name", { skip: WIN }, () => {
   const p = project();
@@ -51,4 +51,43 @@ test("directory touches behave as before", { skip: WIN }, () => {
   assert.equal(unsafeWriteRoot(fake(["absent/ (a, b)"]), p, []), null);
   mkdirSync(path.join(p, "real"));
   assert.equal(unsafeWriteRoot(fake(["real/ (a)"]), p, []), null);
+});
+
+test("harness-less tool output roots are checked", { skip: WIN }, () => {
+  const p = project();
+  const touch = ["graphify-out/ (graph.json, GRAPH_REPORT.md)"];
+  assert.equal(unsafeWriteRoot(fake(touch, null), p, []), null);
+  mkdirSync(path.join(p, "elsewhere"));
+  symlinkSync("elsewhere", path.join(p, "graphify-out"));
+  assert.equal(unsafeWriteRoot(fake(touch, null), p, []), "graphify-out");
+  rmSync(path.join(p, "graphify-out"));
+  writeFileSync(path.join(p, "graphify-out"), "not a directory");
+  assert.equal(unsafeWriteRoot(fake(touch, null), p, []), "graphify-out");
+});
+
+test("non-ENOENT lstat errors refuse an unsafe write root cleanly", () => {
+  const p = project();
+  const touch = ["graphify-out/ (graph.json, GRAPH_REPORT.md)"];
+  const error = Object.assign(new Error("private OS detail"), { code: "EACCES" });
+  const result = unsafeWriteRoot(fake(touch, null), p, [], {
+    lstat: (target) => {
+      if (path.basename(target) === "graphify-out") throw error;
+      return { isSymbolicLink: () => false, isDirectory: () => true };
+    },
+  });
+  assert.deepEqual(result, { path: "graphify-out", error: "EACCES" });
+  assert.doesNotMatch(JSON.stringify(result), /private OS detail/);
+  assert.match(unsafeWriteRootMessage({ name: "graphify" }, result), /could not inspect graphify-out.*EACCES.*Nothing was run\./);
+});
+
+test("a .gitattributes lstat error becomes a clean preflight refusal", () => {
+  const p = project();
+  const result = gitHooksPreflight(p, {
+    withGitHooks: true,
+    git: () => (args) => ({ status: 0, stdout: args[0] === "rev-parse" ? `${p}\n` : "", stderr: "" }),
+    lstat: () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.message, /\.gitattributes could not be inspected \(EACCES\); nothing was run\./);
+  assert.doesNotMatch(result.message, /    at /);
 });

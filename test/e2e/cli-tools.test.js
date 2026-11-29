@@ -15,7 +15,8 @@ import path from "node:path";
 import { REPO, CLI, isolatedEnv, runCli, writeCommand } from "../helpers/cli-harness.js";
 import { fileURLToPath } from "node:url";
 import { CORE, scratch, run, read } from "../helpers/cli-fixtures.js";
-import { readAgents, readTools, parseTool, chooseHarness, toolAdd } from "../../bin/cli.js";
+import { readAgents, readTools, parseTool, chooseHarness, toolAdd, sandboxGit } from "../../bin/cli.js";
+import { resolveBin } from "../../bin/exec.js";
 import { modelDiagnosis } from "../../bin/models-command.js";
 
 
@@ -984,6 +985,18 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.match(await read(shared), /\*\*openspec\*\*/);
   });
 
+  test("a dangling AGENTS.md symlink is refused and preserved", { skip: WIN }, async (t) => {
+    const { project, tool } = await setup("dangling-agents");
+    const target = path.join(project, "AGENTS.md");
+    try { await symlink("missing.md", target, "file"); }
+    catch { t.skip("this machine cannot create file symlinks"); return; }
+    const r = tool(["add", "openspec", "--yes"]);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.stderr, /AGENTS\.md is a dangling symlink; canonkit did not touch it\./);
+    assert.ok((await lstat(target)).isSymbolicLink());
+    assert.deepEqual(await readdir(project), ["AGENTS.md"]);
+  });
+
   test("tools added before a specialist come out without leaving a trace", async () => {
     const { home, project, tool } = await setup("order");
     const target = path.join(project, "AGENTS.md");
@@ -1019,6 +1032,7 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
 
   // A FIFO read with readFileSync blocks forever: the child gets a timeout so a regression fails instead of hanging the suite.
   const timedTool = (s, args, extra) => spawnSync(process.execPath, [CLI, "tool", ...args], { cwd: s.project, encoding: "utf8", timeout: 30000, killSignal: "SIGKILL", env: isolatedEnv(s.home, s.env(extra)) });
+  const timedCli = (s, args, extra) => spawnSync(process.execPath, [CLI, ...args], { cwd: s.project, encoding: "utf8", timeout: 30000, killSignal: "SIGKILL", env: isolatedEnv(s.home, s.env(extra)) });
   const mkfifo = (file) => spawnSync("mkfifo", [file]).status === 0;
 
   test("a repository-local core.fsmonitor never runs during tool add graphify", { skip: WIN || !gitDir, timeout: 60000 }, async () => {
@@ -1101,6 +1115,25 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.equal(r.status, 0, r.stdout + r.stderr);
   });
 
+  test("a directory .gitattributes is refused with --with-git-hooks", { skip: WIN || !gitDir, timeout: 60000 }, async () => {
+    const s = await setup("graphify-directory-attrs", { git: true });
+    await mkdir(path.join(s.project, ".gitattributes"));
+    const r = timedTool(s, ["add", "graphify", "--with-git-hooks", "--yes"]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout + r.stderr, /\.gitattributes in this project is a symlink or not a regular file/);
+    assert.deepEqual(await s.calls(), [["graphify", "--version"]]);
+  });
+
+  test("a dangling .gitattributes symlink is refused with --with-git-hooks", { skip: WIN || !gitDir, timeout: 60000 }, async (t) => {
+    const s = await setup("graphify-dangling-attrs", { git: true });
+    try { await symlink("missing-attrs", path.join(s.project, ".gitattributes")); }
+    catch { return t.skip("this machine cannot create symlinks"); }
+    const r = timedTool(s, ["add", "graphify", "--with-git-hooks", "--yes"]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout + r.stderr, /\.gitattributes in this project is a symlink or not a regular file/);
+    assert.deepEqual(await s.calls(), [["graphify", "--version"]]);
+  });
+
   test("a FIFO git hook is refused without hanging and is not overwritten", { skip: WIN || !gitDir, timeout: 60000 }, async (t) => {
     const s = await setup("graphify-fifo-hook", { git: true });
     const hook = path.join(s.project, ".git", "hooks", "post-commit");
@@ -1126,6 +1159,24 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       assert.equal((await lstat(agents)).isFIFO(), true);
       assert.deepEqual(await s.calls(), []);
       assert.equal(existsSync(path.join(s.project, ".gitignore")), false, "nothing written");
+      assert.deepEqual((await readdir(s.project)).sort(), [".git", "AGENTS.md"], "no project integration files were created");
+    }
+  });
+
+  test("a FIFO AGENTS.md is refused without hanging by specialist add and tool list", { skip: WIN || !gitDir, timeout: 90000 }, async (t) => {
+    for (const [name, args] of [["specialist", ["add", "maya"]], ["tool-list", ["tool", "list"]]]) {
+      const s = await setup(`fifo-agents-${name}`, { git: true });
+      const agents = path.join(s.project, "AGENTS.md");
+      if (!mkfifo(agents)) return t.skip("mkfifo is not available");
+      const r = timedCli(s, args);
+      assert.equal(r.error, undefined, `${args.join(" ")} did not terminate: ${r.error?.message}`);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stderr, /AGENTS\.md is not a regular file; canonkit did not touch it\./);
+      assert.doesNotMatch(r.stderr, /\n\s+at /, "no stack trace");
+      assert.equal((await lstat(agents)).isFIFO(), true);
+      assert.deepEqual(await s.calls(), []);
+      assert.equal(existsSync(path.join(s.project, ".gitignore")), false, "nothing written");
+      assert.deepEqual((await readdir(s.project)).sort(), [".git", "AGENTS.md"], "no project integration files were created");
     }
   });
 
@@ -1139,6 +1190,28 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.match(r.stderr, /Refusing: \.claude\/skills in this project is a symlink or not a directory/);
     assert.deepEqual(await s.calls(), []);
     assert.deepEqual(await readdir(path.join(s.root, "elsewhere")), []);
+  });
+
+  test("a symlinked graphify output directory is refused before setup", { skip: WIN || !gitDir, timeout: 60000 }, async () => {
+    const s = await setup("graphify-output-link", { git: true });
+    const elsewhere = path.join(s.root, "elsewhere");
+    await mkdir(elsewhere);
+    await symlink(elsewhere, path.join(s.project, "graphify-out"));
+    const r = timedTool(s, ["add", "graphify", "--yes"]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /Refusing: graphify-out in this project/);
+    assert.deepEqual(await s.calls(), [], "the unsafe output root is refused before graphify runs");
+    assert.deepEqual(await readdir(elsewhere), []);
+  });
+
+  test("a non-directory graphify output target is refused before setup", { skip: !gitDir, timeout: 60000 }, async () => {
+    const s = await setup("graphify-output-file", { git: true });
+    await writeFile(path.join(s.project, "graphify-out"), "untouched");
+    const r = timedTool(s, ["add", "graphify", "--yes"]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /Refusing: graphify-out in this project/);
+    assert.deepEqual(await s.calls(), [], "the invalid output root is refused before graphify runs");
+    assert.equal(await read(path.join(s.project, "graphify-out")), "untouched");
   });
 
   test("an absent nested directory under a real write root passes", async () => {
@@ -1176,6 +1249,31 @@ if (process.argv[2] === "openspec" && process.argv[3] === "init") fs.mkdirSync("
       return { ...s, win, npm, wtool, paths };
     }
 
+    test("sandboxGit passes simulated Windows roots to its resolver", { skip: process.platform !== "linux" }, async () => {
+      const s = await setup("sandbox-git-wsl-seam");
+      const win = path.join(s.root, "mnt", "c");
+      const npm = path.join(win, "Windows", "System32");
+      await shim(npm, "git", path.join(s.root, "unused.cjs"));
+      const gitRun = sandboxGit(s.project, {
+        windowsRoots: [win],
+        resolve: (name, options) => resolveBin(name, { ...options, env: { PATH: npm }, platform: "linux" }),
+      });
+      assert.equal(gitRun, null, "Windows-only git must not be resolved for sandboxed project commands");
+    });
+
+    test("git-ignore-sandbox-files explains that a Windows-only git was skipped", async () => {
+      const { home, project, root, npm, win } = await wsl("win-only-git");
+      await shim(npm, "git", path.join(root, "stub.cjs"));
+      const mounts = `C:\\134 ${win} drvfs rw,noatime 0 0\n`;
+      const r = runCli(["git-ignore-sandbox-files"], {
+        home, cwd: project, preload: [FAKE_MOUNTS],
+        env: { CANONKIT_TEST_MOUNTS: mounts, PATH: npm },
+      });
+      assert.equal(r.status, 0, r.out);
+      assert.match(r.out, /git is not on PATH \(a Windows copy is available, but is not run through WSL interop\)/);
+      assert.deepEqual(await readdir(project), []);
+    });
+
     test("a Windows-only binary is not installed on WSL: exit 1, named, nothing written", async () => {
       const { root, project, npm, wtool, calls } = await wsl("win-only");
       await shim(npm, "openspec", path.join(root, "stub.cjs"));
@@ -1196,6 +1294,16 @@ if (process.argv[2] === "openspec" && process.argv[3] === "init") fs.mkdirSync("
       assert.equal(r.status, 1, r.out);
       assert.doesNotMatch(r.out, /\x1b/);
       assert.match(r.stderr, /Windows side/);
+    });
+
+    test("bidi controls and Unicode line separators in Windows paths are filtered", async () => {
+      const { root, win, wtool } = await wsl("win-unicode-controls");
+      const evil = path.join(win, "Users", "ev\u061c\u200e\u200f\u202eilm\u2028name");
+      await shim(evil, "openspec", path.join(root, "stub.cjs"));
+      const r = wtool(["add", "openspec", "--yes"], evil);
+      assert.equal(r.status, 1, r.out);
+      assert.doesNotMatch(r.out, /[\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/);
+      assert.match(r.out, /ev\?\?\?\?ilm\?name/);
     });
 
     test("the --version probe and the setup run see no Windows directory in PATH", async () => {
