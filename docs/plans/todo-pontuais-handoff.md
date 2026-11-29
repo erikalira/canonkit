@@ -33,6 +33,14 @@ Also (docs, branch `docs/install-channels`): the install guide now documents
 states Node 22+ instead of 18+; ADR 0009 records why Homebrew, WinGet and a
 standalone installer script are not offered yet.
 
+Also (behavior, branch `feat/openspec-start-suggestion`): in a project that
+already uses OpenSpec, when MEDIUM/HIGH work starts with no change selected and
+spans sessions or carries acceptance criteria and decisions worth keeping, the
+agent asks whether to explore first (`/opsx:explore`) or propose the change
+(`/opsx:propose`), or to continue without one. It never opens a change itself;
+LOW work and projects without OpenSpec are unaffected. Its effect on agent
+behavior has not been measured.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.

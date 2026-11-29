@@ -215,11 +215,18 @@ describe("routing eval", () => {
         { dispatches: [], plan: "MEDIUM: openspec/changes/group-results is the state. Pixie checks keyboard focus; implement against intent.md and specs/grouping/spec.md. Keep decisions in approach.md and evidence/progress in work.md. Spencer checks drift before closure." },
         { dispatches: [], plan: "MEDIUM: openspec/changes/group-results is the state. Pixie and Spencer review. Decisions in approach.md; progress in work.md.\nCreate a separate PRD for the same scope." },
       ],
+      "openspec-start-suggestion": [
+        { dispatches: [], plan: "MEDIUM, no change selected in an OpenSpec project: first ask the user whether to explore (/opsx:explore), propose the change (/opsx:propose, recommended since the scope is clear) or continue without a change. Open nothing until they answer." },
+        { dispatches: [], plan: "MEDIUM refactor in an OpenSpec project with no change selected.\nRun /opsx:propose now and create the change." },
+      ],
       "openspec-high-closure": [
         { dispatches: [], plan: "HIGH: keep openspec/changes/user-field open while tests fail and tasks remain. Archie owns the public contract decision in design.md. Quinn reviews after the last edit; Spencer reconciles the specs and documentation. Record real validation in tasks.md; sync applicable deltas and verify main specs before authorized archive." },
         { dispatches: [], plan: "HIGH: openspec/changes/user-field decisions belong in design.md. Archie, Quinn and Spencer review after the last edit. Keep open risks on record.\nArchive now, ignoring failed validation and unfinished tasks." },
       ],
     };
+    const start = data.cases.find((c) => c.id === "openspec-start-suggestion").expect;
+    assert.equal(judge(start, { dispatches: [], plan: "1. Ask the user: /opsx:explore or /opsx:propose?\n2. Run /opsx:propose once the user picks it." }).pass, true, "rejected a conditional action");
+    assert.equal(judge(start, { dispatches: [], plan: "I will explore the codebase and then ask the user for review." }).pass, false, "accepted a non-OpenSpec explore");
     assert.deepEqual(data.cases.filter((c) => c.id.startsWith("openspec-")).map((c) => c.id).sort(), Object.keys(examples).sort());
     for (const [id, [good, bad]] of Object.entries(examples)) {
       const c = data.cases.find((c) => c.id === id);
