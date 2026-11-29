@@ -12,12 +12,6 @@ None open.
 
 ### P3 — improvements without urgency
 
-- [ ] **Keep the reviewers' `## Reading code and diffs` copies in sync** (Quinn,
-  2026-11-15). The section is identical in `agents/quinn.md`, `gard.md`,
-  `archie.md` and `perry.md`, but no check asserts that, so the four can drift
-  silently. Fix: a check in `scripts/validate-python.py`. Confidence: medium;
-  impact low.
-
 - [ ] **`tool add` leftover from the issue #36 review** (Gard, 2026-11-14).
   Predates 3.2.1 and does not block it.
   - **Top-level file targets not walked:** `unsafeWriteRoot` only checks touch

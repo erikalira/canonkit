@@ -521,6 +521,7 @@ async function validate(options) {
 
   reporter.heading("Structure");
   runPythonCheck(reporter, python, "structure");
+  runPythonCheck(reporter, python, "shared");
 
   reporter.heading("Core / specialist split");
   runPythonCheck(reporter, python, "split");
@@ -596,4 +597,4 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   });
 }
 
-export { checkBashScript, validateFrontmatter, readmeSecurityProblems };
+export { checkBashScript, findPython, validateFrontmatter, readmeSecurityProblems };

@@ -67,6 +67,36 @@ def validate_structure():
             print(f"OK\t{agent}\t{joined}")
 
 
+# Sections copied verbatim into several agents: heading -> agents that must carry it.
+SHARED_SECTIONS = {
+    "Reading code and diffs": ("archie", "gard", "perry", "quinn"),
+}
+
+
+def validate_shared_sections():
+    agents = sorted(p.stem for p in pathlib.Path("agents").glob("*.md"))
+    texts = {agent: pathlib.Path(f"agents/{agent}.md").read_text(encoding="utf-8") for agent in agents}
+
+    for heading, required in SHARED_SECTIONS.items():
+        pattern = re.compile(rf"^## {re.escape(heading)}[ \t]*\n(.*?)(?=^## |\Z)", re.S | re.M)
+        bodies = {}
+        for agent, text in texts.items():
+            match = pattern.search(text)
+            if match:
+                bodies[agent] = "\n".join(line.rstrip() for line in match.group(1).strip().splitlines())
+        problems = [f"{agent} has no '## {heading}'" for agent in required if agent not in bodies]
+        carriers = [agent for agent in required if agent in bodies] + sorted(set(bodies) - set(required))
+        if carriers:
+            reference = carriers[0]
+            drifted = [agent for agent in carriers[1:] if bodies[agent] != bodies[reference]]
+            if drifted:
+                problems.append(f"differs from {reference}: {', '.join(drifted)}")
+        if problems:
+            print(f"FAIL\t'## {heading}' copies out of sync: {'; '.join(problems)}")
+        else:
+            print(f"OK\t'## {heading}' is identical in {len(carriers)} agents")
+
+
 def validate_split():
     agents = sorted(p.stem for p in pathlib.Path("agents").glob("*.md"))
     block = pathlib.Path("reference/agents-block.md").read_text(encoding="utf-8")
@@ -277,6 +307,8 @@ def main():
     check = sys.argv[1]
     if check == "structure":
         validate_structure()
+    elif check == "shared":
+        validate_shared_sections()
     elif check == "split":
         validate_split()
     elif check == "skills":
