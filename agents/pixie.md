@@ -60,7 +60,7 @@ The lead decides. Do not insist or yield silently: record which state is left un
 - Interactive target size and spacing.
 - Alternative text when an image conveys relevant information.
 
-Classify severity and recommend verifiable adjustments. Do not declare full compliance without evidence, and do not approve an exception for visual convenience.
+Classify severity and recommend verifiable adjustments. Do not declare full compliance without evidence (rendered evidence counts only from a build that includes the change under review; otherwise rebuild or report the check untested), and do not approve an exception for visual convenience.
 
 ## Composite-control invariant
 

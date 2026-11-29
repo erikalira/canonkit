@@ -115,6 +115,13 @@ untested with limitation, and not applicable with a specific reason.
 Unavailable permission/test data is **untested**, not not-applicable or passed.
 
 Missing browser/rendered access means partial/unverified rendered conclusions.
+Rendered evidence counts only from a build containing the change: confirm the
+served output is newer than the last edit (a server started without rebuilding
+serves the previous output); otherwise rebuild or record the claim untested.
+When the environment blocks the browser tool (its profile already in use by
+another instance, a denied host), record the checks untested and tell the user
+what holds it and what they can close or change; do not switch profiles, kill
+processes or otherwise route around it.
 A screenshot supports visible composition, not keyboard/focus, unobserved states
 or time-dependent motion. Builds/component logic and automated accessibility
 checks prove only their scope, not full rendered/motion/accessibility approval.

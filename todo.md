@@ -12,20 +12,6 @@ None open.
 
 ### P3 — improvements without urgency
 
-- [ ] **Learning-loop: two browser-evidence lessons from futlens**
-  (user, 2026-11-17).
-  1. **Stale build**: the preview was served with `--no-build` from a `.output`
-     older than the edits. Only Perry asks for a fresh production build
-     (`agents/perry.md`); Pixie and `stack-packs/ui-review/SKILL.md` don't
-     require confirming the served build is newer than the last edit.
-  2. **Locked Chrome profile**: chrome-devtools MCP failed with "The browser is
-     already running for .../chrome-devtools-mcp/chrome-profile" (an automated
-     Chrome from an earlier session held the profile). The subagent reported it
-     correctly without working around it, but nobody told the user what to
-     close.
-  Next step: run `learning-loop`; locate the rules (pixie, perry, ui-review,
-  orchestrate), decide kit vs project for each, propose narrow changes.
-  First read: both look generic. Confidence: medium.
 - [ ] **Sandbox placeholders still clutter the editor after
   `git-ignore-sandbox-files`** (user, 2026-11-17). Git is clean, but the
   worktree still holds ~20 0-byte files and `.cc-writes/` dirs (`.bashrc`,

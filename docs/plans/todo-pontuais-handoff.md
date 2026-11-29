@@ -41,6 +41,15 @@ agent asks whether to explore first (`/opsx:explore`) or propose the change
 LOW work and projects without OpenSpec are unaffected. Its effect on agent
 behavior has not been measured.
 
+Also (behavior, branch `chore/p3-backlog`): rendered UI evidence counts only from
+a build that contains the change; Pixie and the `ui-review` pack now ask to
+confirm the served output is newer than the last edit (a server started without
+rebuilding serves the old one), else rebuild or mark the check untested. When
+the environment blocks a browser tool (a profile held by another browser
+instance, a denied host), the agent marks the checks untested and tells you what
+holds it and what to close or change, without working around it. Its effect on
+agent behavior has not been measured.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.
