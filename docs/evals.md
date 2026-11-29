@@ -189,8 +189,15 @@ the alternative that is sufficient today. There is calibration with useful answe
 and with wrong recommendations that quote the right words. This measures a
 read-only review, not an actual implementation of the solution. On the real
 Phase 7 baseline, the five scenarios passed in 15/15 runs with the current Bob; the
-"solution ladder" was not added. Model, calibration, cost and limits are in
-[CANONKIT_ROADMAP.md](../CANONKIT_ROADMAP.md#fase-7--testar-a-solution-ladder-antes-de-adicioná-la-ao-bob).
+"solution ladder" was not added. Baseline (2026-10-20): `agents/bob.md` body from
+commit `0d96f26`, Claude Code `2.1.302`, frontmatter model `sonnet` resolved as
+`claude-sonnet-5-5`, 3 runs per case, `--budget 0.6`, scored with `--rescore`
+after the final judge calibration (equivalent rejections such as "drop the
+change" accepted; approvals that only quote the right words still rejected). The
+money-formatter fixture was narrowed to 0–1,000,000,000 cents after a first
+version raised a precision question outside the scenario. CLI-reported cost:
+US$ 1.35 for the final baseline, US$ 0.25 for the preliminary run. It measures a
+read-only review under these prompts, not implementation or other models.
 
 ```bash
 npm run eval:quality -- --dry-run
