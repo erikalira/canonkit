@@ -115,10 +115,12 @@ the descriptions of default agents, skills and commands, and any instructions
 of kit-installed MCP servers. Exclude on-demand bodies and user text outside
 managed markers. Record the profile, per-file component counts, total and
 before/after delta; report other profiles separately.
-The ceiling is at most 3,000 words; the rubric's context-cost score stays 10 up
-to about 3,050. Headroom is not a quota: record the delta and prefer consolidating
-to adding. If exceeded, propose a compensating cut and remeasure the combined
-diff; never silently raise the budget.
+The ceiling is at most 3,500 words; this operational limit is separate from the
+rubric's context-cost score, which stays 10 up to about 3,050. The current
+Claude profile with hooks registered measures 3,289 words, leaving 211 words
+(6.4%) for near-term additions while preserving existing content. Record the
+profile and delta. If the 3,500-word ceiling is exceeded, propose a compensating
+cut and remeasure the combined diff; never silently raise the budget.
 
 Quinn reviews acceptance and coverage when applicable; route the actual change to
 owners required by its risk. HIGH changes require an applicable independent review

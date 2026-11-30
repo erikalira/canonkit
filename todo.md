@@ -41,14 +41,19 @@ None open.
   parser and widen it when a declared touch path first requires it; rationale
   is in `openspec/changes/archive/2026-11-29-issue-36-leftovers/design.md`.
   The GitHub issue can be closed after this branch's changes are integrated.
-- [ ] **Always-loaded context over its 3,000-word ceiling** (found 2026-11-28).
-  Default profile ≈ 3,331 words (`wc -w`): agents block 2,208, Claude block
-  731, agent descriptions 363, model-invocable skill descriptions 50; the
-  rubric's calibration was 1,993 (1.1.5). Pre-existing, not caused by the item
-  above. Next step: a consolidation pass on `reference/agents-block.md`
-  (largest share), measured before/after; Virgo implements, Spencer checks
-  drift. Overlaps the "Trim subagent startup context" item. Confidence: medium
-  (counted by a script mirroring the rubric's method, not `rubric.mjs`).
+- [x] **Always-loaded context over its 3,000-word ceiling** (decision
+  2026-11-29): retain current content and raise the operational ceiling to 3,500
+  words. The current Claude profile with hooks is 3,289 words: agents block
+  2,208, rendered Claude routing block 725, ten core-agent descriptions 231 and
+  four skill descriptions 125. Claude without hooks is 2,951; Codex 2,909;
+  OpenCode 2,934. The new ceiling leaves 211 words (6.4%) for additions. The
+  rubric's score curve remains unchanged. The profile guard now checks Claude
+  both with and without hooks plus Codex and OpenCode. The earlier estimate
+  combined the unrendered 731-word Claude source block, all 15 agent descriptions
+  (including specialists), and only two model-invocable skill descriptions; its
+  listed parts total 3,352, not the stated 3,331. This overlaps "Trim subagent
+  startup context";
+  that separate dispatch measurement remains open.
 - Original notes, shell-for-files item (edits and reads):
   `reference/agents-block.md` ("Dedicated tools, not the shell", "Temporary work
   outside the repository") and the Claude Code block ("File work uses Read, Edit

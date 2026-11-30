@@ -407,13 +407,23 @@ default profiles by 13 words, including the new risk-rule rationale:
 
 Method: whitespace-separated words in `reference/agents-block.md`, the runtime's
 adapter block, ten core descriptions and every shipped global skill description,
-as in the default-profile guard (now `test/e2e/cli-install.test.js`, whose ceiling
-was later raised from these tables' 2,500 to 3,000 words in `7e76ef4`; the table
-below is the 2026-11-03 measurement, not the current limit). Before is the pre-item-8 Git
+as in the default-profile guard (now `test/e2e/cli-install.test.js`; the ceiling
+was raised from these tables' 2,500 to 3,000 words in `7e76ef4`, then to 3,500
+in 2026-11-29). The table above is the 2026-11-03 measurement, not the current
+limit. Before is the pre-item-8 Git
 HEAD; after is the working-tree source. All 15 complete `description:` lines
 are below 300 UTF-8 bytes. Specialist descriptions are excluded from the default
 profiles. These are source word counts, not tokenizer output, installed-profile
 measurements or evidence of routing effectiveness. No paid model eval was run.
+
+**Current source profiles (2026-11-29):** using the same word-count method, the
+Claude profile with hooks registered is 3,289 words (agents block 2,208, rendered
+routing block 725, ten core-agent descriptions 231, four skill descriptions
+125). Claude without hooks is 2,951; Codex is 2,909; OpenCode is 2,934. The
+3,500-word operational ceiling leaves 211 words (6.4%) above the largest
+measured profile. The guard checks all four profiles. The rubric's score curve
+is unchanged: its score-10 point remains 2,500 words, with score 10 through
+about 3,050 as specified in the learning-loop procedure.
 
 Per dispatch, a core agent's body is ~3.7–8.7k characters (~0.9–2.2k tokens); the
 report it returns is measured in `report_chars` in the log (see

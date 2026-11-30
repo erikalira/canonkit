@@ -81,6 +81,11 @@ without hanging; a dangling
 and the WSL git message identifies a Windows-only copy. Reported paths now
 replace bidirectional controls and Unicode line separators with `?`.
 
+Also (docs, branch `chore/p3-backlog`): the always-loaded default context ceiling
+is now 3,500 words. The current Claude profile with hooks measures 3,289 words,
+leaving 211 words of headroom; the rubric's score curve is unchanged. The test
+guard covers Claude with and without hooks, Codex and OpenCode.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.
