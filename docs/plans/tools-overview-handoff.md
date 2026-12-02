@@ -4,9 +4,9 @@ Criado em 2026-11-24. É só análise: nada é instalado, integrado ou commitado
 
 ## Pergunta
 
-Para cada item de `catalogo-agent-skills.md` (raiz do repositório, ainda não versionado): ele **se integra bem ao canonkit**, ou é **melhor trazer alguns pontos dele para as regras do canonkit**? E, olhando o conjunto: o que o canonkit deveria mudar, e o que **não** deveria mudar.
+Para cada item de `docs/catalogo-agent-skills.md`: ele **se integra bem ao canonkit**, ou é **melhor trazer alguns pontos dele para as regras do canonkit**? E, olhando o conjunto: o que o canonkit deveria mudar, e o que **não** deveria mudar.
 
-O catálogo veio de uma resposta anterior de IA. Ele mesmo avisa que os links e comandos **não foram revalidados** (`catalogo-agent-skills.md:5`). As notas de 8,5 a 10/10 e as prioridades são opinião, não evidência. A análise confirma a existência, o mantenedor e o conteúdo de cada item antes de concluir qualquer coisa.
+O catálogo veio de uma resposta anterior de IA. Ele mesmo avisa que os links e comandos **não foram revalidados** (`docs/catalogo-agent-skills.md:5`). As notas de 8,5 a 10/10 e as prioridades são opinião, não evidência. A análise confirma a existência, o mantenedor e o conteúdo de cada item antes de concluir qualquer coisa.
 
 ## O que já foi decidido (não refazer)
 
@@ -42,13 +42,13 @@ Cada grupo tem um owner cuja decisão de domínio está em jogo. Os grupos rodam
 | G4 | **Testes e automação de navegador** | Playwright CLI, Agent Browser, Chrome DevTools MCP (só a parte de testes) | **Quinn** | Estratégia de teste; overlap com o acesso `inspect` de Pixie e Perry. |
 | G5 | **Backend e dados** | Microsoft PostgreSQL, Supabase Postgres, NestJS, Firebase, Google Agent Skills | **Archie** | Conhecimento de stack e migrations, que são superfície HIGH. Pode ficar no mesmo despacho de G1 se o Archie preferir, desde que entregue relatórios separados. |
 | G6 | **Segurança e supply chain** | Cloudflare Security Audit, OpenAI Security Best Practices; proveniência e risco de instalar **todos** os itens; e a seção 7 do catálogo, "sugestão e instalação opcionais" | **Gard** | Sobrepõe o próprio Gard. Precisa conciliar a seção 7 com a regra "nunca instala". |
-| G7 | **Distribuição e catálogo** | skills.sh, Skill Leaderboard, coleções oficiais (Anthropic, OpenAI, Google, JetBrains), "Possível evolução do CanonKit" (`catalogo-agent-skills.md:197-204`) | **Scott** | Pergunta de produto: o canonkit deve virar um catálogo curado ou recomendar skills de terceiros? Scott decide o escopo; Archie, o contrato, na síntese. |
+| G7 | **Distribuição e catálogo** | skills.sh, Skill Leaderboard, coleções oficiais (Anthropic, OpenAI, Google, JetBrains), "Possível evolução do CanonKit" (`docs/catalogo-agent-skills.md:197-204`) | **Scott** | Pergunta de produto: o canonkit deve virar um catálogo curado ou recomendar skills de terceiros? Scott decide o escopo; Archie, o contrato, na síntese. |
 
 Depois dos grupos vem a **síntese** (Archie, com a Integration Review da skill `orchestrate`): uma tabela única por item, conflitos entre grupos, o veredito geral e os seguimentos ordenados.
 
 ## Pontos de atenção já conhecidos
 
-- **"Possível evolução do CanonKit"** (`catalogo-agent-skills.md:197-204`) contradiz decisões em vigor:
+- **"Possível evolução do CanonKit"** (`docs/catalogo-agent-skills.md:197-204`) contradiz decisões em vigor:
   - "Detecção de stack no `canonkit init`": `docs/install.md:1126` diz "There is no stack detection" (deliberado?). Não existe comando `canonkit init`.
   - "Sugestão e instalação opcionais": `docs/tools.md:56` diz "canonkit integrates, it never installs", e há a regra proposta contra oferta casada.
   - Scott e Gard decidem se algum desses pontos se sustenta. O "(detectado)" sem pré-marcar já é a forma aceitável que o Archie propôs.
@@ -67,7 +67,7 @@ Depois dos grupos vem a **síntese** (Archie, com a Integration Review da skill 
 ## Estado do repositório
 
 - O branch `feat/ui-lean-states` está 2 commits à frente do remoto (`bbb2b6d`, análise do A2UI; `1922114`, este handoff).
-- `catalogo-agent-skills.md` e este handoff foram commitados em `1922114`. O catálogo continua na raiz. Sugestão: movê-lo para `docs/plans/`, junto com este handoff, se a usuária concordar.
+- `catalogo-agent-skills.md` e este handoff foram commitados em `1922114`. O catálogo foi movido da raiz para `docs/catalogo-agent-skills.md`.
 - Ainda não existem as worktrees `.worktrees/gard-agent-ui` e `.worktrees/install-coexistence` (passos no handoff do A2UI). Este overview não depende delas.
 
 ## Resultado
@@ -120,7 +120,7 @@ Depois dos grupos vem a **síntese** (Archie, com a Integration Review da skill 
 
 **Nenhum item do catálogo vira ferramenta de projeto (a) nem stack pack (b), e o canonkit continua sendo a camada de metodologia.** O que vale aproveitar entra como texto curto (c) em cinco mudanças, só de texto e sem dependência nova. O resto é (d): quem instala responde pelo pin e pela revisão. Nada bloqueia, e não há segredo exposto nem risco urgente.
 
-O catálogo acerta num ponto, a duplicidade de metodologias. A resposta a isso é uma regra de precedência, não um motor que leia as skills instaladas. Os bullets de "Possível evolução" (`catalogo-agent-skills.md:197-204`) ficam assim:
+O catálogo acerta num ponto, a duplicidade de metodologias. A resposta a isso é uma regra de precedência, não um motor que leia as skills instaladas. Os bullets de "Possível evolução" (`docs/catalogo-agent-skills.md:197-204`) ficam assim:
 - **Catálogo curado, detecção de stack e sugestão ou instalação opcional:** não entram (`docs/install.md:1126`, `docs/tools.md:56`).
 - **Procedência:** vale só para o que o canonkit distribui, e os seguimentos 3/3c do A2UI já cobrem isso.
 - **Separação entre conhecimento, operação e metodologia:** já existe.
@@ -242,7 +242,7 @@ O mesmo branch leva o Scott S3, em `docs/install.md:1126`, logo depois de "There
 - **`~/.claude/agents/perry.md` está desatualizado** em relação a `agents/perry.md:61` (commit `0359d1a`). Confiança alta.
 - **A skill MWG exige `npx` com rede, e o `registry.npmjs.org` é negado no shell.** Provavelmente falha ou trava em toda tarefa de HTML ou CSS. O `repository` do pacote aponta para `modern-web-guidance-src`. Confiança média.
 - **`.mcp.json` não é legível na sandbox**, então as flags do DevTools MCP desta máquina são desconhecidas. Confiança alta.
-- **O catálogo erra fatos.** Os nomes de skill Vercel citados não existem; `firebase/agent-skills` instala de `firebase/skills`; `catalogo-agent-skills.md:193` trata o Playwright CLI como framework de teste. Confiança alta.
+- **O catálogo erra fatos.** Os nomes de skill Vercel citados não existem; `firebase/agent-skills` instala de `firebase/skills`; `docs/catalogo-agent-skills.md:193` trata o Playwright CLI como framework de teste. Confiança alta.
 - **O `curl -o CLAUDE.md` da coleção "Karpathy" apaga o bloco gerenciado.** Owner: upstream. Confiança alta.
 - **As auditorias do skills.sh não mostram data nem commit.** Confiança média.
 - **Web Quality:** o preload é condicional no texto e incondicional nos quick fixes. Owner: upstream. Confiança baixa.
