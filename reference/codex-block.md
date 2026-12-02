@@ -12,14 +12,17 @@ impact; LOW stays inline. Preserve incidental findings through its procedure;
 otherwise, do nothing extra.
 
 - **The team are Codex subagents** in `$CODEX_HOME/agents/` (`~/.codex` by default). Ask for one by name.
-- **Use the selected Codex model and effort.** Run `npx canonkit models show
-  --json` in the project and read `harnesses.codex.agents.<agent>`. A generated
-  custom agent file carries configured `model` and `model_reasoning_effort`;
-  project core overrides require `npx canonkit install --codex` in that project.
-  Its file wins over spawn parameters. Name "inherit" for unset fields and
-  verify the effective runtime when it matters. If `models show` cannot run,
-  pass no spawn overrides (the agent file applies), name the dispatch
-  "frontmatter (models show unavailable)" and tell the user.
+- **Use the selected Codex model and effort.** A generated custom agent file
+  carries configured `model` and `model_reasoning_effort` and is authoritative
+  for the agent's own values; it wins over spawn parameters. `models show` is not
+  required. Project core overrides require `npx canonkit install --codex` in that
+  project. To go up or down, read `harnesses.codex.levels.deep` or `.light` from
+  `<repo root>/.canonkit/models.json` and `~/.canonkit/models.json` (project
+  level, then user level) and pass them as `model` and `reasoning_effort` spawn
+  overrides where supported. Name "inherit" for unset fields and verify the
+  effective runtime when it matters. If the files cannot be read, pass no spawn
+  overrides (the agent file applies), name the dispatch "frontmatter (choices
+  unreadable)" and tell the user.
 - **Structured questions use `request_user_input`.** For a decision that is the
   user's, with 2–4 real options, ask with it: recommended option first, pending
   questions together. It may be rejected as unavailable in the current mode

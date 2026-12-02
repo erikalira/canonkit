@@ -27,40 +27,52 @@ The values come from the person's choices, never from memory: agents declare
 a `need` level, and `canonkit models setup` maps each level (and optionally an
 agent) to a model and effort the harness reported.
 
-- **Claude Code:** before a planned dispatch, run `npx canonkit models show
-  --json` from the project and read `harnesses.claude.agents.<agent>`. Pass its
-  `model.value` as the Agent tool's `model` parameter and its `effort.value` as
-  the `effort` parameter. This instruction is the explicit request that
-  parameter needs. Omit a parameter whose value is `null` (inherit). The `model`
-  parameter takes an alias only: pass `model.value` when `model.alias` is
-  `true`; otherwise omit it and let the agent's frontmatter carry it.
-  The parameters are how a project's choices reach user-level agents; text in
-  the prompt selects nothing. A `source` starting with "project" comes from the
-  repository's own file: name it in the plan, and before giving a reviewer
-  with a veto a weaker model or lower effort than `canonkit doctor` says your
-  own choices give, tell the person.
-- **When `models show` cannot run** (canonkit not installed, npx blocked by
-  the sandbox network) or reports "inherit" for every agent while the agent
-  files carry `model:`/`effort:` (the sandbox hides `~/.canonkit/models.json`;
-  `canonkit doctor` says how to fix it), do not dispatch on memory: pass no
-  `model` or `effort`, so the agent's frontmatter applies (install writes the
-  person's choices there), name the dispatch "frontmatter (models show
-  unavailable)" and tell the person. If project overrides exist, say that
-  their values could not be verified through the CLI; use only choices already
-  installed in the agent file, not raw values from `.canonkit/models.json`.
-- **Up or down** means another level the person configured, the `deep` or
-  `light` entry in the same output, not a model named from memory. When nothing
-  is configured, name the dispatch "inherit" and pass no parameter.
-- **Codex:** read `harnesses.codex.agents.<agent>` in the same `models show
-  --json` output. Pass configured values as `model` and
-  `reasoning_effort` spawn overrides when supported. Codex custom agent
-  files win over spawn overrides, so reinstall with `npx canonkit install
-  --codex` after changing user choices and in each project with core overrides.
-  A project shadow in `.codex/agents/` carries those overrides. The Codex
-  catalog is experimental; an offered model does not prove account access.
-  Name unset fields "inherit" and check the effective runtime for critical work.
-  If `models show` cannot run, pass no spawn overrides (the agent file applies),
-  name the dispatch "frontmatter (models show unavailable)" and tell the person.
+- **Claude Code:** before a planned dispatch, resolve model and effort by
+  reading files; no `npx` or network is needed. Read `need:` from the agent file
+  the dispatch will run: the project's `.claude/agents/<name>.md` first, else
+  `~/.claude/agents/<name>.md`. Then read the choice files
+  `<repo root>/.canonkit/models.json` (repo root is `git rev-parse
+  --show-toplevel`, or the current directory outside a repository; run `test -L`
+  on it first, and a link is skipped) and `~/.canonkit/models.json`. In a file,
+  the agent entry is `harnesses.claude.agents.<agent>` and the level entry is
+  `harnesses.claude.levels.<need>`. Model and effort resolve independently, in
+  this order: project agent, project level, user agent, user level, inherit.
+  canonkit's own `bin/model-config.js` is the reference implementation; `npx canonkit models
+  show --json` is optional verification and wins if the two disagree.
+  Pass the model as the Agent tool's `model` parameter and the effort as
+  `effort`. This instruction is the explicit request that parameter needs. Omit
+  a parameter that resolves to inherit. The `model` parameter takes an alias
+  only: pass the value when it is an alias the Agent tool accepts; otherwise
+  omit it and let the agent's frontmatter carry it. The parameters are how a
+  project's choices reach user-level agents; text in the prompt selects
+  nothing. A value that came from the project file is the repository's own: name
+  it in the plan, and before giving a reviewer with a veto a weaker model or
+  lower effort than your own file (`~/.canonkit/models.json`) gives, tell the
+  person.
+- **Unreadable choice files.** Skip a file that is missing, does not parse, has
+  a `version` other than 1, or (the project file) is a link, and name the file
+  and the reason in the plan. Resolve from the layers that remain. When no layer
+  is usable, do not dispatch on memory: pass no `model` or `effort`, so the
+  agent's frontmatter applies (install writes the person's choices there), name
+  the dispatch "frontmatter (choices unreadable)", tell the person, and point to
+  `canonkit doctor` (it says how to let the sandbox read
+  `~/.canonkit/models.json`).
+- **Up or down** means another level the person configured: read the `deep` or
+  `light` entry of `harnesses.claude.levels` from the same files with the same
+  precedence (project level, user level), not a model named from memory. When
+  nothing is configured, name the dispatch "inherit" and pass no parameter.
+- **Codex:** the generated agent file is authoritative for the agent's own model
+  and effort and wins over spawn overrides; do not require `models show`, and
+  an unavailable CLI never blocks a dispatch. For up or down, read
+  `harnesses.codex.levels.deep` or `.light` from the same two files with the
+  same precedence, and pass them as `model` and `reasoning_effort` spawn
+  overrides when supported. Reinstall with `npx canonkit install --codex`
+  after changing user choices and in each project with core overrides; a project
+  shadow in `.codex/agents/` carries those overrides. The Codex catalog is
+  experimental; an offered model does not prove account access. Name unset
+  fields "inherit" and check the effective runtime for critical work. If the
+  files cannot be read, pass no spawn overrides (the agent file applies), name
+  the dispatch "frontmatter (choices unreadable)" and tell the person.
 - **OpenCode and Copilot** inherit the session's model and effort; name the
   dispatch "inherit".
 

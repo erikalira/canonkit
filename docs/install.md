@@ -294,9 +294,10 @@ Only detected known runtime locations are proposed. Install resolves `node` and
 entries, and skips locations already covered by existing entries. Other custom
 locations are reported rather than guessed. Install also appends
 `~/.canonkit/models.json`, the file that holds your model choices (not the
-`~/.canonkit` folder, which also holds install receipts): without it,
-`canonkit models show` inside the sandbox sees no choices and reports every
-agent as "inherit". Confirmed additions are tracked so
+`~/.canonkit` folder, which also holds install receipts): without it, a
+dispatch that reads your choices directly (see
+[Choosing models](#choosing-models)) and `canonkit models show` inside the
+sandbox see no choices, and every agent resolves to "inherit". Confirmed additions are tracked so
 `uninstall` removes only entries still present exactly once and unchanged.
 `canonkit doctor` reports runtime-read coverage, warns when the strict sandbox is
 on and the models file is not readable, and reports whether project security is
@@ -775,6 +776,8 @@ npx canonkit models refresh
 
 ### 2. Configure and inspect model choices
 
+`models show` inspects what your choices resolve to; dispatches do not need it.
+
 ```bash
 npx canonkit models setup
 npx canonkit models setup --project
@@ -887,11 +890,22 @@ project file changes from what your own choices give.
   `install` after changing your choices. A value you removed disappears on the
   next install.
 - A planned dispatch passes the effective values as the Agent tool's `model` and
-  `effort` parameters, read from `models show --json` (the `orchestrate` skill
-  says how). The parameters win over the frontmatter, and they are how a
-  project's choices reach the user-level core agents, which install never
-  rewrites per project. The `model` parameter takes an alias only, so a full
-  model ID reaches an agent through its frontmatter.
+  `effort` parameters. The lead reads them directly: the agent's `need:` from its
+  installed file (project `.claude/agents/<name>.md`, else
+  `~/.claude/agents/<name>.md`), then `.canonkit/models.json` at the repository
+  root and `~/.canonkit/models.json`, in the order above (the `orchestrate`
+  skill says how). No `npx` call is needed, which matters because `npx` usually
+  cannot run inside the Claude Code sandbox. The parameters win over the
+  frontmatter, and they are how a project's choices reach the user-level core
+  agents, which install never rewrites per project. The `model` parameter takes
+  an alias only, so a full model ID reaches an agent through its frontmatter. If
+  no choice file is readable, the dispatch passes nothing and is named
+  "frontmatter (choices unreadable)"; `canonkit doctor` says why.
+
+`models show` is optional verification of that resolution, not a prerequisite for
+a dispatch. If its answer and the direct reading disagree, `models show` wins.
+Codex dispatches rely on the generated agent file; "up" and "down" read the
+`deep` and `light` levels of `harnesses.codex.levels` the same way.
 
 Model choices are verified by running Claude Code; the `effort` field is documented
 but showed no observable effect in the same test (the evidence is in
