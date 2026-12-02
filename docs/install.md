@@ -555,6 +555,84 @@ Shell restrictions do not cover file tools, web tools, MCP servers, hooks or
 subagents automatically. Those surfaces have separate controls and unknowns.
 In particular, native Windows shell commands remain outside Claude's OS sandbox.
 
+### Giving a session another folder or repository
+
+With `permissions.blockReadsOutsideWorkingDirectories` on, the file tools
+(Read, Edit, Write) refuse paths outside the working directories, and sandboxed
+commands lose read access to your home folder. To let a session use another
+folder, choose the row that matches what it needs: read only or read-write, file
+tools or shell, one project or every project, or this session only.
+
+| Need | Where | File tools | Shell (sandboxed Bash) |
+|---|---|---|---|
+| Read-write, every project | `"/abs/path"` in `permissions.additionalDirectories` in `~/.claude/settings.json` | read and write | read and write |
+| Read-write, this project only | `permissions.additionalDirectories` in the project's `.claude/settings.local.json`, in a git repository that does not track that file | read and write | read and write (documented, not tested here) |
+| File tools read only | one of the two rows above, plus `"Edit(//abs/path/**)"` in `permissions.deny` in the same file | read only | still read and write |
+| Shell read only, every project | `"/abs/path"` in `sandbox.filesystem.allowRead` in `~/.claude/settings.json` | blocked | read only |
+| This session only | `/add-dir /abs/path` in the session, or `claude --add-dir /abs/path` at start | read and write | read and write |
+
+- **Committed project settings are not reliable for this.** The docs say an
+  `additionalDirectories` entry only in the project's `.claude/settings.json`, or
+  in a `settings.local.json` that git tracks, does not count as a working
+  directory for the read block; outside a git repository `settings.local.json`
+  counts as repository settings too
+  ([read block](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories)).
+  Claude Code adds that file to your global git excludes the first time it
+  writes it, so it normally stays untracked.
+  On WSL2 an entry in the committed `.claude/settings.json` still let the file
+  tools reach the folder, and the sandbox allowed shell writes there, but shell
+  reads stayed blocked (observed).
+  An `allowRead` entry in the project's `.claude/settings.json` was also ignored
+  when tested on WSL2. The docs say sandbox filesystem lists from every scope are
+  merged, so the cause is not documented. Use the user-settings rows.
+- **Read only means file tools only.** A deny rule stops Read, Edit and Write but
+  not shell commands or scripts they start
+  ([Read and Edit rules](https://code.claude.com/docs/en/permissions#read-and-edit)).
+  `Edit(...)` covers Write too; the docs say to use it instead of `Write(...)`.
+  When a session should never write to a folder, prefer the shell read-only row
+  and keep the folder out of `additionalDirectories`.
+- **Path syntax differs.** Permission rules write an absolute path as `//abs/path`
+  (`/path` is relative to the settings file). Sandbox filesystem lists take
+  `/abs/path` as absolute and `~/path` as relative to your home folder.
+- **The other repository gets placeholders too.** Once a folder is writable by
+  the shell, the sandbox write-protects its configuration files
+  ([protected paths](https://code.claude.com/docs/en/sandboxing#protected-paths)).
+  On WSL2 the same empty placeholder files then appeared in that repository's
+  root (observed, not in the Claude Code docs); see
+  [Sandbox placeholders, per clone](#sandbox-placeholders-per-clone).
+- **The project's `settings.local.json` may be a read-only placeholder.**
+  Replace it from your own terminal, as in
+  [A placeholder that is read-only](#3-a-placeholder-that-is-read-only).
+- **`/add-dir` was unavailable in the VS Code extension.** It answered "isn't
+  available in this environment" (observed; the docs do not say so). Use a
+  settings row there instead. In a terminal, from Claude Code 2.1.326 a folder
+  outside your workspace trust asks for trust first.
+- **No restart is needed in principle.** Claude Code reloads `permissions` and
+  the sandbox filesystem lists in the running session
+  ([when edits take effect](https://code.claude.com/docs/en/settings#when-edits-take-effect)).
+  If the Read tool still refuses the folder, restart the session (seen once, not
+  confirmed).
+
+For example, another repository in every project with the file tools kept read
+only, in `~/.claude/settings.json` (the shell can still write there):
+
+```json
+{
+  "permissions": {
+    "additionalDirectories": ["/home/me/dev/other-repo"],
+    "deny": ["Edit(//home/me/dev/other-repo/**)"]
+  }
+}
+```
+
+Without the read block (Claude Code's default), sandboxed commands can already
+read "most of the machine"
+([what the sandbox restricts](https://code.claude.com/docs/en/sandboxing#what-the-sandbox-restricts)),
+so only writes and the file tools need the rows above.
+
+As with network destinations, agents do not edit these files; they name the
+folder, the row and the file, and you make the change.
+
 ### Diagnosis and conservative reversal
 
 `doctor` remains read-only. Alongside `OK`, `WARN` and `FAIL` severity, security
@@ -1079,6 +1157,48 @@ Honest limits:
   (it gained content or became a symlink), or became a directory where only a file
   fits (e.g. `.mcp.json`); a real directory under a directory-capable name is quiet.
 
+When every placeholder found is already covered by exclude lines of your own, the
+command says "already addressed by your own exclude lines; nothing to add": git
+already ignores them. Either way the files stay on disk by design: the sandbox
+recreates them, so deleting them does not stick.
+
+### 2. Hide them in the editor too
+
+Git ignoring them does not hide them from the VS Code explorer. canonkit writes no
+editor settings; to hide them, add this `files.exclude` to your **user** settings
+(every project) or to the workspace settings of a `.code-workspace` file you keep
+to yourself. Avoid a `.vscode/settings.json` your team commits: the names are
+machine-local noise, not project files.
+
+```jsonc
+"files.exclude": {
+  ".bash_profile": true, ".bashrc": true, ".gitconfig": true, ".gitmodules": true,
+  ".idea": true, ".mcp.json": true, ".profile": true, ".ripgreprc": true,
+  ".zprofile": true, ".zshrc": true,
+  ".claude/agents": true, ".claude/commands": true, ".claude/hooks": true,
+  ".claude/launch.json": true, ".claude/loop.md": true, ".claude/output-styles": true,
+  ".claude/routines": true, ".claude/scheduled_tasks.json": true,
+  ".claude/settings.local.json": true, ".claude/workflows": true,
+  "**/.claude/.cc-writes": true
+}
+```
+
+The names without `**/` match only at each workspace folder's root. The exclude
+hides by name, like the git block: a real `.mcp.json`, `.gitmodules` or
+`.claude/agents` you later create is hidden from the explorer too, so drop its line
+when that project has one. `**/.claude/.cc-writes` covers the empty folders
+Claude Code leaves in subdirectories (for example `openspec/.claude/.cc-writes`).
+
+### 3. A placeholder that is read-only
+
+The placeholder is created read-only (mode 444), so saving into it from VS Code
+fails with "File is read-only" and offers **Overwrite**. Replacing it is safe:
+choose Overwrite, or run `chmod 644 <file>` from your own terminal (not from a
+Claude Code session). Inside a sandboxed session the path stays write-protected
+afterwards; the sandbox still blocks writes to it. Once the file has real
+content, the git block still hides it until you re-run
+`canonkit git-ignore-sandbox-files` (reconcile) or `--remove`; `doctor` warns.
+
 It reduces noise in `git status`; it protects nothing. Reasoning:
 [ADR 0007](adr/0007-sandbox-placeholder-exclude.md).
 
@@ -1252,18 +1372,6 @@ signal. Direct inspection can suffice, and advice can be reused while task conte
 and evidence are unchanged. Selected consultations record actual results and
 failures; the procedure does not install an MCP server or enforce a hook gate.
 Existing review requirements still apply.
-### 2. Sync from the checkout
-
-```bash
-node bin/cli.js reference --claude --codex
-```
-
-Run from this checkout to test source changes locally before an npm release.
-
-This syncs the global reference blocks and skills from the checkout without a
-full core installation. Start a fresh session so the runtime loads the updated
-instructions, with your existing Laya MCP connected. See the
-[procedure](../skills/orchestrate/laya-handoffs.md) for the experiment's evidence.
 
 The `context-tune` skill is a different kind: **it only runs when you call it**
 (`/context-tune` in Claude Code, `$context-tune` in Codex). It measures the output
@@ -1327,6 +1435,19 @@ The roster states facts about the agents — which layer they are in, who has a
 veto, who runs on opus. Those facts are stored elsewhere, so they can drift
 without anything breaking. `validate.sh` is what makes that break (see
 [maintaining.md](maintaining.md#validation)).
+
+### 2. Sync from the checkout
+
+```bash
+node bin/cli.js reference --claude --codex
+```
+
+Run from this checkout to test source changes locally before an npm release.
+
+This syncs the global reference blocks and skills from the checkout without a
+full core installation. Start a fresh session so the runtime loads the updated
+instructions, with your existing Laya MCP connected. See the
+[procedure](../skills/orchestrate/laya-handoffs.md) for the experiment's evidence.
 
 ## Upgrading from `meu-time`
 

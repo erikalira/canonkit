@@ -12,129 +12,48 @@ None open.
 
 ### P3 — improvements without urgency
 
-- [ ] **Learning-loop: two browser-evidence lessons from futlens**
-  (user, 2026-11-17).
-  1. **Stale build**: the preview was served with `--no-build` from a `.output`
-     older than the edits. Only Perry asks for a fresh production build
-     (`agents/perry.md`); Pixie and `stack-packs/ui-review/SKILL.md` don't
-     require confirming the served build is newer than the last edit.
-  2. **Locked Chrome profile**: chrome-devtools MCP failed with "The browser is
-     already running for .../chrome-devtools-mcp/chrome-profile" (an automated
-     Chrome from an earlier session held the profile). The subagent reported it
-     correctly without working around it, but nobody told the user what to
-     close.
-  Next step: run `learning-loop`; locate the rules (pixie, perry, ui-review,
-  orchestrate), decide kit vs project for each, propose narrow changes.
-  First read: both look generic. Confidence: medium.
-- [ ] **Sandbox placeholders still clutter the editor after
-  `git-ignore-sandbox-files`** (user, 2026-11-17). Git is clean, but the
-  worktree still holds ~20 0-byte files and `.cc-writes/` dirs (`.bashrc`,
-  `.zshrc`, `.gitconfig`, `.mcp.json`, `.idea`, `.claude/agents`,
-  `.claude/settings.local.json`…, plus `dashboard/.claude/.cc-writes` and
-  `openspec/.claude/.cc-writes`), all shown in the VS Code explorer. The command
-  then prints "No 0-byte untracked sandbox placeholders to hide", which reads as
-  "nothing to fix" while the user still sees them. Two gaps:
-  1. **Editor noise**: offer an opt-in `files.exclude` for the same static names
-     (where: `.vscode/settings.json` is shared, user settings are not per
-     project — decide), or at least document it. The sandbox recreates the
-     files, so deleting them does not stick.
-  2. **Read-only trap**: the placeholder is mode 444; saving into it fails in
-     VS Code ("File is read-only… Overwrite"). Document that it is safe to
-     replace (`chmod 644` from the user's own terminal, or Overwrite), that the
-     sandbox still blocks writes to it afterwards, and that a file with real
-     content stays hidden by the exclude block until a reconcile.
-  Also reword the "nothing to hide" message to say git already ignores them and
-  the files stay on disk by design. Confidence: high (observed in this
-  worktree). Next step: decide the editor option; docs part is LOW.
-- [ ] **Doc: giving a session access to another folder or repository**
-  (user, 2026-11-17; asked repeatedly). One table in `docs/install.md`
-  (sandbox section) covering: read only vs read-write; file tools (Read/Edit)
-  vs Bash; one project vs every project (project `settings.local.json` vs
-  `~/.claude/settings.json`); session-only (`/add-dir`). Observed this session
-  (Claude Code, WSL, strict sandbox) — verify each against the current docs
-  and version before publishing:
-  - `permissions.additionalDirectories` makes it a working directory: file
-    tools read and write (add `deny` `Edit(//path/**)`/`Write(//path/**)` for
-    read-only); the sandbox allows Bash writes there and then protects that
-    repo's `.claude/*`, `.mcp.json`… paths, so **placeholders appear in the
-    other repo too**. Bash read was not granted in the config shown. The Read
-    tool kept refusing until a restart (unconfirmed).
-  - `sandbox.filesystem.allowRead` (user settings) gives Bash read only, no
-    working directory, no placeholders; file tools stay blocked by
-    `blockReadsOutsideWorkingDirectories`.
-  - A project's `.claude/settings.local.json` starts as a 444 placeholder (see
-    the item above).
-  - Second session (2026-11-17, VS Code extension): `sandbox.filesystem.allowRead`
-    in the **project's** `.claude/settings.json` never reached the sandbox, not
-    even after the settings hot-reloaded; the same entry in
-    `~/.claude/settings.json` took effect without a restart. Likely the
-    `strictAllowlist` lock ignoring project sandbox filesystem keys too
-    (unconfirmed). `additionalDirectories` in the project file reloaded live
-    (write list and placeholders appeared) but Bash still could not see the
-    folder, since `/home` stays read-masked without an `allowRead`; removing it
-    blocked the Read tool again at once. `/add-dir` answers "isn't available in
-    this environment" in the VS Code extension, so the doc must not offer it as
-    the session-only path there.
-  Confidence: medium on the mechanics, high on the need. Next step: confirm the
-  matrix (claude-code-guide or docs), then write it; Spencer reviews only if it
-  lands in the install guide's security section.
-
-- [ ] **`docs/install.md`: skill paragraphs sit under the wrong heading**
-  (lead, 2026-11-28). The Laya paragraph (~L1216–1220) runs into
-  `### 2. Sync from the checkout` with no blank line, and the `context-tune`,
-  `learning-loop` and `backlog-cycle` paragraphs (~L1235–1267) plus the
-  following `AGENTS.md` paragraph now fall under "2. Sync from the checkout"
-  instead of "1. Sync global reference blocks and skills". Fix: move the sync
-  command block below them (or the paragraphs above it) and add the blank line;
-  then the "described below" pointer at ~L1206 can become an anchor link.
-  Confidence: high (headings checked with `grep "^#"`); impact low.
-
-- [ ] **Keep the reviewers' `## Reading code and diffs` copies in sync** (Quinn,
-  2026-11-15). The section is identical in `agents/quinn.md`, `gard.md`,
-  `archie.md` and `perry.md`, but no check asserts that, so the four can drift
-  silently. Fix: a check in `scripts/validate-python.py`. Confidence: medium;
-  impact low.
-
-- [ ] **`tool add` leftover from the issue #36 review** (Gard, 2026-11-14).
-  Predates 3.2.1 and does not block it.
-  - **Top-level file targets not walked:** `unsafeWriteRoot` only checks touch
-    paths that contain a `/`, so a literal top-level target (e.g. `AGENTS.md`)
-    that is a symlink is not refused. Today `AGENTS.md` is written through on
-    purpose (see the cli-tools test), so decide first whether any such target
-    should be refused. Confidence: medium.
-- [ ] **Issue #36 leftovers** (checked 2026-11-16 against 3.2.1). The
-  issue is still open on GitHub; the 3.2.1 change closed its three main gaps
-  (fsmonitor/`GIT_*` in `tool add` git calls, FIFO reads in `tool add` and the
-  legacy-hook migration, nested write roots). Close the issue once these are
-  done or moved here for good. Still open:
-  - **FIFO reads in install and `tool list`** (found 2026-11-28, Bob): the
-    `AGENTS.md` reads in `rebuildProjectBlock` and `readInstallCatalog`
-    (`bin/cli.js`, the latter also reached by `tool list`) still use
-    `existsSync` + `readFile`, so a FIFO there hangs. `tool add/remove` and
-    doctor were fixed on `fix/todo-pontuais`. Confidence: medium, not run.
-  - **WSL "git is not on PATH" message** (Gard, P3, 2026-11-28):
-    `gitIgnoreSandboxFiles` says "git is not on PATH (or only inside the
-    project)" also when only a Windows git exists, now that `sandboxGit` skips
-    it. Consider "or only as a Windows copy". Confidence: high.
-  - **No seam to test `sandboxGit`'s WSL filter** (Bob/Gard, 2026-11-28):
-    `readWindowsRoots()` reads `/proc/self/mounts` and the CLI never injects
-    it; add a seam if that code is touched again.
-  - **Dangling `AGENTS.md` symlink** (Gard, 2026-11-28): read as ENOENT, so
-    `tool add/remove` treat it as empty and write through `writeAtomic`;
-    unchanged behavior, `writeAtomic` on a dangling link not verified.
-    Confidence: medium.
-  - **`plain()` keeps bidi and line separators:** U+202A–202E, U+2066–2069,
-    U+2028/2029 pass through into reported paths. Cosmetic.
-  - **`windowsOnlyHits` not injectable** in `collectEnvironment`, unlike
-    `resolve` and `version`. Harmless while the default roots are `[]`.
-- [ ] **Always-loaded context over its 3,000-word ceiling** (found 2026-11-28).
-  Default profile ≈ 3,331 words (`wc -w`): agents block 2,208, Claude block
-  731, agent descriptions 363, model-invocable skill descriptions 50; the
-  rubric's calibration was 1,993 (1.1.5). Pre-existing, not caused by the item
-  above. Next step: a consolidation pass on `reference/agents-block.md`
-  (largest share), measured before/after; Virgo implements, Spencer checks
-  drift. Overlaps the "Trim subagent startup context" item. Confidence: medium
-  (counted by a script mirroring the rubric's method, not `rubric.mjs`).
+- [x] **`tool add` leftover from the issue #36 review** (Gard, 2026-11-14;
+  done 2026-11-29 on `chore/p3-backlog`, Bob implemented, Gard approved after
+  the last edit). Decision: `AGENTS.md` and `.gitignore` stay written through
+  symlinks (canonkit's own writes, not touches). `unsafeWriteRoot` now walks
+  single-segment touch files and refuses a symlink (no registry entry has one
+  yet); with `--with-git-hooks`, `gitHooksPreflight` refuses a `.gitattributes`
+  that is a symlink or not a regular file (graphify's merge driver writes it).
+- [x] **Issue #36: write roots without harness** (done 2026-11-29 on
+  `chore/p3-backlog`): `tool add` checks graphify's `graphify-out/` before
+  running the tool; symlink and non-directory targets are refused.
+- [x] **Issue #36: FIFO reads in install and `tool list`** (done 2026-11-29):
+  specialist block rebuild and install catalog use the regular-file guard for
+  `AGENTS.md`; bounded CLI tests cover specialist add and tool list.
+- [x] **Issue #36: preflight inspection and `.gitattributes` coverage** (done
+  2026-11-29): `lstat` errors at write roots and `.gitattributes` give clean
+  refusals; tests cover errors, a directory and a dangling link.
+- [x] **Issue #36: WSL Git diagnosis and test seam** (done 2026-11-29): a
+  Windows-only `git` is named, and `sandboxGit` accepts injected Windows roots
+  for a regression test.
+- [x] **Issue #36: dangling `AGENTS.md` link** (done 2026-11-29): a dangling
+  link is refused and preserved; valid links to regular files remain supported.
+- [x] **Issue #36: path display and environment testability** (done
+  2026-11-29): reported paths replace bidi controls and Unicode line
+  separators; `collectEnvironment` accepts an injected Windows-only detector.
+- [x] **Issue #36: touch names with spaces or non-ASCII** (decision
+  2026-11-29): no current registry entry needs these names. Keep the present
+  parser and widen it when a declared touch path first requires it; rationale
+  is in `openspec/changes/archive/2026-11-29-issue-36-leftovers/design.md`.
+  The GitHub issue can be closed after this branch's changes are integrated.
+- [x] **Always-loaded context over its 3,000-word ceiling** (decision
+  2026-11-29): retain current content and raise the operational ceiling to 3,500
+  words. The current Claude profile with hooks is 3,289 words: agents block
+  2,208, rendered Claude routing block 725, ten core-agent descriptions 231 and
+  four skill descriptions 125. Claude without hooks is 2,951; Codex 2,909;
+  OpenCode 2,934. The new ceiling leaves 211 words (6.4%) for additions. The
+  rubric's score curve remains unchanged. The profile guard now checks Claude
+  both with and without hooks plus Codex and OpenCode. The earlier estimate
+  combined the unrendered 731-word Claude source block, all 15 agent descriptions
+  (including specialists), and only two model-invocable skill descriptions; its
+  listed parts total 3,352, not the stated 3,331. This overlaps "Trim subagent
+  startup context";
+  that separate dispatch measurement remains open.
 - Original notes, shell-for-files item (edits and reads):
   `reference/agents-block.md` ("Dedicated tools, not the shell", "Temporary work
   outside the repository") and the Claude Code block ("File work uses Read, Edit
@@ -261,6 +180,19 @@ None open.
     Spencer checks for doc drift.
 
 ### P4 — evaluations, user actions and cosmetics
+
+- [ ] **Re-check the "observed, not in the docs" notes in `docs/install.md`
+  "Giving a session another folder or repository"** (lead, 2026-11-29; written
+  against Claude Code 2.1.332 docs). Open: why a project-scope
+  `sandbox.filesystem.allowRead` is ignored (the docs say scopes merge);
+  whether file tools honor a committed-project `additionalDirectories` under
+  `blockReadsOutsideWorkingDirectories` (observed yes, docs say no); placeholders
+  in additional directories; `/add-dir` in the VS Code extension; whether a
+  user-level `sandbox.filesystem.denyWrite` overrides the write access
+  `additionalDirectories` gives (would make a full read-only row possible);
+  the "this project only" row (untracked `settings.local.json`), documented but
+  not tested.
+  Confidence: medium. Pick up on a Claude Code upgrade or a user report.
 
 - [ ] **Compare the next reviewer-instruction change against the review-speed
   baseline** ([handoff](docs/plans/review-speed-handoff.md), "Linha de base

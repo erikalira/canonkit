@@ -126,6 +126,11 @@ review needs a fix, send the finding to Bob as a new brief. If a restricted
 agent reports a missing tool, treat it as a routing gap and raise it, rather
 than widening the level on the spot.
 
+A tool the environment blocks (a locked browser profile, a denied host) is not
+a missing tool: it reaches the user with what blocks it and what to close or
+change, as the Claude Code block's sandbox rule does for hosts; the agent does
+not route around it.
+
 ## Briefing scratch work
 
 A brief that asks for work outside the repository carries the block's rule

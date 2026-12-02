@@ -189,8 +189,15 @@ the alternative that is sufficient today. There is calibration with useful answe
 and with wrong recommendations that quote the right words. This measures a
 read-only review, not an actual implementation of the solution. On the real
 Phase 7 baseline, the five scenarios passed in 15/15 runs with the current Bob; the
-"solution ladder" was not added. Model, calibration, cost and limits are in
-[CANONKIT_ROADMAP.md](../CANONKIT_ROADMAP.md#fase-7--testar-a-solution-ladder-antes-de-adicioná-la-ao-bob).
+"solution ladder" was not added. Baseline (2026-10-20): `agents/bob.md` body from
+commit `0d96f26`, Claude Code `2.1.302`, frontmatter model `sonnet` resolved as
+`claude-sonnet-5-5`, 3 runs per case, `--budget 0.6`, scored with `--rescore`
+after the final judge calibration (equivalent rejections such as "drop the
+change" accepted; approvals that only quote the right words still rejected). The
+money-formatter fixture was narrowed to 0–1,000,000,000 cents after a first
+version raised a precision question outside the scenario. CLI-reported cost:
+US$ 1.35 for the final baseline, US$ 0.25 for the preliminary run. It measures a
+read-only review under these prompts, not implementation or other models.
 
 ```bash
 npm run eval:quality -- --dry-run
@@ -400,13 +407,23 @@ default profiles by 13 words, including the new risk-rule rationale:
 
 Method: whitespace-separated words in `reference/agents-block.md`, the runtime's
 adapter block, ten core descriptions and every shipped global skill description,
-as in the default-profile guard (now `test/e2e/cli-install.test.js`, whose ceiling
-was later raised from these tables' 2,500 to 3,000 words in `7e76ef4`; the table
-below is the 2026-11-03 measurement, not the current limit). Before is the pre-item-8 Git
+as in the default-profile guard (now `test/e2e/cli-install.test.js`; the ceiling
+was raised from these tables' 2,500 to 3,000 words in `7e76ef4`, then to 3,500
+in 2026-11-29). The table above is the 2026-11-03 measurement, not the current
+limit. Before is the pre-item-8 Git
 HEAD; after is the working-tree source. All 15 complete `description:` lines
 are below 300 UTF-8 bytes. Specialist descriptions are excluded from the default
 profiles. These are source word counts, not tokenizer output, installed-profile
 measurements or evidence of routing effectiveness. No paid model eval was run.
+
+**Current source profiles (2026-11-29):** using the same word-count method, the
+Claude profile with hooks registered is 3,289 words (agents block 2,208, rendered
+routing block 725, ten core-agent descriptions 231, four skill descriptions
+125). Claude without hooks is 2,951; Codex is 2,909; OpenCode is 2,934. The
+3,500-word operational ceiling leaves 211 words (6.4%) above the largest
+measured profile. The guard checks all four profiles. The rubric's score curve
+is unchanged: its score-10 point remains 2,500 words, with score 10 through
+about 3,050 as specified in the learning-loop procedure.
 
 Per dispatch, a core agent's body is ~3.7–8.7k characters (~0.9–2.2k tokens); the
 report it returns is measured in `report_chars` in the log (see

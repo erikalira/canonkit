@@ -41,6 +41,51 @@ agent asks whether to explore first (`/opsx:explore`) or propose the change
 LOW work and projects without OpenSpec are unaffected. Its effect on agent
 behavior has not been measured.
 
+Also (behavior, branch `chore/p3-backlog`): rendered UI evidence counts only from
+a build that contains the change; Pixie and the `ui-review` pack now ask to
+confirm the served output is newer than the last edit (a server started without
+rebuilding serves the old one), else rebuild or mark the check untested. When
+the environment blocks a browser tool (a profile held by another browser
+instance, a denied host), the agent marks the checks untested and tells you what
+holds it and what to close or change, without working around it. Its effect on
+agent behavior has not been measured.
+
+Also (fix + docs, branch `chore/p3-backlog`): `git-ignore-sandbox-files` no longer
+says "No 0-byte untracked sandbox placeholders to hide" when your own exclude
+lines already cover every placeholder; it says so and adds that the files stay
+on disk by design. The install guide now shows how to hide the placeholders in
+the VS Code explorer (user `files.exclude`, not a shared `.vscode/settings.json`)
+and what to do when a read-only placeholder blocks a save.
+
+Also (docs, branch `chore/p3-backlog`): the install guide has a new section,
+"Giving a session another folder or repository", with a table: read-write or
+read only, file tools or shell, every project, one project or one session, and
+which settings file each needs. It says which notes were observed on WSL2 rather than taken
+from the Claude Code docs.
+
+Also (fix, branch `chore/p3-backlog`): `tool add graphify --with-git-hooks`
+refuses, before graphify runs, when `.gitattributes` is a symlink or not a
+regular file, since graphify's merge driver would write through it (git ignores
+a symlinked `.gitattributes` anyway). `tool add` also refuses a tool whose
+registry entry names a top-level file that is a symlink; no current tool does.
+`AGENTS.md` and `.gitignore` are still written through symlinks, as before.
+
+Also (fixes, branch `chore/p3-backlog`): `tool add` checks declared write
+roots even for tools without harness choices, including graphify's
+`graphify-out/`, before running setup; filesystem inspection errors identify the
+path and error code without exposing OS details or running setup. The install
+catalog, `tool list` and specialist block rebuild refuse a FIFO `AGENTS.md`
+without hanging; a dangling
+`AGENTS.md` link is refused instead of being replaced. Graphify's
+`.gitattributes` preflight reports inspection errors without a stack trace,
+and the WSL git message identifies a Windows-only copy. Reported paths now
+replace bidirectional controls and Unicode line separators with `?`.
+
+Also (docs, branch `chore/p3-backlog`): the always-loaded default context ceiling
+is now 3,500 words. The current Claude profile with hooks measures 3,289 words,
+leaving 211 words of headroom; the rubric's score curve is unchanged. The test
+guard covers Claude with and without hooks, Codex and OpenCode.
+
 ## Closing condition
 
 Delete this file once the next release's notes include the text above.

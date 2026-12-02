@@ -80,6 +80,27 @@ test("windowsRoots reach every resolve and the version probe; a Windows-only cla
   assert.equal(probes, before);
 });
 
+test("collectEnvironment accepts an injectable Windows-only detector", async (t) => {
+  const root = await fixture(t), project = path.join(root, "project");
+  await mkdir(project);
+  const ignored = path.join(root, "windows", "claude");
+  const seen = [];
+  const result = await collectEnvironment({
+    cwd: project,
+    env: {},
+    platform: "linux",
+    release: "test",
+    read: async () => "",
+    exists: () => false,
+    resolve: () => null,
+    windowsOnly: (name, options) => { seen.push([name, options.cwd, options.windowsRoots]); return [ignored]; },
+    windowsRoots: [path.dirname(ignored)],
+  });
+  assert.deepEqual(seen, [["claude", project, [path.dirname(ignored)]]]);
+  assert.equal(result.versionEvidence, "windows-binary-ignored");
+  assert.equal(result.ignoredWindowsBinary, ignored);
+});
+
 test("native project controls preserve modes, personal grants, hooks and unsupported version boundaries", () => {
   const personal = { autoMode: { custom: "keep" }, permissions: { defaultMode: "auto", allow: ["fixture"], deny: ["fixture-deny"] }, hooks: { fixture: [] }, autoMemoryEnabled: false };
   const old = compileSecurity(personal, env("win32", "2.1.256"));

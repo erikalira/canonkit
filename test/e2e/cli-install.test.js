@@ -549,7 +549,7 @@ describe("install", () => {
 describe("orchestrate skill", () => {
   const skillPath = (home, root) => path.join(home, root, "skills", "orchestrate", "SKILL.md");
 
-  test("default source instruction profiles stay within 3000 words", async () => {
+  test("default source instruction profiles stay within 3500 words", async () => {
     // Source-derived default profile: the two managed blocks, core agent
     // descriptions and every shipped skill description. There are currently no
     // default command descriptions or kit-installed MCP instructions; update
@@ -564,12 +564,21 @@ describe("orchestrate skill", () => {
       assert.ok(description, `${entry.name}: missing description`);
       descriptions.push(description[1]);
     }
+    const agentsWords = agents.reduce((total, agent) => total + words(agent.description), 0);
+    const skillsWords = descriptions.reduce((total, description) => total + words(description), 0);
+    const agentsBlock = await read(path.join(REPO, "reference", "agents-block.md"));
     for (const [runtime, adapter] of [["Claude", "routing"], ["Codex", "codex"], ["OpenCode", "opencode"]]) {
-      const blocks = await Promise.all(["agents-block.md", `${adapter}-block.md`].map((f) => read(path.join(REPO, "reference", f))));
-      const rendered = runtime === "Claude" ? [blocks[0], renderRoutingBlock(blocks[1], false)] : blocks;
-      const counts = [...rendered.map(words), ...agents.map((a) => words(a.description)), ...descriptions.map(words)];
-      const total = counts.reduce((a, b) => a + b, 0);
-      assert.ok(total <= 3000, `default ${runtime} source profile: ${total} words, limit 3000`);
+      const adapterBlock = await read(path.join(REPO, "reference", `${adapter}-block.md`));
+      const adapterProfiles = runtime === "Claude"
+        ? [
+          ["without hooks", renderRoutingBlock(adapterBlock, false)],
+          ["with hooks", renderRoutingBlock(adapterBlock, true)],
+        ]
+        : [["default", adapterBlock]];
+      for (const [profile, renderedAdapter] of adapterProfiles) {
+        const total = words(agentsBlock) + words(renderedAdapter) + agentsWords + skillsWords;
+        assert.ok(total <= 3500, `default ${runtime} ${profile} source profile: ${total} words, limit 3500`);
+      }
     }
   });
 

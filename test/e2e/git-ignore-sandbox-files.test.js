@@ -164,6 +164,20 @@ describe("git-ignore-sandbox-files: the exclude file", () => {
     assert.equal(await readFile(excludeOf(project), "utf8"), mine);
   });
 
+  test("every name already addressed by the user's lines: says so, not 'nothing to hide', and that the files stay", async () => {
+    const { home, project } = await repo("si-outside-all");
+    const mine = "/.bashrc\n/.mcp.json\n";
+    await writeFile(excludeOf(project), mine);
+    await empty(project, ".bashrc", ".mcp.json");
+    const r = sbx([], { home, cwd: project });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /All 2 placeholders found are already addressed by your own exclude lines; nothing to add/);
+    assert.doesNotMatch(r.out, /No 0-byte untracked sandbox placeholders/);
+    assert.match(r.out, /stay on disk by design: the sandbox recreates them/);
+    assert.match(r.out, /Sandbox placeholders, per clone/);
+    assert.equal(await readFile(excludeOf(project), "utf8"), mine);
+  });
+
   test("keeps CRLF line endings", async () => {
     const { home, project } = await repo("si-crlf");
     await writeFile(excludeOf(project), "# mine\r\nnode_modules\r\n");

@@ -2475,6 +2475,9 @@ async function addSpecialists(ctx, names, options = {}) {
   for (const name of names) await safePath(path.join(codexDir, `${name}.toml`));
   const opencodeProjectDir = path.join(project, ".opencode", "agents");
   const copilotProjectDir = path.join(project, ".github", "agents");
+  // Validate the project instruction file before creating any runtime agent
+  // copies; a FIFO or dangling link must leave project state untouched.
+  readProjectAgents(project);
   await refuseEmptyFileAsDirectory([path.join(project, ".claude"), agentsDir, codexDir, opencodeProjectDir, copilotProjectDir]);
   await ctx.mkdir(agentsDir);
   await ctx.mkdir(codexDir);
@@ -2550,7 +2553,7 @@ async function rebuildProjectBlock(ctx, project, agents, agentsDir, projected = 
     projected ? projected.has(a.name) : existsSync(path.join(agentsDir, `${a.name}.md`)),
   );
   const target = path.join(project, "AGENTS.md");
-  const raw = existsSync(target) ? await readFile(target, "utf8") : "";
+  const raw = readProjectAgents(project);
 
   if (!installed.length) {
     // No specialists left: drop the block entirely rather than leave an empty one.
@@ -2626,8 +2629,7 @@ async function readInstallCatalog({ project = realpathSync.native(process.cwd())
   const agents = await readAgents();
   const tools = await readTools();
   const agentsDir = path.join(project, ".claude", "agents");
-  const target = path.join(project, "AGENTS.md");
-  const raw = existsSync(target) ? await readFile(target, "utf8") : "";
+  const raw = readProjectAgents(project);
   const active = activeTools(raw, tools);
   const toolExecOptions = toolExec();
   const toolRows = [...tools.values()].map((tool) => {
@@ -3342,7 +3344,18 @@ function readProjectAgents(project) {
   try {
     return readRegularText(path.join(project, "AGENTS.md"));
   } catch (err) {
-    if (err.code === "ENOENT") return "";
+    if (err.code === "ENOENT") {
+      // stat follows links: a dangling AGENTS.md symlink also looks absent.
+      // Do not let a later atomic rename replace a link the user put there.
+      try {
+        if (lstatSync(path.join(project, "AGENTS.md")).isSymbolicLink()) {
+          throw Object.assign(new Error("AGENTS.md is a dangling symlink; canonkit did not touch it."), { code: "ENOTREG" });
+        }
+      } catch (linkErr) {
+        if (linkErr.code !== "ENOENT") throw linkErr;
+      }
+      return "";
+    }
     const why = err.code === "ENOTREG" ? "AGENTS.md is not a regular file" : `AGENTS.md is not a regular file or cannot be read (${err.code ?? "unknown"})`;
     throw Object.assign(new Error(`${why}; canonkit did not touch it.`), { code: "ENOTREG" });
   }
@@ -3428,10 +3441,10 @@ const CLAUDE_MD = ["CLAUDE.md", path.join(".claude", "CLAUDE.md"), "CLAUDE.local
  */
 const GRAPHIFY_HOOKS = { "post-commit": "# graphify-hook-start", "post-checkout": "# graphify-checkout-hook-start" };
 
-function gitHooksPreflight(project, { withGitHooks = false } = {}) {
+function gitHooksPreflight(project, { withGitHooks = false, lstat = lstatSync, git = sandboxGit } = {}) {
   const fail = (lines) => ({ ok: false, message: lines.join("\n") });
   // keepHooksPath: this preflight must read the repository's real core.hooksPath.
-  const out = sandboxGit(project, { keepHooksPath: true });
+  const out = git(project, { keepHooksPath: true });
   if (!out) return fail(["graphify needs git, and git is not on PATH."]);
 
   const top = out(["rev-parse", "--show-toplevel"]);
@@ -3456,6 +3469,20 @@ function gitHooksPreflight(project, { withGitHooks = false } = {}) {
   if (tracked.status !== 0) return fail([`git ls-files failed: ${tracked.stderr.trim() || tracked.error}`]);
   if (tracked.stdout.trim()) {
     return fail(["graphify-out/.graphify_python is committed, and graphify's hooks run the interpreter it names. Remove it from git first."]);
+  }
+
+  // With --with-git-hooks graphify also writes .gitattributes (its merge driver),
+  // and a symlink there would send that write wherever it points.
+  if (withGitHooks) {
+    let st = null;
+    try {
+      st = lstat(path.join(project, ".gitattributes"));
+    } catch (err) {
+      if (err.code !== "ENOENT") return fail([`.gitattributes could not be inspected (${err.code ?? "unknown error"}); nothing was run.`]);
+    }
+    if (st && (st.isSymbolicLink() || !st.isFile())) {
+      return fail([".gitattributes in this project is a symlink or not a regular file, and graphify's merge driver would write through it. Nothing was run."]);
+    }
   }
 
   const chain = [
@@ -3645,12 +3672,19 @@ const harnessStaticTouches = () => ["adds to the harnesses configured earlier; r
  * would send the tool's writes wherever it points. Every literal segment of a
  * touch path is checked, up to its first glob segment and the first absent one:
  * a directory segment (or one followed by "/") must be a real directory, a
- * literal final file must not be a symlink. Returns the first offender's
+ * literal final file must not be a symlink. A literal top-level file (a single
+ * segment, e.g. `CLAUDE.md`) is walked as a final file too. AGENTS.md and
+ * .gitignore are canonkit's own writes, not touches, and are handled where
+ * they are written (through symlinks on purpose). Returns the first offender's
  * relative path ("/" separators), or null.
  */
-function unsafeWriteRoot(tool, project, keys) {
-  const texts = [...tool.touches, ...keys.map((k) => tool.harness.touches[k])];
-  const paths = new Set(texts.flatMap((t) => t.replace(/\s+\(.*$/, "").split(/,\s*/)).filter((p) => /^\.?[A-Za-z0-9_-]+\//.test(p)));
+function unsafeWriteRoot(tool, project, keys, { lstat = lstatSync } = {}) {
+  const texts = [...tool.touches, ...(tool.harness ? keys.map((k) => tool.harness.touches[k]) : [])];
+  const paths = new Set(
+    texts
+      .flatMap((t) => t.replace(/\s+\(.*$/, "").split(/,\s*/))
+      .filter((p) => /^\.?[A-Za-z0-9_-]+\//.test(p) || (/^\.?[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(p) && p !== "." && p !== "..")),
+  );
   for (const p of paths) {
     const segs = p.split("/");
     const trailing = segs[segs.length - 1] === "";
@@ -3666,10 +3700,10 @@ function unsafeWriteRoot(tool, project, keys) {
       const rel = literal.slice(0, i + 1).join("/");
       let st;
       try {
-        st = lstatSync(path.join(project, ...literal.slice(0, i + 1)));
+        st = lstat(path.join(project, ...literal.slice(0, i + 1)));
       } catch (err) {
         if (err.code === "ENOENT") break;
-        throw err;
+        return { path: rel, error: err.code ?? "unknown" };
       }
       const mustBeDir = i < literal.length - 1 || cut;
       if (st.isSymbolicLink() || (mustBeDir && !st.isDirectory())) return rel;
@@ -3678,13 +3712,20 @@ function unsafeWriteRoot(tool, project, keys) {
   return null;
 }
 
+function unsafeWriteRootMessage(tool, bad) {
+  if (typeof bad === "object") {
+    return `Refusing: could not inspect ${plain(bad.path)} in this project (${plain(bad.error)}). Nothing was run.`;
+  }
+  return `Refusing: ${plain(bad)} in this project is a symlink or not a directory, and ${tool.name} would write through it. Nothing was run.`;
+}
+
 // On WSL a Windows program on PATH would run through interop, as Windows code
 // with the project open: tool commands resolve from the Linux side only. One
 // value per command, spread into every resolve and run so they cannot disagree.
 const toolExec = () => ({ windowsRoots: readWindowsRoots() });
 
 // A PATH entry is attacker-influenced text going to a terminal.
-const plain = (p) => p.replace(/[\x00-\x1f\x7f-\x9f]/g, "?");
+const plain = (p) => p.replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "?");
 
 function printMissing(tool, project, exec) {
   const inside = projectOnlyHit(tool.bin, { cwd: project });
@@ -3745,11 +3786,11 @@ async function toolAdd(ctx, name, { yes = false, withGitHooks = false, harness: 
       console.error("Cancelled. Nothing was changed.");
       return 1;
     }
-    const bad = unsafeWriteRoot(tool, project, choice.keys);
-    if (bad) {
-      console.error(`Refusing: ${plain(bad)} in this project is a symlink or not a directory, and ${tool.name} would write through it. Nothing was run.`);
-      return 1;
-    }
+  }
+  const bad = unsafeWriteRoot(tool, project, choice?.keys ?? []);
+  if (bad) {
+    console.error(unsafeWriteRootMessage(tool, bad));
+    return 1;
   }
   // Before setup runs: a .gitignore that cannot be read is found now, not after the tool wrote.
   try {
@@ -4028,13 +4069,13 @@ const SANDBOX_PLACEHOLDERS = [
  * read the repository's real core.hooksPath (the graphify hooks preflight);
  * fsmonitor stays off and the environment stays filtered.
  */
-function sandboxGit(project, { keepHooksPath = false } = {}) {
-  const exec = toolExec();
-  const git = resolveBin("git", { cwd: project, ...exec });
+function sandboxGit(project, { keepHooksPath = false, windowsRoots = readWindowsRoots(), resolve = resolveBin, run = runBin, env: sourceEnv = process.env } = {}) {
+  const exec = { windowsRoots };
+  const git = resolve("git", { cwd: project, ...exec });
   if (!git) return null;
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith("GIT_")));
+  const env = Object.fromEntries(Object.entries(sourceEnv).filter(([k]) => !k.toUpperCase().startsWith("GIT_")));
   const config = ["-c", "core.fsmonitor=false", ...(keepHooksPath ? [] : ["-c", "core.hooksPath=/dev/null"])];
-  return (args) => runBin(git, [...config, ...args], { cwd: project, capture: true, timeout: 30 * 1000, env, ...exec });
+  return (args) => run(git, [...config, ...args], { cwd: project, capture: true, timeout: 30 * 1000, env, ...exec });
 }
 
 /**
@@ -4137,7 +4178,11 @@ async function readExclude(file) {
 async function gitIgnoreSandboxFiles(ctx, { remove = false } = {}) {
   const project = realpathSync.native(process.cwd());
   const gitRun = sandboxGit(project);
-  if (!gitRun) { ctx.log("git is not on PATH (or only inside the project); nothing was written."); return 0; }
+  if (!gitRun) {
+    const windows = windowsOnlyHits("git", { cwd: project, ...toolExec() });
+    ctx.log(`git is not on PATH${windows.length ? " (a Windows copy is available, but is not run through WSL interop)" : " (or only inside the project)"}; nothing was written.`);
+    return 0;
+  }
   const target = await sandboxExcludeTarget(project, gitRun);
   if (target.skip) { ctx.log(target.skip); return 0; }
   if (target.refuse) { console.error(target.refuse); return 1; }
@@ -4178,7 +4223,9 @@ async function gitIgnoreSandboxFiles(ctx, { remove = false } = {}) {
 
   if (skipped.length) ctx.log(`Skipped, already addressed by a line outside the block (yours win): ${skipped.join(", ")}`);
   if (mine.length) ctx.log(`Hiding ${mine.length} placeholder${mine.length === 1 ? "" : "s"}: ${mine.map((c) => c.name).join(", ")}`);
+  else if (skipped.length) ctx.log(`All ${skipped.length} placeholder${skipped.length === 1 ? "" : "s"} found ${skipped.length === 1 ? "is" : "are"} already addressed by your own exclude lines; nothing to add.`);
   else ctx.log("No 0-byte untracked sandbox placeholders to hide.");
+  if (observed.length) ctx.log("The files stay on disk by design: the sandbox recreates them, so deleting them does not stick. To hide them in your editor too, see \"Sandbox placeholders, per clone\" in canonkit's docs/install.md.");
   if (text === (raw ?? "")) ctx.log("already current: exclude file");
   else {
     await ctx.writeAtomic(file, text);
@@ -4992,6 +5039,8 @@ if (invokedDirectly) {
 
 export {
   main,
+  unsafeWriteRoot,
+  unsafeWriteRootMessage,
   applyBlock,
   chooseTargets,
   readAgents,
@@ -5015,5 +5064,7 @@ export {
   parseTool,
   chooseHarness,
   toolAdd,
+  sandboxGit,
+  gitHooksPreflight,
   applySecurityAnswer,
 };

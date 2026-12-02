@@ -2,7 +2,7 @@
 
 ## Why
 
-`docs/plans/agent-tool-surface-handoff.md` (baseline from 34 dispatches with `agent_end`, 2026-11-18) shows the first API call of an allowlist agent (`read`, `write-docs`) at about 24-28k tokens of context, and of every agent with no real restriction at about 42-44k: Bob 44.0k, Pipe 43.5k, Perry 43.6k, Pixie 41.6k. The roughly 16k gap is the tool definitions those agents carry. `full` (Bob, Pipe, Virgo) restricts nothing, and the `inspect` denylist (Edit, Write, NotebookEdit) barely moves the number. Most of what is left is tools a subagent should not use anyway: coordinating other agents, publishing artifacts, scheduling, notifying, the Claude Docs connector.
+The baseline in `design.md` (34 dispatches with `agent_end`, 2026-11-18) shows the first API call of an allowlist agent (`read`, `write-docs`) at about 24-28k tokens of context, and of every agent with no real restriction at about 42-44k: Bob 44.0k, Pipe 43.5k, Perry 43.6k, Pixie 41.6k. The roughly 16k gap is the tool definitions those agents carry. `full` (Bob, Pipe, Virgo) restricts nothing, and the `inspect` denylist (Edit, Write, NotebookEdit) barely moves the number. Most of what is left is tools a subagent should not use anyway: coordinating other agents, publishing artifacts, scheduling, notifying, the Claude Docs connector.
 
 Separately, allowlist agents always carry `Skill`, though measured use shows no reviewer called it, and most never cite a skill.
 

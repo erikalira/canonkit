@@ -82,6 +82,35 @@ test("frontmatter validation requires a need level and rejects a vendor model la
   assert.deepEqual(check(""), [["fail", "zed: need is 'missing' — expected light, standard, or deep"]]);
 });
 
+test("shared-section check fails when a reviewer's 'Reading code and diffs' copy drifts or disappears", async () => {
+  const { findPython } = await import(new URL("../scripts/validate.mjs", import.meta.url));
+  const python = findPython();
+  assert.ok(!python.error, python.error);
+  const section = "## Reading code and diffs\n\nStart from the diff.\nBatch independent reads.\n";
+  const check = (overrides) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "canonkit-validate-shared-"));
+    try {
+      mkdirSync(path.join(root, "agents"));
+      for (const agent of ["archie", "gard", "perry", "quinn"]) {
+        const body = overrides[agent] ?? section;
+        writeFileSync(path.join(root, "agents", `${agent}.md`), `---\nname: ${agent}\n---\n\n## Mission\n\nx\n\n${body}\n## Expected output\n\ny\n`);
+      }
+      const result = spawnSync(python.command, [...python.args, path.join(REPO, "scripts", "validate-python.py"), "shared"], {
+        cwd: root,
+        encoding: "utf8",
+        timeout: 30000,
+      });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+  assert.match(check({}), /^OK\t'## Reading code and diffs' is identical in 4 agents$/);
+  assert.match(check({ perry: section.replace("Batch", "Group") }), /^FAIL\t.*differs from archie: perry$/);
+  assert.match(check({ gard: "" }), /^FAIL\t.*gard has no '## Reading code and diffs'$/);
+});
+
 test("the README recommended security settings match the installer, and a hand edit is caught", async () => {
   const { readmeSecurityProblems } = await import(new URL("../scripts/validate.mjs", import.meta.url));
   const readme = readFileSync(path.join(REPO, "README.md"), "utf8").replace(/\r\n/g, "\n");
