@@ -8,9 +8,51 @@ a handoff keep their details there; items without one carry them inline.
 
 ### P2 — consistency and pending decisions
 
-None open.
+From the code-quality principles review (2026-12-06), the weak points:
+
+- [ ] **Split `bin/cli.js` by reason to change.** It has 5,070 lines and about
+  135 top-level functions (~4.4k lines in mid-November). Install, doctor, tools,
+  specialists and security review change for unrelated reasons in one file.
+  Extract one area at a time, behavior unchanged, starting with `doctor`
+  (with `securityDiagnosis`) and then the `tool` commands. First make the tests
+  in `test/e2e/` that match exact source strings in `bin/cli.js` independent of
+  its text, and do "Adopt Prettier project-wide" (P3) before moving code.
+  MEDIUM: Archie for the module boundaries, Bob implements.
+- [ ] **Break up the longest functions in `bin/cli.js`**: `main` (~370 lines),
+  `doctor` (~310) and `toolAdd` (~210). Separate argument parsing, decisions and
+  output into named steps as each area is extracted, not as a separate pass.
 
 ### P3 — improvements without urgency
+
+From the same review, the medium points. "Type checking for the CLI" and "Adopt
+Prettier project-wide", below, belong to this group too.
+
+- [ ] **Lint for the repository.** There is no linter. Add a small ESLint config
+  as a devDependency: unused code, undeclared names, import cycles and a
+  complexity limit for new code, without forcing a rewrite of existing code. Run
+  it in `validate`/CI. Do it after Prettier. MEDIUM: Pipe for CI, Gard for the
+  new packages.
+- [ ] **Module map for `bin/` and `hooks/`.** `docs/maintaining.md` describes only
+  `stack-packs.js` and `install-manifest.js`. Add one short table: module, what
+  it owns, where its tests are. Write it after the `bin/cli.js` split.
+- [ ] **Agents: prefer an automatic check to prose.** Archie already proposes
+  fitness functions, but Bob and Quinn have no equivalent. When a code rule keeps
+  being broken and the project's linter, type checker or tests can express it,
+  propose the check there. No new tool just for this, nothing at LOW.
+- [ ] **Agents: low cognitive complexity.** Bob separates blocks that obscure the
+  caller, but nothing covers deep nesting, tangled conditions or a function that
+  mixes several levels of detail. Add it to Bob's existing "Separate a block"
+  rule, not as a new one; no numeric limit and no retrofit of untouched code.
+- [ ] **Agents: easy to find, context near the code.** Nothing tells Bob to put
+  new code where the repository's structure would lead someone to look, to name
+  files after the domain concept, or to record a non-obvious constraint (the why)
+  next to the code. Add one sentence; when the explanation already lives in an
+  ADR or doc, link it instead of copying it. Must not depend on Graphify.
+
+  The three agent items change `agents/`: Virgo implements them together, within
+  the 3,500-word always-loaded ceiling (agent bodies do not count toward it).
+
+Earlier items:
 
 - [x] **`tool add` leftover from the issue #36 review** (Gard, 2026-11-14;
   done 2026-11-29 on `chore/p3-backlog`, Bob implemented, Gard approved after
