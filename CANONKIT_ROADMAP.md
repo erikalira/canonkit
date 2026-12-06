@@ -1,9 +1,9 @@
 # CanonKit — Roadmap de Evolução
 
 **Stack:** CanonKit + OpenSpec + Graphify
-**Objetivo:** reduzir custo/contexto, aumentar previsibilidade do roteamento e qualidade dos agentes, sem adicionar novas camadas antes de existir evidência de que elas são necessárias.
+**Objetivo:** reduzir custo/contexto, aumentar previsibilidade do roteamento e qualidade dos agentes, com melhorias diretas e sem camadas desnecessárias.
 
-**Revisado em 2026-11-29:** este arquivo lista só o que ainda falta fazer.
+**Revisado em 2026-12-06:** este arquivo lista só o que ainda falta fazer.
 Fases 1–7 concluídas (telemetria de tool results e "Context contributors",
 routing eval com model/effort, quality evals dos 10 core, OpenSpec lifecycle na
 `orchestrate`, freshness do Graphify, hooks Git opt-in — [ADR 0002](docs/adr/0002-graphify-git-hooks-opt-in.md) —
@@ -11,34 +11,20 @@ e solution ladder testada sem instrução nova no Bob). O Execution Graph (P6) e
 multi-session overview estão implementados e arquivados em `openspec/changes/archive/`.
 O histórico completo das fases está no Git.
 
-Os casos de roteamento e qualidade com modelo real continuam sendo medição manual
-paga; os testes herméticos validam o contrato dos evals, não o comportamento dos modelos.
+**Decidido em 2026-12-06:** Caveman, Shunt e Ponytail não serão adotados (antiga
+Fase 8); só reabrir se o uso real mostrar um problema concreto de contexto. O período
+de freeze (antiga Fase 10) foi removido.
 
 ---
 
 ## Princípios
 
-1. **Medir antes de otimizar.** Caveman, Shunt, Ponytail ou qualquer outra camada só entram se métricas do próprio CanonKit mostrarem um gap concreto.
+1. **Melhoria clara entra direto.** Se o conhecimento técnico já mostra que a mudança é boa, implementar sem eval, A/B, baseline ou espera por dados. Eval com modelo real é opcional e só roda a pedido da usuária: 1 rodada, só nos casos afetados. Sem medição, apenas não afirmar que o ganho foi medido.
 2. **CanonKit continua sendo a fonte de governança.** OpenSpec = estado durável; CanonKit = ownership, risco, roteamento, gates e revisão; Graphify = evidência estrutural.
 3. **Evitar duplicação de artefatos.** Nada de PRD, plano do Bob ou spec paralela ao change OpenSpec.
-4. **Toda instrução permanente paga "instruction tax".** Uma regra nova só entra quando um eval demonstrar falha relevante do comportamento atual.
+4. **Toda instrução permanente paga "instruction tax".** Uma regra nova precisa ser útil, curta e não repetir outra; preferir reescrever ou remover a acrescentar. Não precisa de eval.
 5. **Observabilidade sem conteúdo sensível.** Tamanho, duração, contagens e metadados; nunca prompts, resultados, código, paths completos ou segredos.
 6. **Pequenos passos, testáveis e reversíveis.** Uma fase por vez.
-
----
-
-# P3 — decidir se ferramentas externas ainda são necessárias
-
-## Fase 8 — Gate quantitativo para Caveman / Shunt
-
-Depois de acumular sessões reais com a telemetria da Fase 1 (`tool-results.jsonl`, "Context contributors"):
-
-- **Se o principal custo for `Read`/`Grep`/`Glob`** (especialmente full-file reads grandes e repetidos): protótipo controlado do Shunt. Mesmas tasks com e sem bulk-reader; comparar custo total, latência, qualidade, re-reads e falhas em debugging/refactor. Não adotar só pelo benchmark de terceiros.
-- **Se o principal custo for `Bash`, logs, JSON e test output:** primeiro melhorar `context-tune`. Se ainda sobrar output imprevisível que não pode ser silenciado na origem, testar Caveman proxy: contexto reduzido, recoverability, false negatives da compressão, overhead, custo real por tarefa.
-- **Se o problema for sessão longa:** não adicionar nada. Ajustar as bandas de ~100k/150k/200k com evidência real.
-- **Ponytail:** não instalar como camada global. Comportamento útil confirmado por eval entra na menor instrução possível no owner existente.
-
-**Critério de aceite:** Caveman/Shunt rejeitados ou adotados com A/B real.
 
 ---
 
@@ -57,13 +43,6 @@ Depois de acumular sessões reais com a telemetria da Fase 1 (`tool-results.json
 
 Evitar "score de agente" simplista: os números apoiam perguntas, não ranking de vaidade.
 
-## Fase 10 — Período de freeze
-
-Não adicionar agentes, skills ou plugins por algumas semanas, salvo bug ou risco.
-Usar o sistema em projetos reais e coletar: dispatch rate, model/effort, tokens,
-duração, report size, tool-result volume, context growth, gates acionados e
-false positive/negative percebidos. Ao final, abrir uma revisão do CanonKit baseada em dados.
-
 ---
 
 # P5 — evidência de resultado: do sinal à correção
@@ -74,16 +53,15 @@ Mede se o trabalho dos agentes **fecha o ciclo** nos projetos: um sinal real
 Regras do bloco:
 
 - não criar agentes, skills ou documentos obrigatórios novos; usar Pipe, Dana, Scott, `orchestrate`, OpenSpec, `doctor` e a telemetria existente;
-- toda instrução nova segue o princípio 4;
-- métricas de projeto vivem nas ferramentas do projeto (tracker, CI, deploy); o CanonKit define o contrato e a pergunta, não coleta dados de produção;
-- Fases 11–13 alteram instruções; respeitar o freeze da Fase 10 se estiver em vigor.
+- toda instrução nova segue os princípios 1 e 4;
+- métricas de projeto vivem nas ferramentas do projeto (tracker, CI, deploy); o CanonKit define o contrato e a pergunta, não coleta dados de produção.
 
 | Ordem | Fase | Onde encaixar | Prioridade |
 |---|---|---|---|
-| 1 | 11 — Signal-to-fix | Pipe + Dana, por projeto | Alta |
-| 2 | 12 — Feedback vinculado à hipótese | Scott + Dana + Issues | Alta |
-| 3 | 13 — Evidência de conclusão consolidada | `orchestrate` + OpenSpec | Alta |
-| 4 | 14 — Cobertura técnica por harness | `doctor` + documentação | Média |
+| 1 | 14 — Cobertura técnica por harness | `doctor` + documentação | Alta |
+| 2 | 13 — Evidência de conclusão consolidada | `orchestrate` + OpenSpec | Alta |
+| 3 | 11 — Signal-to-fix | Pipe + Dana, por projeto | Média |
+| 4 | 12 — Feedback vinculado à hipótese | Scott + Dana + Issues | Média |
 | 5 | 15 — Latência e custo por tarefa concluída | Telemetria existente | Média |
 
 ## Fase 11 — Definir e medir signal-to-fix
@@ -95,9 +73,9 @@ Regras do bloco:
 - **Pipe:** quais fontes contam como sinal e onde está o timestamp; o que conta como correção entregue (deploy, não merge); como confirmar que o sinal parou.
 - **Dana:** denominador e janela; mediana e p90, não média; exclusões explícitas; o que não pode ser concluído com a instrumentação existente.
 
-**Implementação provável:** critério curto em `agents/pipe.md` (alerta sem caminho até correção medível não está pronto) e em `agents/dana.md` (início, fim, janela e exclusões antes de comparar); quality evals de Pipe recusando "alerta configurado" como prontidão, Dana rejeitando média sem janela, e caso LOW (projeto sem produção não ganha métrica).
+**Implementação provável:** critério curto em `agents/pipe.md` (alerta sem caminho até correção medível não está pronto) e em `agents/dana.md` (início, fim, janela e exclusões antes de comparar).
 
-**Critério de aceite:** definição escrita uma vez, sem duplicar entre Pipe e Dana; evals novos falham sem a instrução e passam com ela; nenhum projeto sem usuários ou produção recebe a exigência.
+**Critério de aceite:** definição escrita uma vez, sem duplicar entre Pipe e Dana; nenhum projeto sem usuários ou produção recebe a exigência.
 
 ## Fase 12 — Capturar feedback real e vinculá-lo à hipótese de produto
 
@@ -112,11 +90,11 @@ Scott registra a hipótese (no change OpenSpec ou na decisão existente)
 → Scott revisita: confirmada, refutada ou ainda sem evidência
 ```
 
-**Implementação provável:** convenção mínima (label ou campo) ligando issue → hipótese no tracker do projeto, sem template obrigatório; Scott cita o feedback vinculado e declara o estado da hipótese ao revisitar; Dana separa sinal quantitativo de relato qualitativo; quality evals de Scott (feature sem evidência externa tratada como hipótese; hipótese com feedback contraditório).
+**Implementação provável:** convenção mínima (label ou campo) ligando issue → hipótese no tracker do projeto, sem template obrigatório; Scott cita o feedback vinculado e declara o estado da hipótese ao revisitar; Dana separa sinal quantitativo de relato qualitativo.
 
 **Privacidade:** o vínculo guarda referência e resumo, não o texto bruto do usuário; Gard revisa quando houver dado pessoal.
 
-**Critério de aceite:** uma hipótese lista o feedback que a afeta sem busca manual ampla; nenhum artefato novo obrigatório; evals de Scott cobrem os dois cenários.
+**Critério de aceite:** uma hipótese lista o feedback que a afeta sem busca manual ampla; nenhum artefato novo obrigatório.
 
 ## Fase 13 — Consolidar evidências de conclusão
 
@@ -126,8 +104,7 @@ Scott registra a hipótese (no change OpenSpec ou na decisão existente)
 
 - deixar explícito que, com change OpenSpec, `tasks.md` guarda estado de verificação, comandos, resultados, critérios sem evidência e revisão/estado de Git em que a evidência foi produzida; sem change (LOW), o relatório final, como hoje;
 - o relatório final referencia essa evidência em vez de reescrevê-la;
-- archive só depois de VERIFIED ou de pendências explicitamente aceitas;
-- routing/quality cases: change marcado como concluído com evidência só no relatório; evidência obsoleta após nova edição; caso LOW sem OpenSpec.
+- archive só depois de VERIFIED ou de pendências explicitamente aceitas.
 
 **Critério de aceite:** nenhum documento novo obrigatório; relatório e change não divergem sobre o estado de conclusão; evidência obsoleta é detectada ou rebaixada para PARTIALLY VERIFIED.
 
@@ -181,15 +158,15 @@ Investigar, em changes separados, interfaces oficiais ou estáveis para Codex, O
 
 ## Fase P6.3 — Agent Office 2D (opcional)
 
-Visualização 2D em pixel art com assets originais ou licenças verificadas. Separar identidade do agente, dispatch e execução atual; mesas, salas e personagens mapeiam só presença observada; working/waiting/blocked/finished/unknown são categorias de apresentação. Clique abre evidência no inspector. Teclado, alternativa textual, movimento reduzido e desempenho medido com múltiplas sessões. Consome o mesmo snapshot do grafo, sem segunda API/estado.
+Visualização 2D em pixel art com assets originais ou licenças verificadas. Separar identidade do agente, dispatch e execução atual; mesas, salas e personagens mapeiam só presença observada; working/waiting/blocked/finished/unknown são categorias de apresentação. Clique abre evidência no inspector. Teclado, alternativa textual, movimento reduzido e uso fluido com múltiplas sessões. Consome o mesmo snapshot do grafo, sem segunda API/estado.
 
-**Gate de saída:** protótipo avaliado contra o grafo em clareza, acessibilidade, manutenção e CPU/memória antes de decidir implementar.
+**Gate de saída:** a usuária experimenta o protótipo e decide se vale implementar.
 
 ## Fase P6.4 — Estudo Agent Office 3D
 
-Só após evidência de valor do 2D. Comparar Three.js, React Three Fiber ou alternativas em manutenção, bundle, GPU/CPU, acessibilidade, fallback sem WebGL e escala. Nunca fabricar atividade para preencher animação.
+Só se a usuária quiser ir além do 2D. Comparar Three.js, React Three Fiber ou alternativas em manutenção, bundle, GPU/CPU, acessibilidade, fallback sem WebGL e escala. Nunca fabricar atividade para preencher animação.
 
-**Gate de saída:** decisão registrada com medições; manter só 2D/grafo é resultado válido. Sem dependência 3D no CLI nem visualização padrão sem decisão explícita.
+**Gate de saída:** decisão da usuária registrada; manter só 2D/grafo é resultado válido. Sem dependência 3D no CLI nem visualização padrão sem decisão explícita.
 
 ## Fase P6.5 — Replay e análise histórica (condicional)
 
@@ -208,30 +185,24 @@ Avaliar em change separado, após análise de abuso: abrir a sessão/runtime cor
 # Ordem recomendada
 
 ```text
-1. Coletar dados reais com a telemetria existente
-2. Decidir Caveman / Shunt com A/B (Fase 8)
-3. Completar o dashboard de eficiência (Fase 9)
-4. Freeze e revisão baseada em dados (Fase 10)
-5. Signal-to-fix (Pipe + Dana)
-6. Feedback vinculado à hipótese (Scott + Dana + Issues)
-7. Evidência de conclusão consolidada (orchestrate + OpenSpec)
-8. Cobertura por harness (doctor + docs)
-9. Latência e custo por tarefa concluída
-10. P6.1 → P6.2; P6.3–P6.6 só com gate de saída cumprido
+1. Cobertura por harness (Fase 14: doctor + docs)
+2. Evidência de conclusão consolidada (Fase 13: orchestrate + OpenSpec)
+3. Signal-to-fix (Fase 11: Pipe + Dana)
+4. Feedback vinculado à hipótese (Fase 12: Scott + Dana + Issues)
+5. Latência e custo por tarefa concluída (Fase 15)
+6. Completar o dashboard de eficiência (Fase 9)
+7. P6.1 → P6.2; P6.3–P6.6 só com gate de saída cumprido
 ```
 
 ---
 
 # Definition of Done (restante)
 
-- Caveman/Shunt foram rejeitados ou adotados com A/B real;
-- houve um período de uso sem adicionar novas camadas;
-- signal-to-fix tem definição única e evals em Pipe e Dana;
+- signal-to-fix tem definição única em Pipe e Dana;
 - feedback real é rastreável até a hipótese de produto que afeta;
 - a evidência de conclusão mora em um único lugar existente;
 - o `doctor` mostra o que cada harness instalado não protege;
-- latência por turno e custo por tarefa concluída são medidos sem conteúdo sensível;
-- qualquer nova instrução permanente foi justificada por eval.
+- latência por turno e custo por tarefa concluída são medidos sem conteúdo sensível.
 
 ---
 
@@ -256,8 +227,9 @@ Continue o roadmap em CANONKIT_ROADMAP.md.
 Leia o estado atual do repositório e implemente SOMENTE a próxima fase ainda não concluída.
 
 Antes de editar:
-- confirme qual fase é a próxima e se ela depende de dados reais ainda não coletados;
-- use os evals/testes existentes como contrato;
+- confirme qual fase é a próxima, pela "Ordem recomendada";
+- não proponha eval, A/B ou coleta de dados como condição para implementar;
+- use os testes herméticos existentes como contrato;
 - mantenha a menor solução suficiente;
 - não crie novo agente ou plugin;
 - não duplique artefatos do OpenSpec;

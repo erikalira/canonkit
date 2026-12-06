@@ -16,10 +16,9 @@ record without a duplicate local copy.
 - Hypothesis, current rule and why insufficient: unknown
 - Synthetic case, intended behavior and protected counterexample: unknown
 - Canonical target and proposed diff: unknown
-- Case ID / expected verdict / offline judge calibration: unmeasured
-- Baseline and candidate revisions / model and matching settings: unknown
-- Target and control attempts, answered runs, errors, outcomes and variance on
-  each side: unmeasured
+- Technical rationale: unknown
+- Model eval, only if the person asked for one (cases, revision, model, attempts,
+  errors and outcomes): not requested
 - Context-cost profile / per-component before and after / total / delta: unmeasured
 - Required reviewers and their decisions: unknown
 - Concrete authorization, decision-maker and date: unknown

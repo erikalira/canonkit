@@ -83,26 +83,27 @@ local project changes remain subject to that environment owner's authority.
 
 ## Evaluate and decide
 
-Calibrate each case and fixed judge offline with a correct answer and plausible
-wrong answers, including ones that contain expected keywords. Do not relax a
-judge merely to pass. For a model-instruction claim, fix cases, controls, judge,
-model, settings and comparable environment before runs. Require at least three
-answered runs per side for each target and control. The baseline target must
-fail (fewer than two thirds pass); the candidate target and each control on both
-sides must hold (at least `ceil(2n/3)` passes). Report all attempts, answers,
-errors and variance; infrastructure errors and unanswered runs are unmeasured,
-not passes or failures. Never discard valid answers or selectively retry. Offline
-calibration or rescoring is not a model run; do not invent measurements. Until
-the evidence exists, leave the proposal awaiting evidence.
+A technically clear improvement needs no model eval, baseline or A/B: a sound
+rationale, the applicable review and authorization are enough. Do not hold it
+awaiting measurements or propose an eval by default. Its effect stays unmeasured;
+do not claim a measured gain.
 
-For a purely editorial correction, check accuracy, links and consistency in
-proportion to the change without claiming measured behavioral improvement. A
-change to conditions, obligations or routing is not purely editorial.
+Run a model eval only when the person asks: one run, only on the affected cases.
+Use more runs or a baseline comparison only if they ask for that too. Report all
+attempts and errors; unanswered runs are unmeasured, not passes or failures. Never
+discard valid answers or selectively retry. One run is a signal, not proof of
+improvement. Offline calibration or rescoring is not a model run; do not invent
+measurements. When adding a case, calibrate its judge offline with a correct answer
+and plausible wrong ones, and do not relax a judge merely to pass.
+
+For any correction, check accuracy, links and consistency in proportion to the
+change. A change to conditions, obligations or routing is not purely editorial:
+it also gets the review its risk requires.
 
 For deterministic project configuration, demonstrate a real fixture failing
 before and passing after while a genuinely risky control still gates. This proves
 configured behavior only. Never weaken an enforced security gate from counts
-alone. A model judgment claim still needs behavioral runs. The quality runner
+alone. The quality runner
 uses a checkout agent body but installed global skills; a body variant cannot
 measure a skill, changed description, managed block or project configuration.
 Routing uses installed instructions. Controlled installation or another

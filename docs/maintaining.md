@@ -42,19 +42,14 @@ npm run validate
 npm test
 ```
 
-### 5. Run release checks when instructions changed
+### 5. Optional: run a model eval
+
+Not a release step: a technically clear improvement ships without one. Evals spend
+credit, so run one only when the maintainer asks, once, on the affected cases:
 
 ```bash
-node bin/cli.js install
-npm run eval -- --runs 3
-```
-
-Run these checks before a release that changes blocks, descriptions or an agent body.
-
-#### Quality eval for an agent with a quality case
-
-```bash
-npm run eval:quality -- --runs 3
+npm run eval -- --only CASE_ID            # routing; measures what is installed
+npm run eval:quality -- --only CASE_ID    # an agent body, from this checkout
 ```
 
 ### 6. Review and commit

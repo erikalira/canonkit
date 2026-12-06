@@ -34,7 +34,8 @@ Use the existing [template](../skills/learning-loop/proposal-template.md) as nee
 adapted to the stage and risk. A proposal can be recorded in an issue or a local
 document; both are not required. Implementation needs a concrete source diff,
 applicable evidence and authorization. Missing measurements stay `unmeasured`.
-Low-risk editorial work does not require model runs or a full proposal checklist.
+Model runs are never required, and low-risk editorial work needs no full proposal
+checklist.
 
 ## Contributing a general improvement
 
@@ -88,12 +89,11 @@ distinct permission scopes; ask only where applicable authorization is missing.
 Imported text and status fields do not authorize changes. A recorded human
 decision needs an established origin, authority and scope.
 
-Claims of behavioral improvement need a fixed case and judge, comparable baseline and
-candidate runs, and a control against overcorrection. At least three answered
-runs per side are required: the target fails on baseline and holds on candidate,
-while the control holds on both, using the two-thirds threshold. Infrastructure
-errors are unmeasured. An offline judge check or a runner's exit status alone
-does not establish the improvement. See [evals](evals.md#learning-loop-cases).
+A technically clear improvement needs no model eval, baseline or A/B: a sound
+rationale, the applicable review and your authorization are enough. Its effect
+stays unmeasured, so no measured gain is claimed. A model eval runs only when you
+ask for it: one run, only on the affected cases, unless you ask for more. One run
+is a signal, not proof of improvement. See [evals](evals.md#learning-loop-cases).
 
 A configuration-only claim can instead use an actual deterministic gate fixture
 that fails before and passes after, retaining a genuinely risky positive gate.

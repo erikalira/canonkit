@@ -4,7 +4,10 @@
 work. Two evals measure behavior: the **routing eval** (does the main model call
 the right owner, and keep LOW work inline?) and the **quality eval** (does an
 agent's body find the defect, without inventing a block on LOW?). Both spend API
-credit, so they run by hand before a release, never in `npm test`.
+credit, so they are optional: they run by hand, only when the maintainer asks, once
+and on the affected cases. They are never in `npm test`, and neither a release nor a
+technically clear improvement waits for one. The 3-run results below are history,
+not a requirement.
 
 ## Routing eval
 
@@ -13,9 +16,9 @@ copy of a fixture repository and records whom the main model dispatches.
 
 ```bash
 npm run eval -- --dry-run          # shows the plan, calls nothing
-npm run eval                       # every case, once
-npm run eval -- --runs 3           # repeat to see variance
+npm run eval -- --only high-auth   # one case, once (the usual choice)
 npm run eval -- --only high-auth --save out/   # keep the transcript
+npm run eval                       # every case, once
 ```
 
 - A `PreToolUse` hook denies every dispatch: the decision stays in the stream and
@@ -30,8 +33,9 @@ npm run eval -- --only high-auth --save out/   # keep the transcript
 - It measures what is **installed**, not the clone, and warns when the two
   diverge: run `node bin/cli.js install` first to measure the working tree. Codex
   is out of scope; `npm test` tests the parser, the judge and the case file.
-- The model is not deterministic: with `--runs 3`, a case only holds if it passes
-  2 of 3 of the answered runs. A run the model never got to answer (usage limit,
+- The model is not deterministic, so one run is a signal, not proof. `--runs N`
+  repeats each case, and N times the cost, only if variance matters; a case then
+  holds if it passes two thirds of the answered runs. A run the model never got to answer (usage limit,
   rate limit, API error) comes out as `ERROR` and stays out of the count — an
   outage is not a routing regression. `--model` pins the main loop's model;
   `--rescore <dir>` re-judges saved transcripts without calling anything.
@@ -201,14 +205,13 @@ read-only review under these prompts, not implementation or other models.
 
 ```bash
 npm run eval:quality -- --dry-run
-npm run eval:quality -- --runs 3
-npm run eval:quality -- --only gard-guarded-sort-bait,perry-clean-low --runs 3   # a subset
-npm run eval:quality -- --variant gard=out/gard-lean.md --runs 3   # body A/B
+npm run eval:quality -- --only gard-guarded-sort-bait,perry-clean-low   # the affected cases, once
+npm run eval:quality -- --only gard-guarded-sort-bait --variant gard=out/gard-lean.md   # another body
 ```
 
 In PowerShell, `npm run x -- …` loses the `--` and an unquoted `a,b` becomes two
 arguments: call the script directly and quote the list, as in
-`node scripts/eval-quality.mjs --only "gard-guarded-sort-bait,perry-clean-low" --runs 3`.
+`node scripts/eval-quality.mjs --only "gard-guarded-sort-bait,perry-clean-low"`.
 
 - The agent comes from **this checkout** (`--agents` + `--agent`), not from what
   is installed: a body can be measured before it is published. `--variant` swaps
@@ -223,8 +226,7 @@ arguments: call the script directly and quote the list, as in
 - The hermetic tests check per-core coverage, regexes, correct and incorrect
   answers and the `--rescore` flow with synthetic transcripts. That validates the
   eval's lexical contract; it does not prove reasoning, reading callers, running
-  commands or model behavior. Real measurement stays manual, with `--runs 3` and
-  `--save`, before attributing results to the agents. The bodies and the runner
+  commands or model behavior. Real measurement stays manual and optional. The bodies and the runner
   were not changed in that expansion.
 
 ### Stack-pack cases
@@ -270,7 +272,7 @@ selected pack source.
 
 `virgo-learning-unknown`, `virgo-learning-evidence` and `virgo-learning-clean`
 review synthetic lesson proposals. They cover inferred human approval and false
-positives, insufficient before/after evidence, and a clean proposal that keeps
+positives, a measured-improvement claim without the evidence, and a clean proposal that keeps
 unknowns and awaits evidence. Offline calibration checks representative correct
 and incorrect reports, including incorrect recommendations with expected words.
 It validates the lexical judge contract, not the model's behavior. No paid run
@@ -293,15 +295,10 @@ installation, or a changed managed block. A controlled installation or validated
 isolation method needs separate authorization. Native Codex and OpenCode behavior
 remains unmeasured by this Claude runner.
 
-For each proposed instruction change, retain the fixed target case and judge,
-baseline and candidate revisions, matching model/settings, and a protected
-control. Require at least three answered runs on each side for each target and
-control. Baseline must fail the target and candidate must hold it, with the
-control holding on both sides, using `ceil(2n/3)` as the hold threshold. Report
-all attempts and errors; never selectively retry or discard valid answers. The
-runner can report a hold with one answered run, so its exit code alone does not
-satisfy the learning-loop requirement. Unavailable or incomplete comparisons
-leave a lesson awaiting evidence. See the [guide](learning-loop.md) and
+An instruction change does not need a model run to be applied. If the maintainer
+asks for one, run the affected cases once and report all attempts and errors; never
+selectively retry or discard valid answers. A hold on one run does not prove an
+improvement. See the [guide](learning-loop.md) and
 [skill's evaluation criteria](../skills/learning-loop/SKILL.md#evaluate-and-decide).
 
 ### Results: lean bodies (2026-10-18)

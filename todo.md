@@ -123,13 +123,12 @@ Earlier items:
   `saved-approvals` (bin/security.js:617); update the README and
   `docs/install.md`. MEDIUM: implementation by Bob, review by Gard.
 
-- [ ] **Trim subagent startup context, step 1: measure** (discussed
+- [ ] **Trim subagent startup context** (discussed
   2026-11-17). `access` cut the tool-schema share; what is left is the agent
   body (6–11 KB per file in `agents/`) and the inherited instructions,
   including the managed block (`reference/agents-block.md`, ~13.8 KB) and
-  CLAUDE.md. `events.jsonl` has no dispatch token counts yet. Measure one
-  `read` and one `full` dispatch, split into agent body, inherited block and
-  tools, before acting on either item below. Rejected: per-dispatch tool lists
+  CLAUDE.md. Both cuts below are clear gains: no measurement needed first.
+  Rejected: per-dispatch tool lists
   (the `Agent` tool takes no tools parameter) and moving whole agent bodies
   into skills (each skill load is a tool call that resends the context).
   - [ ] **Rare sections into on-demand references.** Move long procedures used
@@ -158,16 +157,17 @@ Earlier items:
   not tested.
   Confidence: medium. Pick up on a Claude Code upgrade or a user report.
 
-- [ ] **Compare the next reviewer-instruction change against the review-speed
-  baseline** ([handoff](docs/plans/review-speed-handoff.md), "Linha de base
+- **Optional, only if the user asks: compare the next reviewer-instruction change
+  against the review-speed baseline** ([handoff](docs/plans/review-speed-handoff.md), "Linha de base
   pós-3.2.1"). The 3.2.1 before/after is impossible: telemetry starts after
   that release, so the effect of proposals 1 and 2 stays UNMEASURED. Pick this
   up only when a change to how Quinn, Gard, Archie or Perry review ships.
 
-- [ ] **Real-model evaluations** (spend credit; need authorization):
+- **Real-model evaluations: optional, not pending work** (decided 2026-12-06).
+  Run only when the user asks, once, on the affected cases. Nothing waits for them:
   - full quality corpus baseline and learning loop / stack pack effectiveness
     ([handoff](docs/plans/canonkit-improvements-handoff.md));
-  - `eval:quality --runs 3` for the ECC-changed agents
+  - `eval:quality` for the ECC-changed agents
     ([handoff](docs/plans/ecc-skills-knowledge-groups-handoff.md));
   - Laya version check and eval rerun
     ([handoff](docs/plans/laya-eval-rerun-handoff.md)).
