@@ -285,6 +285,19 @@ veto. When you do, the agent records the open risk and keeps helping. Who owns
 what at the boundaries, the conventions every agent follows, and the Integration
 Review are in [docs/team.md](https://github.com/erikalira/canonkit/blob/main/docs/team.md).
 
+### The code it aims for
+
+| Principle | In practice | Who |
+|---|---|---|
+| **High cohesion** | What changes for the same reason stays together; file size alone is no reason to split. | Bob writes, Archie judges |
+| **Low coupling** | Strong dependencies stay inside a module, not across a boundary. | Archie |
+| **Low ambiguity** | One name per concept; distinct states are distinct values, not an overloaded `null`. | Bob writes, Quinn reviews |
+| **High explicitness** | Inputs are passed in and side effects are visible, with no hidden state. | Bob writes, Quinn reviews |
+
+These are instructions, not automated checks. They apply to new or changed code
+when these agents are involved, never as a reason to refactor what a change does
+not touch.
+
 ## Stack packs, per project
 
 **Optional skills** add language, framework and design-practice guidance to the existing team.

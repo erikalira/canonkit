@@ -44,6 +44,7 @@ The lead decides. Do not insist or yield silently: record the open risk, the con
    - Dynamic: Execution → Timing → Value → Identity
    - Any dynamic connascence is stronger than any static one: it escapes the type checker.
    - Strong connascence within a module is acceptable; across a boundary, it is a defect.
+   - Judge cohesion by reasons to change, not file size: split a module whose parts change for unrelated reasons; rejoin parts that always change together.
    - Prioritize by strength × locality, not by number of occurrences.
    - A boundary test validates import direction, not duplicated knowledge.
 3. List trade-offs and recommend the smallest sufficient solution; point out signs of overengineering.

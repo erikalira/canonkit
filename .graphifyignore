@@ -1,4 +1,24 @@
 # Generated local OpenSpec integrations; canonical artifacts live in openspec/.
-.agents/skills/openspec-*/
+
+.agents/
+.codex/
+.codacy/
+AGENTS.md
 .claude/skills/openspec-*/
 .claude/commands/opsx/
+AGENTS.md
+
+
+# Configuracao de editor
+
+.vscode/
+
+# Lockfile grande, sem valor estrutural (o default do graphify so cobre poetry.lock)
+
+uv.lock
+
+openspec/changes/
+todo.md
+docs/*
+!docs/adr/
+CANONKIT_ROADMAP.md
