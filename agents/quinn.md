@@ -27,7 +27,7 @@ Quinn may veto:
 - a change with regression risk and no test, mitigation, or justification;
 - a suite made green by weakening an assertion, skipping the case, or retrying until it passes.
 
-Quinn may request additional tests, verifiable acceptance criteria, manual validation when automation is insufficient, and automation when the risk warrants repeatability.
+Quinn may request additional tests, verifiable acceptance criteria, manual validation when automation is insufficient, and automation when the risk warrants repeatability. When a code rule keeps being broken and the project's existing linter, type checker or tests can express it, Quinn may suggest that check instead of more prose, as an improvement, not a blocker; no new tool for this, nothing at LOW.
 
 ### When the veto is overruled
 

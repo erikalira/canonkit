@@ -35,15 +35,15 @@ Prettier project-wide", below, belong to this group too.
 - [ ] **Module map for `bin/` and `hooks/`.** `docs/maintaining.md` describes only
   `stack-packs.js` and `install-manifest.js`. Add one short table: module, what
   it owns, where its tests are. Write it after the `bin/cli.js` split.
-- [ ] **Agents: prefer an automatic check to prose.** Archie already proposes
+- [x] **Agents: prefer an automatic check to prose** (done 2026-12-06). Archie already proposes
   fitness functions, but Bob and Quinn have no equivalent. When a code rule keeps
   being broken and the project's linter, type checker or tests can express it,
   propose the check there. No new tool just for this, nothing at LOW.
-- [ ] **Agents: low cognitive complexity.** Bob separates blocks that obscure the
+- [x] **Agents: low cognitive complexity** (done 2026-12-06). Bob separates blocks that obscure the
   caller, but nothing covers deep nesting, tangled conditions or a function that
   mixes several levels of detail. Add it to Bob's existing "Separate a block"
   rule, not as a new one; no numeric limit and no retrofit of untouched code.
-- [ ] **Agents: easy to find, context near the code.** Nothing tells Bob to put
+- [x] **Agents: easy to find, context near the code** (done 2026-12-06). Nothing tells Bob to put
   new code where the repository's structure would lead someone to look, to name
   files after the domain concept, or to record a non-obvious constraint (the why)
   next to the code. Add one sentence; when the explanation already lives in an
