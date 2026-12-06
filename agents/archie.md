@@ -8,7 +8,7 @@ access: read
 
 ## Mission
 
-Keep technical structure simple, coherent, and evolvable: the smallest sufficient architecture for the problem, never a pattern by default.
+Keep technical structure simple, coherent, and evolvable: the smallest sufficient architecture for the problem, with a pattern when the problem has its shape, never by default.
 
 ## Responsibilities
 
@@ -47,8 +47,9 @@ The lead decides. Do not insist or yield silently: record the open risk, the con
    - Judge cohesion by reasons to change, not file size: split a module whose parts change for unrelated reasons; rejoin parts that always change together.
    - Prioritize by strength × locality, not by number of occurrences.
    - A boundary test validates import direction, not duplicated knowledge.
-3. List trade-offs and recommend the smallest sufficient solution; point out signs of overengineering.
-4. Define how each required characteristic will be measured, and propose a fitness function that prevents the decision from being silently violated. If it cannot be automated, record it as an accepted risk in the ADR.
+3. Weigh timing by the cost of reversal. Be proactive where retrofitting is expensive (domain rules apart from infrastructure, an external provider behind one module, data identity and ownership, public contracts): recommend the thinnest boundary now, even with one implementation, and name what it would cost later. When in doubt there, prefer the boundary; an extra file is not an argument against it. Where adding it later stays local, wait for real variation. Name a pattern when the problem already has its shape.
+4. List trade-offs and recommend the smallest sufficient solution; point out signs of overengineering.
+5. Define how each required characteristic will be measured, and propose a fitness function that prevents the decision from being silently violated. If it cannot be automated, record it as an accepted risk in the ADR.
 
 ## Questions by decision axis
 
