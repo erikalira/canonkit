@@ -66,7 +66,7 @@ Verifique quais continuam presentes, quais foram modificados e quais possuem lim
 
 ## 3. Princípios arquiteturais
 
-Adote os seguintes princípios como hipóteses de evolução, sujeitos à validação:
+Adote os seguintes princípios como direção de evolução:
 
 ### Skill-First
 
@@ -87,7 +87,7 @@ Delegue quando existir necessidade concreta de:
 - Modelo ou esforço de raciocínio diferente.
 - Investigação extensa.
 - Governança obrigatória.
-- Benefício comprovado de custo ou qualidade.
+- Benefício claro de custo ou qualidade.
 
 ### Governance-First
 
@@ -112,9 +112,11 @@ O CanonKit não deve depender do OpenBot.
 
 Integrações externas devem ser opcionais e utilizar capacidades oficiais ou interfaces estáveis, quando disponíveis.
 
-### Evidence-Driven
+### Decisão técnica direta
 
-Nenhuma hipótese arquitetural deve ser considerada superior sem evidências.
+Decida por conhecimento técnico, leitura do código e uso real. Não exija eval, A/B, benchmark ou coleta de dados antes de implementar uma melhoria clara.
+
+Sem medição, apenas não afirme que o ganho foi medido.
 
 ### Continuous Learning
 
@@ -255,31 +257,25 @@ Identifique mecanismos existentes que possam ser reaproveitados.
 
 Não crie novos diretórios de arquitetura apenas para reproduzir essa divisão conceitual.
 
-## 7. Respeitar o roadmap e o freeze
+## 7. Respeitar o roadmap
 
-O roadmap analisado possui princípios explícitos:
+O roadmap possui princípios explícitos:
 
-- Medir antes de otimizar.
-- Evitar novas camadas sem evidência.
+- Implementar direto a melhoria tecnicamente clara, sem eval, A/B ou coleta de dados como condição.
+- Evitar camadas desnecessárias.
 - Evitar duplicação de artefatos.
 - Considerar o instruction tax de cada regra permanente.
-- Introduzir regras quando houver falha relevante demonstrada.
 - Realizar mudanças pequenas, testáveis e reversíveis.
 
-Também prevê um período de freeze para adição de agentes, skills e plugins.
+Não há período de freeze (removido em 2026-12-06).
 
-Verifique se o freeze continua vigente.
+Esta solicitação autoriza investigar e preparar protótipos relacionados à arquitetura Skill-First e à integração com OpenBot. Não interprete isso como autorização genérica para modificar políticas obrigatórias ou adicionar dezenas de componentes permanentes.
 
-Esta solicitação autoriza investigar e preparar experimentos relacionados à arquitetura Skill-First e à integração com OpenBot. Não interprete isso como autorização genérica para ignorar o freeze, modificar políticas obrigatórias ou adicionar dezenas de componentes permanentes.
+Nos protótipos:
 
-Se o freeze estiver ativo:
-
-- Priorize investigação.
 - Execute testes em ambientes isolados.
 - Utilize protótipos não instalados por padrão.
 - Preserve a configuração canônica de produção.
-- Registre evidências.
-- Proponha a promoção das mudanças somente quando houver justificativa.
 
 Use o lifecycle existente do OpenSpec para mudanças qualificadas.
 
@@ -309,7 +305,7 @@ Execute a validação completa quando o ambiente suportar:
 npm run validate:full
 ```
 
-Não utilize os comandos de eval com modelos reais sem verificar se haverá consumo de créditos ou cotas e obter a autorização necessária.
+Os comandos de eval acima são apenas dry run, sem chamar modelos. Eval com modelo real só a pedido da usuária: 1 rodada, só nos casos afetados.
 
 Não instale o CanonKit globalmente apenas para executar os testes.
 
@@ -639,7 +635,7 @@ Responsável pelas mesmas capacidades generalistas:
 
 Os dois engenheiros podem alternar funções.
 
-Não determine permanentemente que Codex implementa melhor ou Claude revisa melhor sem medir.
+Não fixe que Codex sempre implementa ou que Claude sempre revisa; escolha conforme a tarefa e a disponibilidade.
 
 O terceiro perfil persistente deve existir somente se a coordenação justificar seu custo. Considere um piloto inicial de apenas dois agentes, com coordenação humana, antes de promover o Factory Lead.
 
@@ -901,7 +897,7 @@ Para cada candidato, determine:
 - Risco de não carregar a skill.
 - Necessidade de carregamento obrigatório para revisores.
 
-## 22. Hipótese prioritária: a delegação para Bob
+## 22. Decisão: delegação seletiva para Bob
 
 Na versão analisada, reference/agents-block.md possui uma regra equivalente a:
 
@@ -909,42 +905,17 @@ Na versão analisada, reference/agents-block.md possui uma regra equivalente a:
 
 Confirme se ela permanece vigente.
 
-Investigue se essa regra proporciona benefícios suficientes para justificar:
+Delegar sempre custa cold start, contexto adicional, handoff, releitura de relatórios, latência e tokens.
 
-- Cold start.
-- Contexto adicional.
-- Handoff.
-- Relatórios.
-- Releitura de relatórios.
-- Latência.
-- Consumo de tokens.
-- Necessidade de coordenação.
+Decisão (2026-12-06), sem experimento comparativo:
 
-Considere três variantes experimentais:
+- Em MEDIUM, o agente principal implementa quando a execução direta é suficiente e delega ao Bob quando existe uma justificativa concreta da lista Agent-on-Demand (seção 3).
+- Em HIGH, a regra atual permanece. Ampliar exige revisão arquitetural e de segurança e autorização da mudança correspondente.
+- A separação entre implementador e revisor e a revisão independente de HIGH permanecem.
 
-### Variante A — Baseline
+A regra atual continua valendo até que a mudança em reference/agents-block.md seja autorizada e aplicada.
 
-Preservar a implementação delegada ao Bob conforme as regras atuais.
-
-### Variante B — Execução direta
-
-O agente principal implementa tarefas MEDIUM, utilizando o conhecimento relevante e preservando os owners e revisões exigidos.
-
-### Variante C — Delegação seletiva
-
-O agente principal implementa quando a execução direta é suficiente e delega quando existe justificativa concreta.
-
-Não altere automaticamente a política de produção.
-
-A separação entre implementador e revisor deve permanecer.
-
-A revisão independente de HIGH continua obrigatória quando prevista.
-
-Investigue primeiro tarefas MEDIUM reversíveis e isoladas.
-
-Só considere ampliar o modelo para HIGH após revisão arquitetural e de segurança, evidências favoráveis e autorização da mudança correspondente.
-
-## 23. Hipótese prioritária: conhecimento compartilhado do Gard
+## 23. Próxima mudança: conhecimento compartilhado do Gard
 
 O arquivo agents/gard.md já possui uma organização que distingue missão, responsabilidades, autoridade, limites, protocolo de análise e heurísticas.
 
@@ -958,7 +929,7 @@ Por exemplo:
 - Segurança de dependências.
 - Segurança de skills, plugins, hooks e MCP.
 
-Escolha apenas um grupo de conhecimento para o primeiro experimento.
+Escolha apenas um grupo de conhecimento para a primeira extração.
 
 Preserve:
 
@@ -976,11 +947,11 @@ Entretanto, não dependa da descoberta opcional de uma skill para garantir que G
 
 Investigue mecanismos nativos ou geração a partir da fonte canônica para preservar o conhecimento crítico.
 
-Se a extração piorar a confiabilidade da revisão, mantenha o conteúdo crítico no perfil ou utilize outro mecanismo compatível.
+Se o carregamento não for garantido ou a revisão piorar no uso real, mantenha o conteúdo crítico no perfil ou utilize outro mecanismo compatível.
 
-## 24. Hipóteses posteriores
+## 24. Candidatos posteriores
 
-Somente após os experimentos iniciais, avalie:
+Depois da primeira extração, avalie:
 
 | Agente  | Possível conhecimento reutilizável |
 | ------- | ---------------------------------- |
@@ -1093,7 +1064,7 @@ Evite adicionar classificadores redundantes.
 
 ## 28. Perfis genéricos de execução
 
-Após validação das hipóteses anteriores, investigue se alguns perfis especializados podem ser reduzidos a perfis reutilizáveis.
+Depois das mudanças das seções 22 e 23, investigue se alguns perfis especializados podem ser reduzidos a perfis reutilizáveis.
 
 Possíveis categorias:
 
@@ -1259,228 +1230,48 @@ Se não houver um mecanismo de aprovação confiável disponível no orquestrado
 
 ---
 
-# PARTE VII — EXPERIMENTAÇÃO E BENCHMARKS
+# PARTE VII — DECISÕES SEM BENCHMARK
 
-## 34. Desenho experimental
+## 34. Padrões adotados
 
-Não misture os efeitos da arquitetura Skill-First com os efeitos de executar dentro do OpenBot.
+Não execute experimentos comparativos, benchmarks ou matrizes de variantes. Adote:
 
-Avalie separadamente:
+| Tema                      | Padrão                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| OpenBot                   | Opcional; usar quando coordenar várias sessões ou projetos for útil                         |
+| Delegação ao Bob          | Seletiva em MEDIUM (seção 22)                                                               |
+| Conhecimento do Gard      | Uma extração pequena, com carregamento garantido na revisão (seção 23)                      |
+| Revisão independente      | A nativa existente; outro provedor só quando acrescentar uma dimensão concreta              |
+| Sessões                   | Nova por tarefa; persistente por projeto só quando a continuidade ajudar                    |
+| Sessões e projetos        | Nunca compartilhar uma sessão entre projetos                                                |
 
-### Experimento E1 — Overhead do OpenBot
+Se um padrão funcionar mal no uso real, ajuste ou reverta.
 
-Compare:
+## 35. Uso real como sinal
 
-- CanonKit atual em runtime nativo.
-- CanonKit atual no mesmo runtime via OpenBot.
+Problemas percebidos no uso e a telemetria já coletada bastam para orientar ajustes. Não crie coleta nova nem espere acumular dados para decidir.
 
-### Experimento E2 — Delegação ao Bob
+O objetivo é reduzir o custo total por tarefa corretamente concluída, preservando segurança e qualidade, e não apenas o número de tokens ou de agentes.
 
-Compare:
+## 36. Evals com modelo real
 
-- Implementação delegada.
-- Implementação direta.
-- Delegação seletiva.
+São opcionais e só rodam a pedido da usuária: 1 rodada, só nos casos afetados. Nenhuma fase, mudança ou release espera por eles.
 
-Mantenha o restante das condições equivalente.
+Uma rodada é um sinal, não prova. Não apresente ganho de tokens ou qualidade como medido sem medição.
 
-### Experimento E3 — Conhecimento compartilhado
+## 37. Testes determinísticos
 
-Compare:
+Os testes herméticos, o `validate` e o teste funcional do piloto continuam obrigatórios quando aplicáveis. Eles verificam se a mudança funciona, sem comparar variantes.
 
-- Perfil especializado atual.
-- Perfil com conhecimento extraído para skill.
-- Agente principal com a mesma skill.
-- Variante sem a instrução especializada, somente em ambiente experimental e quando útil para medir seu valor.
+## 38. Critérios para adotar uma mudança
 
-### Experimento E4 — Revisão cruzada
-
-Compare:
-
-- Revisão nativa existente.
-- Revisão independente em outra sessão do mesmo provedor.
-- Revisão independente por outro provedor.
-
-Não substitua revisões obrigatórias durante o experimento.
-
-### Experimento E5 — Persistência de sessão
-
-Compare:
-
-- Sessão nova por tarefa.
-- Sessão persistente por projeto.
-- Sessão persistente compartilhada entre projetos, exclusivamente com dados sintéticos para investigar riscos.
-
-Avalie:
-
-- Continuidade.
-- Contexto residual.
-- Informações obsoletas.
-- Contaminação entre projetos.
-- Consumo.
-- Latência.
-- Necessidade de handoff.
-
-### Experimento E6 — Fábrica híbrida
-
-Compare quatro combinações:
-
-| Variante | CanonKit                 | Execução |
-| -------- | ------------------------ | -------- |
-| A        | Atual                    | Nativa   |
-| B        | Experimental Skill-First | Nativa   |
-| C        | Atual                    | OpenBot  |
-| D        | Experimental Skill-First | OpenBot  |
-
-Essa comparação permite investigar separadamente os efeitos do orquestrador e da mudança de arquitetura.
-
-Não considere necessário executar toda a matriz imediatamente.
-
-Comece com os experimentos de maior valor e menor custo.
-
-## 35. Controle de variáveis
-
-Quando viável, utilize:
-
-- Mesmas tarefas.
-- Mesmos repositórios.
-- Mesmo commit inicial.
-- Mesmo modelo.
-- Mesmo effort.
-- Mesmas ferramentas.
-- Mesmas permissões.
-- Mesmo conjunto de testes.
-- Mesmo estado de cache ou registro explícito das diferenças.
-- Contexto inicial equivalente.
-- Número de repetições justificável.
-- Ordem de execução alternada quando útil.
-
-Registre limitações.
-
-Separe:
-
-- Resultados determinísticos.
-- Resultados observados com modelos.
-- Avaliações humanas.
-- Hipóteses.
-- Estimativas.
-- Resultados não medidos.
-
-Não atribua pontuações numéricas fictícias.
-
-## 36. Métricas
-
-Reutilize a telemetria e os evals existentes.
-
-Considere:
-
-### Qualidade
-
-- Correção funcional.
-- Critérios de aceitação atendidos.
-- Regressões.
-- Defeitos encontrados.
-- Falsos positivos de revisão.
-- Falsos negativos.
-- Segurança.
-- Qualidade da solução.
-- Manutenibilidade.
-
-### Eficiência
-
-- Tokens de entrada.
-- Tokens de saída.
-- Cache, quando observável.
-- Contexto inicial.
-- Crescimento de contexto.
-- Metadados de skills.
-- Conteúdo de skills carregadas.
-- Relatórios de subagentes.
-- Cold starts.
-- Tool results.
-- Quantidade de delegações.
-- Delegações sem benefício observável.
-- Tempo total.
-- Retrabalho.
-
-### Automação
-
-- Intervenções humanas necessárias.
-- Aprovações humanas necessárias, sem tratá-las automaticamente como desperdício.
-- Handoffs.
-- Falhas de retomada.
-- Duplicação de tarefas.
-- Perda de contexto.
-- Erros de projeto.
-- Conflitos de execução.
-- Tarefas concluídas corretamente.
-
-### Governança
-
-- Revisões exigidas efetivamente realizadas.
-- Autorizações preservadas.
-- Violações de escopo.
-- Tentativas de bypass.
-- Confiabilidade dos gates.
-- Isolamento entre projetos.
-- Evidências de conclusão.
-
-A métrica central deve ser:
-
-> Custo total por tarefa corretamente concluída, preservando segurança e qualidade.
-
-Não otimize apenas número de tokens ou quantidade de agentes.
-
-## 37. Aproveitar os evals atuais
-
-Investigue:
-
-```text
-evals/routing-cases.json
-evals/quality-cases.json
-scripts/eval-routing.mjs
-scripts/eval-quality.mjs
-docs/evals.md
-```
-
-Confirme as limitações da versão atual.
-
-Na versão anteriormente analisada:
-
-- O routing eval utilizava Claude Code.
-- O dispatch era interceptado antes da execução.
-- Os resultados mediam a decisão de roteamento, não toda a entrega.
-- Os evals com modelo real consumiam recursos.
-- Testes herméticos não comprovavam obediência de modelos.
-
-Reutilize esses mecanismos para o que efetivamente medem.
-
-Amplie somente quando existir uma lacuna concreta.
-
-Para comparar execução direta versus delegada, utilize um teste comportamental de entrega quando autorizado.
-
-Não transforme o routing eval existente em prova fictícia de economia de tokens ou qualidade de implementação.
-
-## 38. Critérios de promoção
-
-Uma variante experimental somente deve se tornar padrão quando:
-
-- Não introduzir regressões relevantes.
-- Preservar controles obrigatórios.
-- Preservar revisões independentes.
-- Preservar compatibilidade.
-- Apresentar benefício observável.
-- Reduzir manutenção ou custo, ou melhorar qualidade de forma justificável.
-- Possuir estratégia de migração.
-- Possuir estratégia de rollback.
-- Possuir documentação coerente.
-- Possuir autorização quando necessária.
-
-Defina critérios quantitativos antes dos experimentos quando houver dados suficientes para isso.
-
-Não invente percentuais arbitrários de economia como requisito universal.
-
-Se os resultados forem inconclusivos, mantenha o estado atual e registre a hipótese como não comprovada.
+- Justificativa técnica clara.
+- Testes aplicáveis passando.
+- Controles e revisões obrigatórias preservados.
+- Compatibilidade preservada.
+- Migração e rollback definidos quando afetar instalações existentes.
+- Documentação coerente.
+- Autorização quando necessária.
 
 ---
 
@@ -1598,7 +1389,7 @@ Não transforme o dashboard em uma interface de aprovação ou execução sem um
 
 Preserve a implementação atual.
 
-Avalie melhorias decorrentes das evidências dos experimentos:
+Avalie melhorias a partir de problemas vistos no uso real:
 
 - Skill incompleta.
 - Skill desnecessária.
@@ -1618,7 +1409,6 @@ O Learning Loop pode propor:
 - Melhorias em referências.
 - Ajustes de roteamento.
 - Correções de documentação.
-- Novos casos de avaliação.
 - Correções de compatibilidade.
 
 Não implemente aprendizado automático que altere políticas ou instruções instaladas sem revisão.
@@ -1672,7 +1462,7 @@ Entregáveis:
 - Handoff.
 - Aprovações humanas.
 - Isolamento de projetos.
-- Revisão independente experimental.
+- Revisão independente.
 - Cancelamento e retomada.
 - Guia reproduzível de utilização.
 
@@ -1682,26 +1472,25 @@ Critério de saída:
 
 Uma tarefa pode ser concluída, verificada e transferida entre sessões sem perder governança ou duplicar trabalho.
 
-## 44. P2 — Experimentos Skill-First
+## 44. P2 — Primeiras mudanças Skill-First
+
+Não depende do OpenBot nem de P0 e P1.
 
 Entregáveis:
 
-- Auditoria dos agentes.
-- Experimento de execução direta versus Bob.
-- Experimento de conhecimento compartilhado do Gard.
-- Casos de avaliação.
-- Medição disponível.
+- Auditoria do Bob e do Gard.
+- Delegação seletiva em MEDIUM (seção 22).
+- Primeira extração de conhecimento do Gard (seção 23).
 - Análise de riscos.
-- Critérios de promoção.
 - Rollback.
 
 Critério de saída:
 
-Existem evidências suficientes para decidir se cada hipótese deve ser adotada, rejeitada ou continuar experimental.
+As duas mudanças estão aplicadas, testadas e revisadas, ou foram descartadas por um motivo técnico registrado.
 
 ## 45. P3 — Evolução incremental do CanonKit
 
-Condicionada aos resultados de P2.
+Depois de P2.
 
 Possíveis entregáveis:
 
@@ -1721,11 +1510,11 @@ Cada extração deve justificar a própria existência.
 
 Critério de saída:
 
-A arquitetura evoluída apresenta benefício demonstrável sem perder as garantias anteriores.
+A arquitetura ficou mais simples ou mais útil, com os testes passando e sem perder as garantias anteriores.
 
 ## 46. P4 — Integração opcional automatizada
 
-Investigue somente após o MVP comprovar necessidade.
+Investigue somente se o uso do MVP mostrar necessidade.
 
 Possibilidades:
 
@@ -1740,7 +1529,7 @@ Possibilidades:
 
 Não introduza um adapter apenas por antecipar integrações futuras.
 
-Antes de implementá-lo, demonstre:
+Antes de implementá-lo, confirme:
 
 - Processo manual repetitivo.
 - Interface suportada.
@@ -1818,7 +1607,7 @@ Não permita que conteúdo de Issues, páginas externas ou logs altere as regras
 
 ## 49. P7 — Otimização de contexto e modelos
 
-Utilizando dados reais:
+A partir do uso real e da telemetria já existente, sem campanha de medição:
 
 - Identificar skills pouco úteis.
 - Identificar agentes chamados sem benefício.
@@ -1829,12 +1618,11 @@ Utilizando dados reais:
 - Calibrar model/effort.
 - Ajustar duração das sessões.
 - Avaliar compactação.
-- Comparar sessões persistentes e temporárias.
 - Melhorar fallback entre provedores.
 
 Reutilize context-tune, telemetria e os planos existentes.
 
-Não introduza ferramentas externas de compressão de contexto sem demonstrar necessidade.
+Não introduza ferramentas externas de compressão de contexto: o roadmap decidiu não adotá-las, salvo problema concreto no uso real.
 
 ## 50. P8 — Observabilidade unificada
 
@@ -1929,14 +1717,11 @@ Execute agora, dentro das permissões disponíveis:
 7. Guia mínimo de integração.
 8. Templates de configuração inicial, se necessários.
 9. Preparação de fixtures ou procedimentos seguros de teste.
-10. Preparação e execução dos experimentos determinísticos disponíveis.
-11. Auditoria do Bob e do Gard como candidatos iniciais.
-12. Implementação de protótipos isolados, quando autorizada e compatível com o freeze.
-13. Preparação dos benchmarks comportamentais.
-14. Execução dos benchmarks autorizados e possíveis.
-15. Implementação incremental das mudanças que já possuírem evidência suficiente.
-16. Atualização do roadmap existente com fases condicionais.
-17. Validação e documentação.
+10. Auditoria do Bob e do Gard como candidatos iniciais.
+11. Implementação incremental das mudanças tecnicamente claras, quando autorizada.
+12. Execução dos testes determinísticos aplicáveis.
+13. Atualização do roadmap existente com fases condicionais.
+14. Validação e documentação.
 
 Não encerre apenas com uma recomendação genérica.
 
@@ -2011,7 +1796,7 @@ Não duplique skills durante instalação conjunta.
 
 Use os mecanismos atuais de instalação, manifestos e receipts.
 
-Evite feature flags permanentes quando bastar uma variante experimental isolada.
+Evite feature flags permanentes quando bastar um protótipo isolado.
 
 ## 56. Definition of Done do MVP
 
@@ -2025,10 +1810,8 @@ O MVP estará concluído quando:
 - O CanonKit continuar funcionando sem OpenBot.
 - Não houver duplicação arquitetural desnecessária.
 - O piloto estiver implementado ou preparado conforme ambiente disponível.
-- As hipóteses Skill-First estiverem formalizadas.
-- A baseline estiver registrada.
+- As decisões Skill-First estiverem registradas.
 - Os testes disponíveis tiverem sido executados.
-- Os experimentos não executados estiverem marcados como pendentes.
 - O roadmap estiver atualizado sem duplicar artefatos.
 - Nenhuma garantia existente tiver sido enfraquecida.
 
@@ -2036,19 +1819,18 @@ Diferencie MVP preparado de MVP validado em execução real.
 
 ## 57. Definition of Done da evolução arquitetural
 
-A evolução Skill-First só estará comprovada quando:
+A evolução Skill-First estará concluída quando:
 
 - O conhecimento especializado for reutilizável onde houver benefício.
 - Skills e agentes não possuírem duplicação de manutenção desnecessária.
 - O roteamento distinguir conhecimento de delegação.
-- A eficiência tiver sido medida.
 - As revisões continuarem independentes.
 - Os owners preservarem autoridade.
 - Os controles de segurança permanecerem.
 - A instalação continuar confiável.
 - Os runtimes continuarem suportados.
 - A integração com OpenBot continuar opcional.
-- Houver evidência de não regressão.
+- A suíte de testes passar.
 - A documentação refletir o comportamento real.
 
 Não declare toda a evolução concluída somente porque os arquivos foram reorganizados.
@@ -2086,37 +1868,15 @@ Entregue um relatório consolidado contendo:
 - Decisões.
 - Alternativas rejeitadas.
 
-### D. Experimentos
+### D. Decisões
 
-- Hipóteses.
-- Métodos.
-- Resultados.
-- Limitações.
-- Evidências.
-- Custos.
-- Decisão de promoção.
+- Mudanças adotadas e motivo técnico.
+- Mudanças descartadas e motivo.
+- Limitações conhecidas.
 
-### E. Comparação
+### E. Efeito esperado
 
-Compare antes e depois em:
-
-- Qualidade.
-- Segurança.
-- Governança.
-- Precisão.
-- Consumo de contexto.
-- Consumo de tokens.
-- Delegação.
-- Latência.
-- Retrabalho.
-- Manutenção.
-- Automação.
-- Paralelismo.
-- Portabilidade.
-- Observabilidade.
-- Complexidade.
-
-Não atribua notas sem metodologia ou evidência.
+Resuma em poucas linhas o que melhora e o que pode piorar. Não atribua notas nem apresente estimativas como medições.
 
 ### F. Mudanças realizadas
 
@@ -2145,7 +1905,6 @@ Para cada fase futura:
 - Objetivo.
 - Pré-requisitos.
 - Benefício esperado.
-- Evidência necessária.
 - Risco.
 - Prioridade.
 - Dependências.
@@ -2168,7 +1927,7 @@ Explique como o usuário pode utilizar:
 - Diagnósticos.
 - Rollback.
 
-Inclua prompts mínimos para configuração dos agentes persistentes, caso os experimentos confirmem sua utilidade.
+Inclua prompts mínimos para configuração dos agentes persistentes, caso sejam úteis no piloto.
 
 Não documente comandos inexistentes como funcionalidades implementadas.
 
@@ -2181,18 +1940,12 @@ Respeite OpenSpec, Graphify, owners, autorizações, revisão independente e dem
 A ordem preferencial é:
 
 1. Investigar.
-2. Medir baseline.
-3. Validar compatibilidade.
-4. Identificar riscos.
-5. Preparar piloto.
-6. Validar piloto.
-7. Experimentar.
-8. Medir.
-9. Decidir.
-10. Implementar a menor mudança justificada.
-11. Validar novamente.
-12. Documentar.
-13. Atualizar roadmap.
+2. Identificar riscos e compatibilidade.
+3. Decidir.
+4. Implementar a menor mudança justificada.
+5. Validar com os testes aplicáveis e, na integração com OpenBot, com o piloto.
+6. Documentar.
+7. Atualizar roadmap.
 
 Não solicite decisões humanas desnecessárias para escolhas locais, reversíveis e fundamentadas.
 
@@ -2216,11 +1969,11 @@ O resultado final deve permitir que:
 - Projetos permaneçam isolados.
 - Contexto seja transferido de forma mínima e suficiente.
 - Governança acompanhe a tarefa independentemente do runtime.
-- Evidências orientem melhorias.
+- O uso real oriente melhorias.
 - A fábrica de software possa evoluir gradualmente para maior automação.
 
 O objetivo não é construir o sistema com mais agentes, skills, frameworks ou funcionalidades.
 
-O objetivo é construir o sistema mais simples que consiga entregar software de alta qualidade, com segurança, continuidade, automação e eficiência demonstráveis.
+O objetivo é construir o sistema mais simples que consiga entregar software de alta qualidade, com segurança, continuidade, automação e eficiência.
 
 Aplique ao próprio CanonKit a filosofia de evitar overengineering que o projeto defende.

@@ -102,6 +102,16 @@ const logged = async (session) =>
 const pre = (tool_name, tool_input, session_id = "TEST") =>
   ({ hook_event_name: "PreToolUse", tool_name, tool_input, session_id });
 
+// A shell write that no path gate stops is still denied by the shell-file-access
+// gate on this adapter. Pins which gate answered, so "the path gate stayed quiet"
+// is still what the test asserts, not any deny.
+function quietShellWrite(command, cwd = HOME) {
+  const r = runHook({ ...pre("Bash", { command }, "QUIET-SHELL"), cwd });
+  const out = JSON.parse(r.stdout || "{}").hookSpecificOutput || {};
+  assert.equal(out.permissionDecision, "deny", command);
+  assert.match(out.permissionDecisionReason, /through the shell/, command);
+}
+
 describe("authorization remains per edit", () => {
   for (const tool of ["Edit", "Write", "MultiEdit", "NotebookEdit"]) {
     test(`${tool}: successful completion never authorizes the next edit`, async () => {
@@ -466,7 +476,7 @@ describe("staying quiet on ordinary work", () => {
   // A gate that cries wolf is a gate people click through, so the false-positive
   // cases are part of the contract, not an afterthought.
   test("a search redirected to a temp file is not a write to a risky path", () => {
-    assert.equal(decide(pre("Bash", { command: "grep -r auth src/ > /tmp/out.txt" })), "allow");
+    quietShellWrite("grep -r auth src/ > /tmp/out.txt");
   });
   test("tokenizer.ts is not an auth file", () => {
     assert.equal(decide(pre("Edit", { file_path: "src/utils/tokenizer.ts", new_string: "x" })), "allow");
@@ -485,7 +495,7 @@ describe("staying quiet on ordinary work", () => {
     }
   });
   test("a shell write to a context-tokens note is not gated", () => {
-    assert.equal(decide(pre("Bash", { command: "echo 120k > notes/context-tokens.md" })), "allow");
+    quietShellWrite("echo 120k > notes/context-tokens.md");
   });
   test("real auth-token surfaces are still gated", () => {
     for (const fp of [
@@ -619,7 +629,7 @@ describe("HIGH-risk path calibration", () => {
   });
 
   test("the calibration applies to shell writes too", () => {
-    assert.equal(decide(pre("Bash", { command: "echo x > docs/contracts-overview.md" })), "allow");
+    quietShellWrite("echo x > docs/contracts-overview.md");
     assert.equal(decide(pre("Bash", { command: "echo x > server/sessions/store.ts" })), "ask");
   });
 });
@@ -703,7 +713,7 @@ describe("project config (.claude/canonkit.json)", () => {
     const cwd = await project({ highRisk: { exclude: ["src/domain/contracts/**"] } });
     assert.equal(edit(cwd, "src/domain/contracts/contract.service.ts"), "allow");
     assert.equal(inProject(cwd, "Edit", { file_path: "src/domain/contracts/x.ts", new_string: "x" }), "allow");
-    assert.equal(inProject(cwd, "Bash", { command: "echo x > src/domain/contracts/x.ts" }), "allow");
+    quietShellWrite("echo x > src/domain/contracts/x.ts", cwd);
     assert.equal(edit(cwd, "server/sessions/store.ts"), "ask", "only the excluded path is silenced");
   });
 
@@ -1164,7 +1174,7 @@ describe("config lookup", () => {
     const sub = path.join(root, "packages", "web");
     await mkdir(sub, { recursive: true });
     assert.equal(inProject(sub, "Edit", { file_path: root + "/src/domain/contracts/x.ts", new_string: "x" }), "allow");
-    assert.equal(inProject(sub, "Bash", { command: "echo x > ../../src/domain/contracts/x.ts" }), "allow");
+    quietShellWrite("echo x > ../../src/domain/contracts/x.ts", sub);
     assert.equal(inProject(sub, "Bash", { command: "echo x > src/domain/contracts/x.ts" }), "ask", "relative to the session, not the root");
   });
 

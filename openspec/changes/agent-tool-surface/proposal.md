@@ -14,9 +14,9 @@ Separately, allowlist agents always carry `Skill`, though measured use shows no 
 - Agent sources `bob`, `pipe`, `virgo` declare `access: build`.
 - Other harnesses are unchanged ("not translated for this harness").
 - A blocking check, before the denylist constant is final: an unknown tool name in `disallowedTools` is ignored by Claude Code in foreground and background.
-- A measurement gate: no token gain is claimed until measured after install.
+- No measurement gate: the change ships without one, and no token gain is claimed as measured.
 
-Out of scope: redefining `full`; denying `Skill` to `build` and `inspect` (follow-up only if measured at about 1k or more); wildcard tool names; new frontmatter keys (`tools`, `disallowedTools`, `skills`) in sources; denying SubagentHandback, ToolSearch or MCP in general; Codex, OpenCode and Copilot translations.
+Out of scope: redefining `full`; denying `Skill` to `build` and `inspect`; wildcard tool names; new frontmatter keys (`tools`, `disallowedTools`, `skills`) in sources; denying SubagentHandback, ToolSearch or MCP in general; Codex, OpenCode and Copilot translations.
 
 ## Capabilities
 
@@ -47,4 +47,4 @@ Risks: the gain is likely well below the measured ~16k, because `build` and `ins
 7. `agents/bob.md`, `agents/pipe.md`, `agents/virgo.md` declare `access: build`; no source carries `tools`, `disallowedTools` or `skills`.
 8. The bogus-name check is recorded in `tasks.md` with its outcome before the constant is finalized: an unknown name in `disallowedTools` leaves the agent launching in foreground and in background, or the denylist is trimmed to tools the harness does not already filter.
 9. `docs/install.md` documents `build`, the citation convention and the access table; `reference/agents-block.md` access table and the next release notes (including the older-canonkit validation note) are updated.
-10. Measurement gate: after install, in a new session, one trivial dispatch per affected agent; `first_call.context` is compared with the handoff baseline table. No gain is claimed without it; if removing `Skill` saves less than about 1k, that part is reverted.
+10. The release notes claim no measured token gain; no dispatch measurement is required to close the change.

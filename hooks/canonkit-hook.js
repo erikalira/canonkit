@@ -14,6 +14,13 @@
  *        - edits to performance-budget files (lighthouserc, size-limit, ...) -> confirm
  *          (Perry owns loosening)
  *        - obvious secrets in written content -> block (Gard as a tripwire)
+ *        - reading or writing a file through the shell (cat/head/tail/sed with a
+ *          file operand, sed -i, `>`/`>>` to a file, tee, Get-Content, Set-Content,
+ *          Add-Content, Out-File) -> deny, Claude adapter only: use Read, Edit and
+ *          Write. Checked after every other shell gate, so a secret or HIGH-risk
+ *          write keeps its own gate and log; it never opens the Stop gate. Filters
+ *          with no file operand (`npm test | tail -20`), /dev redirects, 2>&1,
+ *          heredocs into a program, `tail -f` and /proc, /sys, /dev reads pass.
  *      A project tunes the path heuristics in .claude/canonkit.json (see PROJECT
  *      CONFIG below); nothing there reaches the content checks.
  *   2. OBSERVABILITY — append a structured event line that the dashboard reads.
@@ -883,7 +890,11 @@ function shellTool(shell, platform) {
   return platform ? (platform === 'win32' ? 'PowerShell' : 'Bash') : null;
 }
 
-function shellSegments(cmd, tool) {
+//
+// With markRedirects, a segment also carries `.redir`: the indices of its tokens
+// that hold an UNQUOTED `<` or `>` (a redirection), so `grep -n ">" src` and
+// `echo "a > b"` are told from `echo a > b`. Quotes are otherwise flattened.
+function shellSegments(cmd, tool, markRedirects = false) {
   const esc = tool === 'PowerShell' ? '`' : '\\';
   const src = String(cmd)
     .replace(/[\\`]\r?\n/g, ' ')
@@ -906,8 +917,14 @@ function shellSegments(cmd, tool) {
     return src.length;
   };
   const segs = [], outer = [];
-  let toks = [], cur = '', has = false;
-  const word = () => { if (has) toks.push(cur); cur = ''; has = false; };
+  let toks = [], cur = '', has = false, redirect = false;
+  const word = () => {
+    if (has) {
+      if (redirect) (toks.redir ||= []).push(toks.length);
+      toks.push(cur);
+    }
+    cur = ''; has = false; redirect = false;
+  };
   const cut = () => { word(); if (toks.length) segs.push(toks); toks = []; };
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
@@ -938,12 +955,169 @@ function shellSegments(cmd, tool) {
     } else if (';&|{}'.includes(c) || c === '`') {
       cut();
     } else {
+      if (markRedirects && (c === '>' || c === '<')) redirect = true;
       cur += c; has = true;
     }
   }
   cut();
   while (outer.length) { toks = outer.pop(); cut(); }
   return segs;
+}
+
+// ---- FILE ACCESS THROUGH THE SHELL (the shell-file-access gate) ----
+// Claude Code has Read, Edit and Write, and the user's rule is to use them, not
+// cat/sed/redirects, so their permission rules and diff review apply. Auto mode's
+// own prompt invites the shell, so the rule is enforced here. Read on tokens, like
+// the git bypass: a commit message that mentions `cat file` or contains `>` is
+// quoted text, not a command. A tripwire for the habit, not a sandbox: `bash -c`,
+// python -c, awk, variables and cp/mv are not chased.
+// Reads Read cannot serve (procfs, sysfs, devices) stay with the shell.
+const isDevicePath = (p) => /^\/(?:proc|sys|dev)(?:\/|$)/.test(p);
+// A write destination that is not a file: devices, the null sinks of both shells.
+const isNullSink = (p) => /^\/dev\//.test(p) || /^nul$/i.test(p) || p === '$null';
+const PS_PATH_OPTS = /^(?:path|literalpath|pspath|filepath|lp)$/;
+const PS_VALUE_OPTS = /^(?:tail|totalcount|head|first|last|skip|encoding|delimiter|readcount|filter|include|exclude|stream|credential|value|width|inputobject|erroraction|warningaction|informationaction|errorvariable|warningvariable|informationvariable|outvariable|outbuffer|pipelinevariable)$/;
+
+// One segment split into its words and the files its output redirects write to.
+// Input redirections, heredocs and fd duplications (2>&1) are dropped from both.
+function redirectsOf(seg) {
+  const marked = new Set(seg.redir || []);
+  const words = [], writes = [];
+  for (let i = 0; i < seg.length; i++) {
+    const t = seg[i];
+    if (!marked.has(i)) { words.push(t); continue; }
+    const k = t.search(/[<>]/);
+    const head = t.slice(0, k);
+    if (head !== '' && !/^(?:\d+|&|\*)$/.test(head)) words.push(head); // `x=>.env`
+    const rest = t.slice(k).replace(/^[<>|]+/, '');
+    let target = rest;
+    if (rest === '') target = seg[++i] || ''; // `> file`, `<< EOF`: the operand is the next token
+    if (t[k] === '<') continue;
+    if (/^&(?:\d+|-)?$/.test(target)) continue; // 2>&1, >&2
+    if (target.startsWith('&')) target = target.slice(1); // >&file
+    if (target && target !== '()' && !target.startsWith('(') && !isNullSink(target)) writes.push(target);
+  }
+  return { words, writes };
+}
+
+// Index of the command in a word list: past `VAR=x` and wrappers (sudo, env, time ...).
+function commandIndex(words) {
+  let i = 0;
+  while (i < words.length) {
+    if (/^[A-Za-z_]\w*=/.test(words[i])) { i++; continue; }
+    if (!CMD_PREFIX.has(words[i])) break;
+    for (i++; i < words.length && (words[i].startsWith('-') || /^\d[\d.]*[smhd]?$/.test(words[i])); i++) {
+      if (CMD_PREFIX_VALUE.has(words[i])) i++;
+    }
+  }
+  return i;
+}
+
+// File operands of head/tail; [] for `tail -f`, which Read cannot do.
+function headTailFiles(args, isTail) {
+  const files = [];
+  let literal = false;
+  for (let j = 0; j < args.length; j++) {
+    const a = args[j];
+    if (!literal && a === '--') { literal = true; continue; }
+    if (!literal && a.startsWith('--')) {
+      const name = a.split('=')[0];
+      if (isTail && name === '--follow') return [];
+      if (!a.includes('=') && /^--(?:lines|bytes|pid|sleep-interval|max-unchanged-stats)$/.test(name)) j++;
+      continue;
+    }
+    if (!literal && /^-[^-]/.test(a)) {
+      for (let k = 1; k < a.length; k++) {
+        if (isTail && (a[k] === 'f' || a[k] === 'F')) return [];
+        if (a[k] === 'n' || a[k] === 'c' || (isTail && a[k] === 's')) { if (k === a.length - 1) j++; break; }
+      }
+      continue;
+    }
+    if (a === '-' || (isTail && /^\+\d+$/.test(a))) continue;
+    files.push(a);
+  }
+  return files;
+}
+
+// 'write' for sed -i, 'read' when files follow the program, else null.
+function sedAccess(args) {
+  const operands = [];
+  let inplace = false, script = false, literal = false;
+  for (let j = 0; j < args.length; j++) {
+    const a = args[j];
+    if (!literal && a === '--') { literal = true; continue; }
+    if (!literal && a.startsWith('--')) {
+      if (/^--in-place(?:=|$)/.test(a)) inplace = true;
+      else if (/^--(?:expression|file)(?:=|$)/.test(a)) { script = true; if (!a.includes('=')) j++; }
+      else if (a === '--line-length') j++;
+      continue;
+    }
+    if (!literal && /^-[^-]/.test(a)) {
+      for (let k = 1; k < a.length; k++) {
+        if (a[k] === 'i') { inplace = true; break; } // the rest is the backup suffix
+        if (a[k] === 'e' || a[k] === 'f' || a[k] === 'l') {
+          if (a[k] !== 'l') script = true;
+          if (k === a.length - 1) j++;
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(a);
+  }
+  if (inplace) return 'write';
+  if (!script) operands.shift(); // the first operand is the program
+  return operands.some((f) => f !== '-' && !isDevicePath(f)) ? 'read' : null;
+}
+
+// Path operands of a PowerShell file cmdlet; `wait` for Get-Content -Wait (tail -f).
+function psPaths(args) {
+  const paths = [];
+  let wait = false;
+  for (let j = 0; j < args.length; j++) {
+    const a = args[j];
+    if (!a.startsWith('-')) { paths.push(a); continue; }
+    const m = /^-([A-Za-z]+)(?::(.*))?$/.exec(a);
+    if (!m) continue;
+    const name = m[1].toLowerCase();
+    if (PS_PATH_OPTS.test(name)) { const v = m[2] ?? args[++j]; if (v) paths.push(v); }
+    else if (name === 'wait') wait = true;
+    else if (PS_VALUE_OPTS.test(name) && m[2] === undefined) j++;
+  }
+  return { paths, wait };
+}
+
+// 'read' or 'write' when a command in this shell text reads or writes a file
+// through cat/head/tail/sed/tee, a redirect or the PowerShell cmdlets; else null.
+// Output filters without a file operand (`npm test 2>&1 | tail -20`) pass.
+function shellFileAccess(cmd, tool) {
+  for (const seg of shellSegments(cmd, tool, true)) {
+    const { words, writes } = redirectsOf(seg);
+    if (writes.length) return 'write';
+    const i = commandIndex(words);
+    if (i >= words.length) continue;
+    const name = words[i].split(/[\\/]/).pop().replace(/\.exe$/i, '').toLowerCase();
+    const args = words.slice(i + 1);
+    const ps = tool === 'PowerShell';
+    let files = null;
+    if (name === 'sed') {
+      const access = sedAccess(args);
+      if (access) return access;
+    } else if (name === 'tee') {
+      if (args.filter((a) => !a.startsWith('-') && !isNullSink(a)).length) return 'write';
+    } else if (name === 'get-content' || (ps && (name === 'gc' || name === 'type' || name === 'cat'))) {
+      const { paths, wait } = psPaths(args);
+      if (!wait) files = paths;
+    } else if (name === 'set-content' || name === 'add-content' || name === 'out-file') {
+      if (psPaths(args).paths.some((p) => !isNullSink(p))) return 'write';
+    } else if (name === 'cat') {
+      files = args.filter((a) => !a.startsWith('-'));
+    } else if (name === 'head' || name === 'tail') {
+      files = headTailFiles(args, name === 'tail');
+    }
+    if (files && files.some((f) => f !== '-' && !isDevicePath(f))) return 'read';
+  }
+  return null;
 }
 
 // Each git invocation in a command: its subcommand, `-c` settings and arguments.
@@ -1080,6 +1254,7 @@ function patchWrites(text) {
 const GATE_KINDS = Object.freeze([
   'git-bypass', // deny: skipping the repository's hooks or signing
   'secret-block', // deny: a high-confidence secret written to a file
+  'shell-file-access', // deny: reading or writing a file through the shell (Claude adapter only)
   'git', // ask: git commit / git push
   'secret-ask', // ask: what looks like a hardcoded credential
   'perf-budget', // ask: a performance-budget file
@@ -1106,6 +1281,7 @@ const RECORD_KINDS = Object.freeze([
 const CLAUDE_GATE_MODES = Object.freeze({
   'git-bypass': 'enforce',
   'secret-block': 'enforce',
+  'shell-file-access': 'enforce',
   git: 'enforce',
   'secret-ask': 'enforce',
   'perf-budget': 'enforce',
@@ -1132,6 +1308,9 @@ const CLAUDE_GATE_MODES = Object.freeze({
 //   legacyLogDir  the pre-rename log folder, read only (optional)
 //   projectDir    the project root, or undefined/'' for none
 //   home          the user's home folder, or null when unknown
+//   denyShellFileAccess  true to deny reading/writing files through the shell
+//                 (cat/head/tail/sed, redirects, tee, Get-Content ...); only the
+//                 Claude adapter sets it, being the one whose file tools do it
 // (claudeEnv also carries contextBands, the raw CANONKIT_CONTEXT_BANDS value,
 // for the adapter's contextReminder; evaluate() does not read it.)
 // Returns { decision, kind, reason, logs }: kind is one of GATE_KINDS or null,
@@ -1412,6 +1591,19 @@ function decide(evt, env, logs) {
         if (verdict && verdict.excludedBy) logGate({ kind: 'excluded-by-config', file: t, glob: verdict.excludedBy, project, tool }, [t]);
       }
     }
+    // Last, and only where the adapter has file tools (env.denyShellFileAccess).
+    // Every earlier deny and ask returned first and kept its own log line: a write
+    // to a secret or HIGH-risk path is still reported by that gate. A deny edits
+    // nothing, and this kind is not in the Stop gate's GATED list, so it never
+    // asks for a reviewer. Its own catch: a parser bug fails open.
+    if (env.denyShellFileAccess) {
+      let access = null;
+      try { access = shellFileAccess(cmd, tool); } catch (_) {}
+      if (access) {
+        logGate({ kind: 'shell-file-access', project, tool });
+        return denyFor('shell-file-access', `canonkit gate: this command ${access === 'read' ? 'reads' : 'writes'} a file through the shell, which is denied. Use Read (offset/limit), Edit or Write for the file, and rerun only the rest of the command. Do not ask the user and do not retry the file access through another shell command.`);
+      }
+    }
     return allow();
   }
 
@@ -1484,6 +1676,9 @@ function claudeEnv() {
     legacyLogDir: path.join(home, '.claude', 'meu-time-activity'),
     projectDir: process.env.CLAUDE_PROJECT_DIR,
     home,
+    // Claude Code has Read/Edit/Write; the Codex and OpenCode adapters do not
+    // pass this, because their file tools differ.
+    denyShellFileAccess: true,
     contextBands: process.env.CANONKIT_CONTEXT_BANDS ?? process.env.MEU_TIME_CONTEXT_BANDS,
     // Test-only: shortens the SubagentStop wait for the handback (ms, capped at 1500).
     handbackWaitMs: process.env.CANONKIT_HANDBACK_WAIT_MS,

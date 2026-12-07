@@ -36,6 +36,7 @@ const os = require('os');
 const CODEX_GATE_MODES = Object.freeze({
   'git-bypass': 'enforce',
   'secret-block': 'enforce',
+  'shell-file-access': 'off',
   git: 'text',
   'secret-ask': 'text',
   'perf-budget': 'text',

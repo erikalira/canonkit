@@ -37,6 +37,7 @@ const core = require('./canonkit-hook.js');
 const OPENCODE_GATE_MODES = Object.freeze({
   'git-bypass': 'enforce',
   'secret-block': 'enforce',
+  'shell-file-access': 'off',
   git: 'text',
   'secret-ask': 'text',
   'perf-budget': 'text',

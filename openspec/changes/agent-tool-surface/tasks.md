@@ -31,12 +31,8 @@ Owners: Bob implements `bin/agent-access.js`, validation and tests. Virgo change
 - [ ] 5.1 After the last edit: `scripts/validate.sh`, full `npm test` once, `git diff --check`, `openspec validate agent-tool-surface --strict`; record outcomes here (note pre-existing failures separately).
 - [ ] 5.2 Quinn reviews after the last edit (acceptance criteria and test pins).
 
-## 6. Measurement gate (no gain claimed without it)
+## 6. Closure
 
-- [ ] 6.1 Install, then in a new session run one trivial dispatch per affected agent (Bob, Pipe, Virgo, Perry, Pixie, and Archie, Gard, Quinn, Scott, Spencer for `Skill`); read `first_call.context` from the `agent_end` events.
-- [ ] 6.2 Compare with the baseline table in `design.md` › Baseline; record the numbers here and in the release notes only as measured.
-- [ ] 6.3 If removing `Skill` saves less than about 1k, revert that part. Denying `Skill` to `build`/`inspect` is a follow-up only if measured at about 1k or more.
+No measurement gate (removed 2026-12-06 by user decision): the change ships without measuring dispatches, and the release notes claim no token figure.
 
-## 7. Closure
-
-- [ ] 7.1 Spencer drift check (spec, docs, agents-block) before sync/archive.
+- [ ] 6.1 Spencer drift check (spec, docs, agents-block) before sync/archive.
