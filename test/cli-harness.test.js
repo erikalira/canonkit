@@ -52,7 +52,8 @@ test("install with the default PATH reports the runtime as not found instead of 
 export function directCliSpawns(source) {
   const found = [];
   for (const m of source.matchAll(/new URL\(\s*["']\.\.\/bin\/cli\.js["']/g)) found.push(m[0]);
-  for (const m of source.matchAll(/path\.(?:join|resolve)\(\s*([^,()]+?)\s*,\s*(?:["']\.\.["']\s*,\s*)?["']bin["']\s*,\s*["']cli\.js["']\s*\)/g)) {
+  // `,?` before the parenthesis: a formatter adds a trailing comma when it wraps.
+  for (const m of source.matchAll(/path\.(?:join|resolve)\(\s*([^,()]+?)\s*,\s*(?:["']\.\.["']\s*,\s*)?["']bin["']\s*,\s*["']cli\.js["']\s*,?\s*\)/g)) {
     if (!/^(pkg|fixture\w*|copy\w*)$/.test(m[1])) found.push(m[0]);
   }
   return found;
@@ -60,6 +61,7 @@ export function directCliSpawns(source) {
 
 test("the structural check catches a direct spawn of the repository CLI", () => {
   assert.equal(directCliSpawns('const CLI = path.join(REPO, "bin", "cli.js");').length, 1);
+  assert.equal(directCliSpawns('const CLI = path.join(\n  REPO,\n  "bin",\n  "cli.js",\n);').length, 1);
   assert.equal(directCliSpawns('const CLI = fileURLToPath(new URL("../bin/cli.js", import.meta.url));').length, 1);
   assert.equal(directCliSpawns('spawnSync(process.execPath, [path.join(pkg, "bin", "cli.js"), "install"])').length, 0);
   assert.equal(directCliSpawns('import { HOOK_FILES } from "../bin/cli.js";').length, 0);

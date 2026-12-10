@@ -528,12 +528,17 @@ for (const failure of ["repository-edit", "distribution-failure"]) test(`post-pr
   // distribution itself makes the race depend on host scheduling and speed.
   const pkg = path.join(f.root, "package"), ready = path.join(f.root, "ready"), release = path.join(f.root, "release");
   for (const name of ["bin", "agents", "reference", "hooks", "dashboard", "skills", "tools", "stack-packs", "package.json"]) await cp(path.join(path.dirname(CLI), "..", name), path.join(pkg, name), { recursive: true });
-  const fixtureCli = path.join(pkg, "bin", "cli.js"), source = await readFile(fixtureCli, "utf8"), checkpoint = "await applyClaudeUserPlan(configured);";
-  assert.equal(source.split(checkpoint).length, 2);
+  const fixtureCli = path.join(pkg, "bin", "cli.js"), source = await readFile(fixtureCli, "utf8");
+  // Both checkpoints tolerate any layout of the same tokens (a formatter may
+  // wrap the call or add a trailing comma), and each must match exactly once.
+  const checkpoint = /await\s+applyClaudeUserPlan\(\s*configured\s*,?\s*\)\s*;/g;
+  const distribution = /await\s+installDistribution\(\s*configured\s*,\s*\{\s*\.\.\.options\s*,\s*userModelChoices\s*,\s*userModelCatalog\s*,?\s*\}\s*,?\s*\)\s*;/g;
+  assert.equal(source.match(checkpoint)?.length, 1, "settings checkpoint must match exactly once");
+  assert.equal(source.match(distribution)?.length, 1, "distribution checkpoint must match exactly once");
   const barrier = "if (completed.length) throw new Error('Synthetic distribution interruption');";
-  const distribution = "await installDistribution(configured, { ...options, userModelChoices, userModelCatalog });";
-  assert.equal(source.split(distribution).length, 2, "distribution checkpoint must match exactly once");
-  await writeFile(fixtureCli, source.replace(checkpoint, `${checkpoint}\nawait writeFile(${JSON.stringify(ready)}, 'ready');\nwhile (!existsSync(${JSON.stringify(release)})) await new Promise(resolve => setTimeout(resolve, 20));`).replace(distribution, `${failure === "distribution-failure" ? barrier : ""}\n${distribution}`));
+  await writeFile(fixtureCli, source
+    .replace(checkpoint, (call) => `${call}\nawait writeFile(${JSON.stringify(ready)}, 'ready');\nwhile (!existsSync(${JSON.stringify(release)})) await new Promise(resolve => setTimeout(resolve, 20));`)
+    .replace(distribution, (call) => `${failure === "distribution-failure" ? barrier : ""}\n${call}`));
   const child = f.start(["install", "--claude", "--no-reference"], fixtureCli);
   t.after(() => { if (child.exitCode === null) child.kill(); });
   let output = ""; child.stdout.on("data", (chunk) => output += chunk); child.stderr.on("data", (chunk) => output += chunk);
