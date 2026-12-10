@@ -69,6 +69,7 @@ const SOFT_SECRET = "pass" + "word = 'hunter2hunter2'";
 const KIND_DECISION = {
   "git-bypass": "deny",
   "secret-block": "deny",
+  "shell-file-access": "deny",
   git: "ask",
   "secret-ask": "ask",
   "perf-budget": "ask",
@@ -491,6 +492,10 @@ const PARITY = [
   { name: "shell writes a cloud key", evt: () => shell(P(), `echo ${FAKE_AWS_KEY} > config/aws.txt`), expect: { claude: { decision: "deny", kind: "secret-block" }, codex: { decision: "deny", kind: "secret-block" }, opencode: { decision: "deny", kind: "secret-block" } } },
   { name: "Write with a private key", evt: () => editAt(P(), "src/app.ts", FAKE_PEM, "Write"), expect: { claude: { decision: "deny", kind: "secret-block" }, codex: { decision: "deny", kind: "secret-block" }, opencode: { decision: "deny", kind: "secret-block" } } },
   { name: "secret deny beats a test-file path", evt: () => editAt(P(), "src/app.test.ts", FAKE_PEM), expect: { claude: { decision: "deny", kind: "secret-block" }, codex: { decision: "deny", kind: "secret-block" }, opencode: { decision: "deny", kind: "secret-block" } } },
+  // shell-file-access: on only where the adapter passes env.denyShellFileAccess (Claude Code's)
+  { name: "shell reads a file with cat", evt: () => shell(P(), "cat notes.md"), env: () => ({ denyShellFileAccess: true }), expect: { claude: { decision: "deny", kind: "shell-file-access" }, codex: { decision: "allow", kind: "shell-file-access" }, opencode: { decision: "allow", kind: "shell-file-access" } } },
+  { name: "a secret write keeps its own gate over shell-file-access", evt: () => shell(P(), `echo ${FAKE_AWS_KEY} > config/aws.txt`), env: () => ({ denyShellFileAccess: true }), expect: { claude: { decision: "deny", kind: "secret-block" }, codex: { decision: "deny", kind: "secret-block" }, opencode: { decision: "deny", kind: "secret-block" } } },
+  { name: "a HIGH-risk shell write keeps its ask over shell-file-access", evt: () => shell(P(), "echo x > src/auth/session.ts"), env: () => ({ denyShellFileAccess: true }), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
   // git
   { name: "git commit", evt: () => shell(P(), "git commit -m wip"), expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } } },
   { name: "a message mentioning --no-verify is not a bypass", evt: () => shell(P(), 'git commit -m "never use --no-verify"'), expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } } },
@@ -553,6 +558,27 @@ describe("parity table: normalized event -> outcome per adapter", () => {
   test("every row has a column for every adapter", () => {
     for (const row of PARITY) {
       assert.deepEqual(Object.keys(row.expect).sort(), Object.keys(ADAPTERS).sort(), row.name);
+    }
+  });
+});
+
+// The Codex and OpenCode adapters never pass env.denyShellFileAccess (their file
+// tools differ), so the core must leave every shell file access alone for them.
+describe("shell-file-access is off unless the adapter turns it on", () => {
+  for (const command of ["cat notes.md", "sed -i s/a/b/ notes.md", "echo x > notes.md", "head -5 notes.md | tee out.txt"]) {
+    test(command, () => {
+      for (const env of [envFor(P()), envFor(P(), { denyShellFileAccess: false })]) {
+        const r = evaluate(shell(P(), command), env);
+        assert.equal(r.decision, "allow");
+        assert.equal(r.kind, null);
+        assert.deepEqual(r.logs, []);
+      }
+    });
+  }
+
+  test("the Codex and OpenCode adapters do not pass it", () => {
+    for (const file of ["canonkit-codex.js", "canonkit-opencode.js"]) {
+      assert.doesNotMatch(fs.readFileSync(path.join(HOOKS_DIR, file), "utf8"), /denyShellFileAccess/, file);
     }
   });
 });

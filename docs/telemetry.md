@@ -160,7 +160,7 @@ On every line: `ts` (ms since the epoch), `session` and `event`. In
 `events.jsonl`, the events are `prompt`, `gate`, `agent_start`, `agent_launch`,
 `agent_end`, `agent_stop` and `agent_resume`.
 
-- `gate`: `kind` (`git`, `git-bypass`, `high-risk-surface`, `secret-block`,
+- `gate`: `kind` (`git`, `git-bypass`, `shell-file-access`, `high-risk-surface`, `secret-block`,
   `secret-ask`, `perf-budget`, `excluded-by-config`, `context-size`,
   `definition-of-done`), `file`, `tool`, `project`; in `git` and `git-bypass`,
   older records may contain `detail` (the first 80 characters of the command).

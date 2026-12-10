@@ -23,7 +23,7 @@ function normalizeEvent(e) {
     // a user's approval was granted; the exact decision remains separate.
     data.decision = e.kind === 'excluded-by-config' || e.kind === 'context-size' ? 'allowed' :
       e.kind === 'high-risk-surface' || e.kind === 'secret-ask' || e.kind === 'perf-budget' || e.kind === 'git' ? 'confirmation-requested' :
-      e.kind === 'secret-block' || e.kind === 'git-bypass' || e.kind === 'definition-of-done' ? 'blocked' : 'unknown';
+      e.kind === 'secret-block' || e.kind === 'git-bypass' || e.kind === 'shell-file-access' || e.kind === 'definition-of-done' ? 'blocked' : 'unknown';
   }
   if (e.event === 'agent_start' || e.event === 'agent_end') {
     if (agentIdType) data.agent = agentIdType;

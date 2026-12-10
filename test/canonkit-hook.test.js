@@ -472,6 +472,218 @@ describe("every shell is a shell", () => {
   });
 });
 
+describe("files go through Read, Edit and Write, not the shell (shell-file-access)", () => {
+  // Text only: nothing here is executed. The hook reads tokens, so none of this
+  // depends on a tool being installed on the machine running the suite.
+  const reasonOf = (tool, command, extra = {}) => {
+    const r = runHook({ ...pre(tool, { command }, "FILE-ACCESS"), ...extra });
+    assert.equal(r.status, 0);
+    return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null;
+  };
+  const verdict = (tool, command) => reasonOf(tool, command)?.permissionDecision ?? "allow";
+
+  const reads = [
+    ["Bash", "cd /home/lira/dev/futlens; sed -n 6,60p openspec/specs/profile-ranking/spec.md; head -12 a/spec.md; grep -rln \"compare-pair\" src"],
+    ["Bash", "cat notes.md"],
+    ["Bash", "cat -n notes.md"],
+    ["Bash", "cat a.md b.md"],
+    ["Bash", "head -n 5 notes.md"],
+    ["Bash", "head -5 notes.md"],
+    ["Bash", "head -c 100 notes.md"],
+    ["Bash", "tail -n 20 notes.md"],
+    ["Bash", "tail -20 notes.md"],
+    ["Bash", "tail +5 notes.md"],
+    ["Bash", "sed -n 1,5p notes.md"],
+    ["Bash", "sed -e p notes.md"],
+    ["Bash", "sed -ne p notes.md"],
+    ["Bash", "sed --expression=p notes.md"],
+    ["Bash", "cat notes.md | grep x"],
+    ["Bash", "cd x && cat notes.md"],
+    ["Bash", "grep -rn x src; tail -n 3 notes.md"],
+    ["Bash", "sudo cat notes.md"],
+    ["Bash", "/usr/bin/cat notes.md"],
+    ["Bash", "cat /proc/cpuinfo notes.md"],
+    ["PowerShell", "Get-Content notes.md"],
+    ["PowerShell", "get-content -Path notes.md -Tail 5"],
+    ["PowerShell", "Get-Content -LiteralPath notes.md"],
+    ["PowerShell", "Get-Content -TotalCount 5 notes.md"],
+    ["PowerShell", "gc notes.md"],
+    ["PowerShell", "type notes.md"],
+    ["PowerShell", "cat notes.md"],
+    ["PowerShell", "cat -Path notes.md"],
+    ["PowerShell", "Get-Content notes.md | Select-String x"],
+  ];
+  const writes = [
+    ["Bash", "sed -i s/a/b/ notes.md"],
+    ["Bash", "sed -i.bak s/a/b/ notes.md"],
+    ["Bash", "sed -i '' s/a/b/ notes.md"],
+    ["Bash", "sed --in-place -e s/a/b/ notes.md"],
+    ["Bash", "sed -ni p notes.md"],
+    ["Bash", "echo x > notes.md"],
+    ["Bash", "echo x >notes.md"],
+    ["Bash", "echo x >> notes.md"],
+    ["Bash", "echo x 2> err.log"],
+    ["Bash", "echo x &> out.log"],
+    ["Bash", "echo x > out.log 2>&1"],
+    ["Bash", "cat > notes.md <<'EOF'\nline\nEOF"],
+    ["Bash", "cat >> notes.md <<EOF\nline\nEOF"],
+    ["Bash", "echo x | tee notes.md"],
+    ["Bash", "echo x | tee -a notes.md"],
+    ["Bash", "ls | tee notes.md | wc -l"],
+    ["Bash", "git status; echo x > notes.md"],
+    ["PowerShell", "Set-Content notes.md x"],
+    ["PowerShell", "Set-Content -Path notes.md -Value x"],
+    ["PowerShell", "Add-Content notes.md x"],
+    ["PowerShell", "'x' | Out-File notes.md"],
+    ["PowerShell", "Out-File -FilePath notes.md"],
+    ["PowerShell", "echo x > notes.md"],
+  ];
+
+  for (const [tool, command] of reads) {
+    test(`read denied (${tool}): ${command.replace(/\n/g, "\\n")}`, () => {
+      const out = reasonOf(tool, command);
+      assert.equal(out?.permissionDecision, "deny");
+      assert.match(out.permissionDecisionReason, /reads a file through the shell/);
+    });
+  }
+  for (const [tool, command] of writes) {
+    test(`write denied (${tool}): ${command.replace(/\n/g, "\\n")}`, () => {
+      const out = reasonOf(tool, command);
+      assert.equal(out?.permissionDecision, "deny");
+      assert.match(out.permissionDecisionReason, /writes a file through the shell/);
+    });
+  }
+
+  test("the reason tells the model what to do instead", () => {
+    const { permissionDecisionReason: r } = reasonOf("Bash", "cat notes.md");
+    assert.match(r, /Read \(offset\/limit\), Edit or Write/);
+    assert.match(r, /rerun only the rest of the command/);
+    assert.match(r, /Do not ask the user/);
+    assert.match(r, /another shell command/);
+    assert.ok(r.length < 400);
+  });
+
+  const allowed = [
+    // searching keeps working
+    ["Bash", "grep -rn compare-pair src"],
+    ["Bash", "grep -rn \">\" src"],
+    ["Bash", "grep -n 'a > b' notes.md"],
+    ["Bash", "rg --files -g '*.md'"],
+    ["Bash", "find . -name '*.js' -newer package.json"],
+    ["Bash", "ls -la src"],
+    ["Bash", "git status"],
+    ["Bash", "git diff | head"],
+    ["Bash", "git diff HEAD~1 | head -n 20"],
+    ["Bash", "git log --oneline | sed -n 1,5p"],
+    ["Bash", "git log | sed -e s/a/b/"],
+    ["Bash", "npm test 2>&1 | tail -20"],
+    ["Bash", "npm test 2>&1 | tail -n 20"],
+    ["Bash", "node --test | head -c 100"],
+    ["Bash", "cat | head -3"],
+    ["Bash", "find . -name '*.md' | xargs cat"],
+    ["Bash", "cat -"],
+    ["Bash", "echo \"cat notes.md\""],
+    ["Bash", "echo 'x > notes.md'"],
+    ["Bash", "git log --grep 'sed -i s/a/b/ f > out'"],
+    // redirects that are not files
+    ["Bash", "npm test > /dev/null"],
+    ["Bash", "npm test 2> /dev/null"],
+    ["Bash", "npm test >/dev/null 2>&1"],
+    ["Bash", "npm test &> /dev/null"],
+    ["Bash", "echo x >&2"],
+    ["Bash", "echo x | tee /dev/null"],
+    ["Bash", "echo x > /dev/stderr"],
+    ["Bash", "cat < notes.md"],
+    ["PowerShell", "npm test 2>&1 | Select-Object -Last 5"],
+    ["PowerShell", "npm test > $null"],
+    ["PowerShell", "npm test 2> $null"],
+    ["PowerShell", "npm test > NUL"],
+    ["PowerShell", "Write-Output x | Out-File $null"],
+    // a heredoc feeding a program writes no file
+    ["Bash", "node - <<'EOF'\nconsole.log(1 > 0)\nEOF"],
+    ["Bash", "cat <<'EOF' | wc -l\na > b\nEOF"],
+    // follow and virtual files, which Read does not serve
+    ["Bash", "tail -f server.log"],
+    ["Bash", "tail -F server.log"],
+    ["Bash", "tail -n 5 -f server.log"],
+    ["Bash", "tail --follow=name server.log"],
+    ["Bash", "cat /proc/cpuinfo"],
+    ["Bash", "head -5 /proc/meminfo /sys/kernel/osrelease"],
+    ["Bash", "cat /dev/null"],
+    ["PowerShell", "Get-Content server.log -Wait"],
+    // not part of what is denied
+    ["Bash", "cp a.md b.md"],
+    ["Bash", "mv a.md b.md"],
+  ];
+  for (const [tool, command] of allowed) {
+    test(`allowed (${tool}): ${command.replace(/\n/g, "\\n")}`, () => {
+      assert.equal(verdict(tool, command), "allow");
+    });
+  }
+
+  test("a commit message mentioning a read or containing > still reaches the git gate, not this one", () => {
+    for (const command of [
+      "git commit -m 'docs: stop using cat file > out'",
+      "git commit -F - <<'EOF'\nfix: cat notes.md > x\nEOF",
+    ]) {
+      const out = reasonOf("Bash", command);
+      assert.equal(out.permissionDecision, "ask", command);
+      assert.match(out.permissionDecisionReason, /git commit\/push/);
+    }
+  });
+
+  test("the same decision for a subagent", () => {
+    const out = reasonOf("Bash", "cat notes.md", { agent_id: "agent-1", agent_type: "bob" });
+    assert.equal(out.permissionDecision, "deny");
+  });
+
+  test("it never emits an ask: always a deny", () => {
+    for (const [tool, command] of [...reads, ...writes]) assert.equal(verdict(tool, command), "deny", command);
+  });
+
+  describe("existing gates keep priority and their log line", () => {
+    const kinds = async (session) => (await logged(session)).filter((e) => e.event === "gate").map((e) => e.kind);
+    const run = (command, session, tool = "Bash") => decide({ ...pre(tool, { command }, session) });
+
+    test("a secret write is still a secret-block", async () => {
+      assert.equal(run(`echo ${FAKE_AWS_KEY} > config/aws.txt`, "FA-SECRET"), "deny");
+      assert.deepEqual(await kinds("FA-SECRET"), ["secret-block"]);
+    });
+    test("a HIGH-risk or budget write is still an ask", async () => {
+      assert.equal(run("echo x > src/auth/login.ts", "FA-HIGH"), "ask");
+      assert.deepEqual(await kinds("FA-HIGH"), ["high-risk-surface"]);
+      assert.equal(run("echo x > lighthouserc.json", "FA-PERF"), "ask");
+      assert.deepEqual(await kinds("FA-PERF"), ["perf-budget"]);
+      assert.equal(run("Set-Content -Path src/auth/login.ts -Value x", "FA-PS", "PowerShell"), "ask");
+      assert.deepEqual(await kinds("FA-PS"), ["high-risk-surface"]);
+    });
+    test("a git hook bypass is still a git-bypass, and a commit still asks", async () => {
+      assert.equal(run("git commit --no-verify -m x > out.txt", "FA-BYPASS"), "deny");
+      assert.deepEqual(await kinds("FA-BYPASS"), ["git-bypass"]);
+      assert.equal(run("git commit -m x; cat notes.md", "FA-GIT"), "ask");
+      assert.deepEqual(await kinds("FA-GIT"), ["git"]);
+    });
+    test("a denied command is logged once, and does not open the Stop gate", async () => {
+      assert.equal(run("echo x > notes.md", "FA-DENIED"), "deny");
+      const gates = (await logged("FA-DENIED")).filter((e) => e.event === "gate");
+      assert.deepEqual(gates.map((e) => e.kind), ["shell-file-access"]);
+      assert.deepEqual(Object.keys(gates[0]).sort(), ["event", "kind", "project", "session", "tool", "ts"]);
+      assert.equal(decide({ hook_event_name: "Stop", session_id: "FA-DENIED" }), "allow");
+    });
+    test("a HIGH-risk ask followed by a denied read still blocks Stop for the ask only", async () => {
+      assert.equal(run("echo x > src/auth/login.ts", "FA-MIX"), "ask");
+      assert.equal(run("cat notes.md", "FA-MIX"), "deny");
+      assert.equal(decide({ hook_event_name: "Stop", session_id: "FA-MIX" }), "block");
+    });
+  });
+
+  test("a parser failure fails open (never a deny from a crash)", () => {
+    assert.equal(runHook("not json").stdout, "");
+    assert.equal(verdict("Bash", ""), "allow");
+    assert.equal(verdict("Bash", "echo \"unterminated > x"), "allow");
+  });
+});
+
 describe("staying quiet on ordinary work", () => {
   // A gate that cries wolf is a gate people click through, so the false-positive
   // cases are part of the contract, not an afterthought.

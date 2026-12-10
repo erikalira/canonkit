@@ -203,6 +203,13 @@ describe("opencode plugin: file and shell gates", () => {
     passes(shell("git commit -m x"));
   });
 
+  // The shell-file-access gate is Claude Code's: OpenCode's file tools differ.
+  test("shell: reading or writing a file through the shell passes", () => {
+    passes(shell("cat notes.md"));
+    passes(shell("sed -n 1,5p notes.md"));
+    passes(shell("echo x > notes.md"));
+  });
+
   test("shell: a shell write of a cloud key throws", () => {
     denied(shell(`echo ${FAKE_AWS_KEY} > config/aws.txt`), /high-confidence secret/);
   });

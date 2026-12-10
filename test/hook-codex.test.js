@@ -157,6 +157,13 @@ describe("codex adapter: stdout and exit code", () => {
     denied(spawnAdapter(bash(`echo ${FAKE_AWS_KEY} > config/aws.txt`)), /high-confidence secret/);
   });
 
+  // The shell-file-access gate is Claude Code's: Codex's file tools differ.
+  test("Bash: reading or writing a file through the shell prints nothing", () => {
+    silent(spawnAdapter(bash("cat notes.md")));
+    silent(spawnAdapter(bash("sed -n 1,5p notes.md")));
+    silent(spawnAdapter(bash("echo x > notes.md")));
+  });
+
   test("Bash: an ordinary command prints nothing", () => {
     silent(spawnAdapter(bash("ls -la")));
   });

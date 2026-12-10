@@ -111,6 +111,31 @@ credentials. Global saved permissions are personal decisions; canonkit does not
 silently delete them based on a heuristic. Review broad rules explicitly and
 remember that removing `allow` is not adding `deny`.
 
+### File access through the shell (Claude Code)
+
+`shell-file-access` denies, never asks, a Bash or PowerShell command that reads or
+writes a file where the Read, Edit and Write tools do it with the user's
+permission rules and diff review. It reads tokens, so quoted text (a commit
+message that mentions `cat file` or contains `>`) is not a command. It is a
+tripwire, not a sandbox: `bash -c`, `python -c`, `awk`, variables, `cp` and `mv`
+are not chased.
+
+- Denied reads: `cat`, `head`, `tail`, `sed` with a file operand, anywhere in a
+  chain or at the start of a pipe; PowerShell `Get-Content`, `gc`, `type`.
+- Denied writes: `sed -i`, `>`/`>>` to a file (with or without a heredoc), `tee`
+  to a file, PowerShell `Set-Content`, `Add-Content`, `Out-File`.
+- Allowed: `grep`, `rg`, `find`, `ls`, `git`, `npm`, `node`; filters with no file
+  operand (`npm test 2>&1 | tail -20`, `git diff | head`); redirects to `/dev/*`,
+  `NUL` and `$null`; `2>&1`; a heredoc feeding a program; `tail -f`,
+  `Get-Content -Wait`; reads under `/proc`, `/sys` and `/dev`.
+
+It runs after every other shell gate, so a command that bypasses git hooks,
+writes a secret, or writes a HIGH-risk or budget path is answered by that gate
+and logged as it. Its own log line (`kind: shell-file-access`) is not one the Stop
+gate counts: a denied command edited nothing. Only the Claude adapter turns it on
+(`env.denyShellFileAccess`); Codex and OpenCode have different file tools and are
+unaffected.
+
 ## Codex and OpenCode
 
 Codex and OpenCode 2 each get an adapter that runs the same core as Claude Code
@@ -121,6 +146,7 @@ each harness does with each gate:
 | --- | --- | --- | --- |
 | `git-bypass`: `--no-verify`, `--no-gpg-sign`, `-c core.hooksPath=...` on git | deny | deny | deny |
 | `secret-block`: an obvious secret written to a file | deny | deny | deny |
+| `shell-file-access`: a file read or written through `cat`/`head`/`tail`/`sed`, a redirect, `tee` or the PowerShell file cmdlets; Read, Edit and Write exist | deny | not offered | not offered |
 | `git`: confirm before `git commit` / `git push` | ask | by judgment | by judgment, plus a permission ask on the command as typed |
 | `secret-ask`, `high-risk-surface`, `perf-budget`: confirm an edit | ask | by judgment | by judgment |
 | `definition-of-done`: Stop without an independent reviewer | block | not offered | not offered |
