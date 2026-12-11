@@ -9,7 +9,10 @@ function wrap(text, indent, first = indent) {
   const lines = [];
   let line = first;
   for (const w of words) {
-    if (line.trim() && line.length + w.length + 1 > WIDTH) { lines.push(line); line = indent; }
+    if (line.trim() && line.length + w.length + 1 > WIDTH) {
+      lines.push(line);
+      line = indent;
+    }
     line += (line.endsWith(" ") || line === "" ? "" : " ") + w;
   }
   if (line.trim()) lines.push(line);
@@ -66,7 +69,10 @@ export function renderDoctorReport(rows) {
     let remediation = null;
     for (const r of security) {
       const [, group, ...rest] = r.check.split(" ");
-      if (group === "remediation") { remediation = r; continue; }
+      if (group === "remediation") {
+        remediation = r;
+        continue;
+      }
       const name = rest.join(" ");
       const item = group === "environment" ? r.detail.split(";")[0] : `${name || "policy"} ${label(r.detail)}`;
       if (!groups.has(group)) groups.set(group, []);
@@ -74,7 +80,15 @@ export function renderDoctorReport(rows) {
     }
     const w = Math.max(...[...groups.keys()].map((k) => k.length));
     for (const [group, items] of groups) out.push(...wrap(items.join(" · "), `      ${" ".repeat(w + 2)}`, `    ${group.padEnd(w)}  `));
-    if (remediation) out.push("", ...wrap("Fix what Claude Code supports: npx canonkit install --claude (run from the project). Stronger shell isolation needs WSL2 or a container.", "    ", "  → "));
+    if (remediation)
+      out.push(
+        "",
+        ...wrap(
+          "Fix what Claude Code supports: npx canonkit install --claude (run from the project). Stronger shell isolation needs WSL2 or a container.",
+          "    ",
+          "  → ",
+        ),
+      );
   }
 
   out.push("");

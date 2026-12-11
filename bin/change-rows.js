@@ -19,9 +19,7 @@ function rowText(row, { limit = LIMIT, padded = true } = {}) {
   const marker = MARKERS.has(row.marker) ? row.marker : "!";
   const label = String(row.label ?? "");
   const current = cell(row.current);
-  const recommended = row.reason && marker === "!"
-    ? `${cell(row.recommended)} (${row.reason})`
-    : cell(row.recommended);
+  const recommended = row.reason && marker === "!" ? `${cell(row.recommended)} (${row.reason})` : cell(row.recommended);
   const gap = "  ";
   const target = Math.min(LIMIT, Math.max(1, limit));
   if (!padded) {
@@ -63,25 +61,18 @@ function paddedRows(rows, { limit = LIMIT } = {}) {
   const labelWidth = Math.min(Math.max(...prepared.map((r) => r.label.length)), Math.max(1, target - 20));
   const currentWidth = Math.min(Math.max(...prepared.map((r) => r.current.length)), Math.max(1, Math.floor((target - labelWidth - gap * 3 - 1) / 2)));
   const recommendedWidth = Math.max(1, target - labelWidth - currentWidth - gap * 3 - 1);
-  return prepared.map((r) => [
-    shorten(r.label, labelWidth).padEnd(labelWidth),
-    shorten(r.current, currentWidth).padEnd(currentWidth),
-    r.marker,
-    shorten(r.recommended, recommendedWidth),
-  ].join("  ").slice(0, target));
+  return prepared.map((r) =>
+    [shorten(r.label, labelWidth).padEnd(labelWidth), shorten(r.current, currentWidth).padEnd(currentWidth), r.marker, shorten(r.recommended, recommendedWidth)]
+      .join("  ")
+      .slice(0, target),
+  );
 }
 
 /**
  * Render one related row group. Matching rows in a security group collapse to
  * a count; an all-matching group gets one compact summary line.
  */
-function renderChangeRows(rows, {
-  label = "Changes",
-  security = false,
-  padded = true,
-  limit = LIMIT,
-  legend = false,
-} = {}) {
+function renderChangeRows(rows, { label = "Changes", security = false, padded = true, limit = LIMIT, legend = false } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   const matching = list.filter((row) => row.marker === "=");
   const changed = list.filter((row) => row.marker !== "=");

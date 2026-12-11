@@ -21,24 +21,25 @@ function parseArgs(args) {
       if (selectedMode && selectedMode !== mode) throw new Error("Choose either --portable or --full, not both.");
       selectedMode = mode;
       options.mode = mode;
-    }
-    else if (arg === "--help" || arg === "-h") options.help = true;
+    } else if (arg === "--help" || arg === "-h") options.help = true;
     else throw new Error(`Unknown option: ${arg}`);
   }
   return options;
 }
 
 function printHelp() {
-  console.log([
-    "Validate the CanonKit repository.",
-    "",
-    "  npm run validate           portable checks (Bash syntax check not run)",
-    "  npm run validate:portable  same as npm run validate",
-    "  npm run validate:full      all checks, including bash -n",
-    "",
-    "Options: --portable, --full, --quiet, --help",
-    "Python 3.11+ and Node.js are required. Full validation also requires Bash.",
-  ].join("\n"));
+  console.log(
+    [
+      "Validate the CanonKit repository.",
+      "",
+      "  npm run validate           portable checks (Bash syntax check not run)",
+      "  npm run validate:portable  same as npm run validate",
+      "  npm run validate:full      all checks, including bash -n",
+      "",
+      "Options: --portable, --full, --quiet, --help",
+      "Python 3.11+ and Node.js are required. Full validation also requires Bash.",
+    ].join("\n"),
+  );
 }
 
 function run(command, args, options = {}) {
@@ -69,11 +70,7 @@ function findPython() {
   const diagnostics = [];
 
   for (const candidate of candidates) {
-    const result = run(candidate.command, [
-      ...candidate.args,
-      "-c",
-      "import ast,sys,tomllib; print(f'{sys.version_info.major}.{sys.version_info.minor}')",
-    ]);
+    const result = run(candidate.command, [...candidate.args, "-c", "import ast,sys,tomllib; print(f'{sys.version_info.major}.{sys.version_info.minor}')"]);
     if (result.error) {
       diagnostics.push(`${candidate.command}: ${result.error.message}`);
       continue;
@@ -188,12 +185,7 @@ function runStructured(reporter, command, args, label, options = {}) {
 }
 
 function runPythonCheck(reporter, python, check, args = []) {
-  runStructured(
-    reporter,
-    python.command,
-    [...python.args, PYTHON_VALIDATOR, check, ...args],
-    `Python ${check}`,
-  );
+  runStructured(reporter, python.command, [...python.args, PYTHON_VALIDATOR, check, ...args], `Python ${check}`);
 }
 
 function frontmatterField(lines, key, fullLine = false) {
@@ -205,7 +197,7 @@ function frontmatterField(lines, key, fullLine = false) {
     }
     if (active && line.replace(/\r$/, "") === "---") break;
     if (active && line.startsWith(`${key}:`)) {
-      return fullLine ? line : line.trim().split(/\s+/)[1] ?? "";
+      return fullLine ? line : (line.trim().split(/\s+/)[1] ?? "");
     }
   }
   return "";
@@ -288,7 +280,9 @@ function validateHookExecution(reporter) {
         input: JSON.stringify({ session_id: "validate", hook_event_name: "UserPromptSubmit" }),
       });
       if (result.error || result.status !== 0) {
-        reporter.fail(`${path.relative(REPO_ROOT, hook)}: does not run — hooks fail open, so this silently disables every gate${result.error ? ` (${result.error.message})` : ""}`);
+        reporter.fail(
+          `${path.relative(REPO_ROOT, hook)}: does not run — hooks fail open, so this silently disables every gate${result.error ? ` (${result.error.message})` : ""}`,
+        );
       } else {
         reporter.pass(`${path.relative(REPO_ROOT, hook)} runs`);
       }
@@ -349,8 +343,10 @@ async function validateCodex(reporter, python) {
 async function readmeSecurityProblems(readme) {
   readme = readme.replace(/\r\n/g, "\n");
   const { classifyEnvironment, compileSecurity, compileNetworkSecurity, isBroadReadEntry, SECURITY_SETTINGS } = await import("../bin/security.js");
-  const START = "<!-- canonkit:security-settings:start -->", END = "<!-- canonkit:security-settings:end -->";
-  const from = readme.indexOf(START), to = readme.indexOf(END);
+  const START = "<!-- canonkit:security-settings:start -->",
+    END = "<!-- canonkit:security-settings:end -->";
+  const from = readme.indexOf(START),
+    to = readme.indexOf(END);
   if (from < 0 || to < from) return [`README.md has no ${START} ... ${END} section`];
   const section = readme.slice(from, to);
   const environment = { ...classifyEnvironment({ platform: "linux", release: "6.1.0", env: {}, bwrap: true, socat: true }), claudeVersion: "2.1.314" };
@@ -358,7 +354,11 @@ async function readmeSecurityProblems(readme) {
   const problems = [];
   const blocks = [];
   for (const match of section.matchAll(/```json\n([\s\S]*?)\n```/g)) {
-    try { blocks.push(JSON.parse(match[1])); } catch { problems.push("README security section has a JSON block that does not parse"); }
+    try {
+      blocks.push(JSON.parse(match[1]));
+    } catch {
+      problems.push("README security section has a JSON block that does not parse");
+    }
   }
   if (blocks.length !== 2) problems.push(`README security section must hold exactly 2 JSON blocks (repository, user); found ${blocks.length}`);
   else {
@@ -368,7 +368,9 @@ async function readmeSecurityProblems(readme) {
     if (!Array.isArray(allowRead) || !allowRead.length) problems.push("README user settings block must show an example sandbox.filesystem.allowRead");
     else {
       // The example must never show an entry that reopens the home directory.
-      for (const entry of allowRead) if (isBroadReadEntry(entry, { home: "/home/user", platform: "linux" }) || !/^~\/[^/]/.test(entry)) problems.push(`README user settings example allowRead entry ${JSON.stringify(entry)} is broad or not a ~/ subfolder`);
+      for (const entry of allowRead)
+        if (isBroadReadEntry(entry, { home: "/home/user", platform: "linux" }) || !/^~\/[^/]/.test(entry))
+          problems.push(`README user settings example allowRead entry ${JSON.stringify(entry)} is broad or not a ~/ subfolder`);
       const rest = structuredClone(user);
       delete rest.sandbox.filesystem.allowRead;
       if (!Object.keys(rest.sandbox.filesystem).length) delete rest.sandbox.filesystem;
@@ -380,9 +382,11 @@ async function readmeSecurityProblems(readme) {
   for (const row of SECURITY_SETTINGS) {
     const found = rows.get(row.key);
     if (!found) problems.push(`README security table has no row for ${row.key}`);
-    else if (found.scope !== row.scope || found.reason !== row.reason) problems.push(`README security table row for ${row.key} differs from the installer's scope or reason`);
+    else if (found.scope !== row.scope || found.reason !== row.reason)
+      problems.push(`README security table row for ${row.key} differs from the installer's scope or reason`);
   }
-  for (const key of rows.keys()) if (!SECURITY_SETTINGS.some((row) => row.key === key)) problems.push(`README security table has a row for ${key}, which the installer does not manage`);
+  for (const key of rows.keys())
+    if (!SECURITY_SETTINGS.some((row) => row.key === key)) problems.push(`README security table has a row for ${key}, which the installer does not manage`);
   return problems;
 }
 
@@ -466,10 +470,16 @@ function validateShellScripts(reporter, mode, bash) {
     if (modes.status !== 0) {
       reporter.warn("could not read Git executable-bit metadata for shell scripts", true);
     } else {
-      const trackedModes = new Map(modes.stdout.split(/\r?\n/).filter(Boolean).map((line) => {
-        const match = /^(\d+)\s+\S+\s+\d+\t(.+)$/.exec(line);
-        return match ? [match[2], match[1]] : [null, null];
-      }).filter(([file]) => file));
+      const trackedModes = new Map(
+        modes.stdout
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .map((line) => {
+            const match = /^(\d+)\s+\S+\s+\d+\t(.+)$/.exec(line);
+            return match ? [match[2], match[1]] : [null, null];
+          })
+          .filter(([file]) => file),
+      );
       for (const file of scripts) {
         const relative = path.relative(REPO_ROOT, file).replaceAll(path.sep, "/");
         const modeBits = trackedModes.get(relative);
@@ -527,24 +537,9 @@ async function validate(options) {
   runPythonCheck(reporter, python, "split");
 
   reporter.heading("Routing block (reference/routing-block.md -> ~/.claude/CLAUDE.md)");
-  runStructured(
-    reporter,
-    python.command,
-    [...python.args, path.join(SCRIPT_DIR, "_check_routing.py")],
-    "Python routing",
-  );
-  runStructured(
-    reporter,
-    process.execPath,
-    [path.join(SCRIPT_DIR, "check-enforced.mjs"), REPO_ROOT],
-    "[ENFORCED] fitness",
-  );
-  runStructured(
-    reporter,
-    process.execPath,
-    [path.join(SCRIPT_DIR, "check-roster.mjs"), REPO_ROOT],
-    "README roster",
-  );
+  runStructured(reporter, python.command, [...python.args, path.join(SCRIPT_DIR, "_check_routing.py")], "Python routing");
+  runStructured(reporter, process.execPath, [path.join(SCRIPT_DIR, "check-enforced.mjs"), REPO_ROOT], "[ENFORCED] fitness");
+  runStructured(reporter, process.execPath, [path.join(SCRIPT_DIR, "check-roster.mjs"), REPO_ROOT], "README roster");
 
   reporter.heading("Skills");
   runPythonCheck(reporter, python, "skills");
@@ -565,11 +560,12 @@ async function validate(options) {
   console.log("");
   const agents = filesIn(path.join(REPO_ROOT, "agents"), ".md").length;
   const partial = reporter.coverageGaps > 0;
-  const gap = partial && options.mode === "portable"
-    ? "PARTIAL (Bash syntax validation was not run)"
-    : partial
-      ? "PARTIAL (one or more checks were not run)"
-      : "COMPLETE";
+  const gap =
+    partial && options.mode === "portable"
+      ? "PARTIAL (Bash syntax validation was not run)"
+      : partial
+        ? "PARTIAL (one or more checks were not run)"
+        : "COMPLETE";
   if (reporter.failures === 0 && reporter.warnings === 0) {
     console.log(`All checks passed. ${agents} agents. Coverage: ${gap}.`);
   } else if (reporter.failures === 0) {

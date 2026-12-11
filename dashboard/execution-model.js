@@ -1,11 +1,11 @@
 // A deliberately small, versioned read model for future dashboard views.
 // The source events predate this contract; normalization never mutates logs.
 const SCHEMA_VERSION = 1;
-const EVENTS = new Set(['prompt', 'gate', 'agent_start', 'agent_launch', 'agent_end', 'agent_stop', 'agent_resume']);
+const EVENTS = new Set(["prompt", "gate", "agent_start", "agent_launch", "agent_end", "agent_stop", "agent_resume"]);
 const SAFE_ID = /^[\w-]{1,64}$/;
 const SAFE_AGENT = /^[\w.:-]{1,128}$/;
 const finite = (n) => Number.isFinite(n) && n >= 0;
-const str = (v, re) => typeof v === 'string' && re.test(v) ? v : null;
+const str = (v, re) => (typeof v === "string" && re.test(v) ? v : null);
 
 function normalizeEvent(e) {
   if (!e || !EVENTS.has(e.event) || !finite(e.ts)) return null;
@@ -14,27 +14,31 @@ function normalizeEvent(e) {
   const agentId = str(e.agent_id, SAFE_ID);
   const agentIdType = str(e.agent, SAFE_AGENT);
   const data = {};
-  if (e.event === 'gate') {
-    if (typeof e.kind === 'string' && /^[\w-]{1,64}$/.test(e.kind)) data.kind = e.kind;
-    if (typeof e.tool === 'string' && /^[\w.-]{1,64}$/.test(e.tool)) data.tool = e.tool;
+  if (e.event === "gate") {
+    if (typeof e.kind === "string" && /^[\w-]{1,64}$/.test(e.kind)) data.kind = e.kind;
+    if (typeof e.tool === "string" && /^[\w.-]{1,64}$/.test(e.tool)) data.tool = e.tool;
     if (Number.isSafeInteger(e.files) && e.files >= 0) data.files = e.files;
-    if (Array.isArray(e.rules)) data.rules = e.rules.filter((v) => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)).slice(0, 16);
+    if (Array.isArray(e.rules)) data.rules = e.rules.filter((v) => typeof v === "string" && /^[\w-]{1,64}$/.test(v)).slice(0, 16);
     // A gate records that a rule was reached. It does not always block or mean
     // a user's approval was granted; the exact decision remains separate.
-    data.decision = e.kind === 'excluded-by-config' || e.kind === 'context-size' ? 'allowed' :
-      e.kind === 'high-risk-surface' || e.kind === 'secret-ask' || e.kind === 'perf-budget' || e.kind === 'git' ? 'confirmation-requested' :
-      e.kind === 'secret-block' || e.kind === 'git-bypass' || e.kind === 'shell-file-access' || e.kind === 'definition-of-done' ? 'blocked' : 'unknown';
+    data.decision =
+      e.kind === "excluded-by-config" || e.kind === "context-size"
+        ? "allowed"
+        : e.kind === "high-risk-surface" || e.kind === "secret-ask" || e.kind === "perf-budget" || e.kind === "git"
+          ? "confirmation-requested"
+          : e.kind === "secret-block" || e.kind === "git-bypass" || e.kind === "shell-file-access" || e.kind === "definition-of-done"
+            ? "blocked"
+            : "unknown";
   }
-  if (e.event === 'agent_start' || e.event === 'agent_end') {
+  if (e.event === "agent_start" || e.event === "agent_end") {
     if (agentIdType) data.agent = agentIdType;
-    if (typeof e.mode === 'string' && /^(foreground|background)$/.test(e.mode)) data.mode = e.mode;
+    if (typeof e.mode === "string" && /^(foreground|background)$/.test(e.mode)) data.mode = e.mode;
     if (finite(e.duration_ms)) data.durationMs = e.duration_ms;
     if (Number.isSafeInteger(e.tool_uses) && e.tool_uses >= 0) data.toolUses = e.tool_uses;
     if (Number.isSafeInteger(e.report_chars) && e.report_chars >= 0) data.reportChars = e.report_chars;
-    if (e.tokens && typeof e.tokens === 'object') {
+    if (e.tokens && typeof e.tokens === "object") {
       const tokens = {};
-      for (const key of ['input', 'output', 'cache_read', 'total'])
-        if (Number.isSafeInteger(e.tokens[key]) && e.tokens[key] >= 0) tokens[key] = e.tokens[key];
+      for (const key of ["input", "output", "cache_read", "total"]) if (Number.isSafeInteger(e.tokens[key]) && e.tokens[key] >= 0) tokens[key] = e.tokens[key];
       const cacheWrite = e.tokens.cache_creation ?? e.tokens.cache_write;
       const apiCalls = e.tokens.api_calls ?? e.tokens.calls;
       if (Number.isSafeInteger(cacheWrite) && cacheWrite >= 0) tokens.cacheWrite = cacheWrite;
@@ -42,15 +46,15 @@ function normalizeEvent(e) {
       if (Object.keys(tokens).length) data.tokens = tokens;
     }
   }
-  if (e.event === 'agent_resume') {
-    if (typeof e.has_message === 'boolean') data.hasMessage = e.has_message;
+  if (e.event === "agent_resume") {
+    if (typeof e.has_message === "boolean") data.hasMessage = e.has_message;
   }
   return {
     schemaVersion: SCHEMA_VERSION,
     timestamp: e.ts,
-    runtime: 'claude-code',
-    source: 'runtime-event',
-    confidence: 'observed',
+    runtime: "claude-code",
+    source: "runtime-event",
+    confidence: "observed",
     sessionId,
     // Event records have no stable event ID. Keep it null instead of fabricating one.
     eventId: null,
@@ -80,28 +84,58 @@ function executionSnapshot(events, limit = MAX_OBSERVATIONS, now = Date.now()) {
   for (const event of observations) {
     if (!event.sessionId) continue;
     let session = sessions.get(event.sessionId);
-    if (!session) sessions.set(event.sessionId, session = {
-      sessionId: event.sessionId, runtime: 'claude-code', projectId: null, worktreeId: null,
-      branch: null, telemetry: 'instrumented', dispatches: new Map(), observations: [],
-    });
+    if (!session)
+      sessions.set(
+        event.sessionId,
+        (session = {
+          sessionId: event.sessionId,
+          runtime: "claude-code",
+          projectId: null,
+          worktreeId: null,
+          branch: null,
+          telemetry: "instrumented",
+          dispatches: new Map(),
+          observations: [],
+        }),
+      );
     session.observations.push(event);
-    if (!event.dispatchId || !['agent_start', 'agent_launch', 'agent_end'].includes(event.type)) continue;
+    if (!event.dispatchId || !["agent_start", "agent_launch", "agent_end"].includes(event.type)) continue;
     // Dispatch identity is only reliable within a runtime session.
     const key = `${event.sessionId}:${event.dispatchId}`;
     let dispatch = session.dispatches.get(key);
-    if (!dispatch) session.dispatches.set(key, dispatch = {
-      executionId: event.dispatchId, agentId: null, agent: null, startedAt: null,
-      endedAt: null, executionState: 'unknown', workflowState: 'unknown',
-      approvalState: 'unknown', telemetryState: 'observed', evidence: [], parallel: false, durationMs: null, tokens: null,
-    });
+    if (!dispatch)
+      session.dispatches.set(
+        key,
+        (dispatch = {
+          executionId: event.dispatchId,
+          agentId: null,
+          agent: null,
+          startedAt: null,
+          endedAt: null,
+          executionState: "unknown",
+          workflowState: "unknown",
+          approvalState: "unknown",
+          telemetryState: "observed",
+          evidence: [],
+          parallel: false,
+          durationMs: null,
+          tokens: null,
+        }),
+      );
     if (!dispatch.evidence.includes(event.type)) dispatch.evidence.push(event.type);
     if (event.agentId) dispatch.agentId = event.agentId;
     if (event.data.agent) dispatch.agent = event.data.agent;
-    if (event.type === 'agent_start') { dispatch.startedAt ??= event.timestamp; dispatch.executionState = 'active'; }
-    if (event.type === 'agent_launch') { dispatch.startedAt ??= event.timestamp; dispatch.executionState = 'active'; }
-    if (event.type === 'agent_end') {
+    if (event.type === "agent_start") {
+      dispatch.startedAt ??= event.timestamp;
+      dispatch.executionState = "active";
+    }
+    if (event.type === "agent_launch") {
+      dispatch.startedAt ??= event.timestamp;
+      dispatch.executionState = "active";
+    }
+    if (event.type === "agent_end") {
       dispatch.endedAt = event.timestamp;
-      dispatch.executionState = 'completed';
+      dispatch.executionState = "completed";
       // End records are cumulative snapshots. The latest one wins, including
       // null when the current retained record has no measurement.
       dispatch.durationMs = event.data.durationMs ?? null;
@@ -116,16 +150,17 @@ function executionSnapshot(events, limit = MAX_OBSERVATIONS, now = Date.now()) {
     for (const dispatch of session.dispatches.values()) {
       if (!dispatch.agentId) continue;
       const list = byAgent.get(dispatch.agentId) || [];
-      list.push(dispatch); byAgent.set(dispatch.agentId, list);
+      list.push(dispatch);
+      byAgent.set(dispatch.agentId, list);
     }
     for (const event of session.observations) {
-      if (event.type !== 'agent_stop' || !event.agentId) continue;
+      if (event.type !== "agent_stop" || !event.agentId) continue;
       const matches = byAgent.get(event.agentId) || [];
       if (matches.length !== 1) continue;
       const [dispatch] = matches;
       if (dispatch.startedAt != null && event.timestamp < dispatch.startedAt) continue;
       event.dispatchId = dispatch.executionId;
-      dispatch.executionState = 'completed';
+      dispatch.executionState = "completed";
       dispatch.endedAt ??= event.timestamp;
       if (!dispatch.evidence.includes(event.type)) dispatch.evidence.push(event.type);
     }
@@ -139,15 +174,18 @@ function executionSnapshot(events, limit = MAX_OBSERVATIONS, now = Date.now()) {
     // A dispatch with no end stays active only while the session shows later
     // activity; otherwise nothing proves it is still running.
     for (const d of dispatches)
-      if (d.executionState === 'active' && !(d.startedAt != null && session.lastObservedAt > d.startedAt)) d.executionState = 'unknown';
-    for (let i = 0; i < dispatches.length; i++) for (let j = i + 1; j < dispatches.length; j++) {
-      const a = dispatches[i], b = dispatches[j];
-      if (a.startedAt == null || b.startedAt == null) continue;
-      // An unended dispatch is assumed to run until the session's last
-      // observation, never until "now". endedAt itself stays null.
-      const aEnd = a.endedAt ?? session.lastObservedAt, bEnd = b.endedAt ?? session.lastObservedAt;
-      if (Math.max(a.startedAt, b.startedAt) < Math.min(aEnd, bEnd)) a.parallel = b.parallel = true;
-    }
+      if (d.executionState === "active" && !(d.startedAt != null && session.lastObservedAt > d.startedAt)) d.executionState = "unknown";
+    for (let i = 0; i < dispatches.length; i++)
+      for (let j = i + 1; j < dispatches.length; j++) {
+        const a = dispatches[i],
+          b = dispatches[j];
+        if (a.startedAt == null || b.startedAt == null) continue;
+        // An unended dispatch is assumed to run until the session's last
+        // observation, never until "now". endedAt itself stays null.
+        const aEnd = a.endedAt ?? session.lastObservedAt,
+          bEnd = b.endedAt ?? session.lastObservedAt;
+        if (Math.max(a.startedAt, b.startedAt) < Math.min(aEnd, bEnd)) a.parallel = b.parallel = true;
+      }
   }
   // Runs after the state pass so it sees the final executionState and the full
   // observation list (lastObservedType is not limited by the emitted tail).
@@ -156,28 +194,39 @@ function executionSnapshot(events, limit = MAX_OBSERVATIONS, now = Date.now()) {
     .map((s) => {
       const dispatches = [...s.dispatches.values()];
       return {
-        sessionId: s.sessionId, runtime: s.runtime, projectId: s.projectId, branch: s.branch,
-        lastObservedAt: s.lastObservedAt, lastObservedType: s.observations.at(-1).type,
-        workingAgents: dispatches.filter((d) => d.executionState === 'active').map((d) => ({ executionId: d.executionId, agent: d.agent })),
-        unendedDispatches: dispatches.filter((d) => d.endedAt == null && d.executionState !== 'active').length,
+        sessionId: s.sessionId,
+        runtime: s.runtime,
+        projectId: s.projectId,
+        branch: s.branch,
+        lastObservedAt: s.lastObservedAt,
+        lastObservedType: s.observations.at(-1).type,
+        workingAgents: dispatches.filter((d) => d.executionState === "active").map((d) => ({ executionId: d.executionId, agent: d.agent })),
+        unendedDispatches: dispatches.filter((d) => d.endedAt == null && d.executionState !== "active").length,
       };
     })
     .sort((a, b) => b.lastObservedAt - a.lastObservedAt);
   // Dispatch state above uses the full list. Only the emitted arrays are capped.
-  const tail = (list) => list.length > limit ? list.slice(list.length - limit) : list;
+  const tail = (list) => (list.length > limit ? list.slice(list.length - limit) : list);
   const sessionList = [...sessions.values()].map((s) => ({
-    ...s, dispatches: [...s.dispatches.values()], observations: tail(s.observations),
-    observationCount: s.observations.length, omittedObservations: Math.max(0, s.observations.length - limit),
+    ...s,
+    dispatches: [...s.dispatches.values()],
+    observations: tail(s.observations),
+    observationCount: s.observations.length,
+    omittedObservations: Math.max(0, s.observations.length - limit),
   }));
-  const agents = sessionList.flatMap((session) => session.dispatches.filter((dispatch) => dispatch.agentId).map((dispatch) => ({
-    agentId: dispatch.agentId,
-    sessionId: session.sessionId,
-    executionId: dispatch.executionId,
-    runtime: session.runtime,
-    activity: dispatch.executionState === 'active' ? 'working' : dispatch.executionState === 'completed' ? 'finished' : 'unknown',
-    updatedAt: dispatch.endedAt ?? dispatch.startedAt,
-    observedActivity: dispatch.evidence.at(-1) ?? null,
-  })));
+  const agents = sessionList.flatMap((session) =>
+    session.dispatches
+      .filter((dispatch) => dispatch.agentId)
+      .map((dispatch) => ({
+        agentId: dispatch.agentId,
+        sessionId: session.sessionId,
+        executionId: dispatch.executionId,
+        runtime: session.runtime,
+        activity: dispatch.executionState === "active" ? "working" : dispatch.executionState === "completed" ? "finished" : "unknown",
+        updatedAt: dispatch.endedAt ?? dispatch.startedAt,
+        observedActivity: dispatch.evidence.at(-1) ?? null,
+      })),
+  );
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt,

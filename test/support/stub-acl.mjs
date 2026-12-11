@@ -18,11 +18,11 @@ import path from "node:path";
 
 if (process.platform === "win32") {
   const system = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
-  const stubbed = new Set([
-    path.join(system, "WindowsPowerShell", "v1.0", "powershell.exe"),
-    path.join(system, "icacls.exe"),
-    path.join(system, "whoami.exe"),
-  ].map((p) => p.toLowerCase()));
+  const stubbed = new Set(
+    [path.join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), path.join(system, "icacls.exe"), path.join(system, "whoami.exe")].map((p) =>
+      p.toLowerCase(),
+    ),
+  );
   const real = childProcess.spawnSync;
   childProcess.spawnSync = function spawnSync(file, ...rest) {
     if (typeof file === "string" && stubbed.has(path.normalize(file).toLowerCase())) {

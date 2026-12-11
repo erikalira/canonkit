@@ -11,8 +11,13 @@ async function fixture(t) {
   const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "canonkit-atomic-")));
   const file = path.join(home, "artifact.txt");
   const receipt = path.join(home, ".canonkit", "install-manifest.json");
-  const makeStore = () => new InstallManifest({ home, roots: { home }, targets: ["claude"],
-    catalog: [{ id: "home:file:artifact.txt", root: "home", relative: "artifact.txt", kind: "file", owners: ["claude"], public: true }] });
+  const makeStore = () =>
+    new InstallManifest({
+      home,
+      roots: { home },
+      targets: ["claude"],
+      catalog: [{ id: "home:file:artifact.txt", root: "home", relative: "artifact.txt", kind: "file", owners: ["claude"], public: true }],
+    });
   const store = makeStore();
   await fs.writeFile(file, "original");
   t.after(async () => {
@@ -30,7 +35,10 @@ function mockRename(t, replace) {
   const rename = fs.rename;
   t.mock.method(fs, "rename", (from, to) => replace(from, to, rename));
   syncBuiltinESMExports();
-  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
 }
 
 for (const code of ["EPERM", "EACCES", "EBUSY"]) {
@@ -53,7 +61,10 @@ for (const code of ["EPERM", "EACCES", "EBUSY"]) {
     assert.equal(attempts, 3);
     assert.equal(await fs.readFile(file, "utf8"), "installed");
     assert.equal(JSON.parse(await fs.readFile(receipt)).pending, null);
-    assert.equal((await fs.readdir(home)).some((name) => name.endsWith(".tmp")), false);
+    assert.equal(
+      (await fs.readdir(home)).some((name) => name.endsWith(".tmp")),
+      false,
+    );
   });
 }
 
@@ -75,18 +86,28 @@ test("persistent Windows locks preserve the destination and a recoverable receip
   let attempts = 0;
   let locked = true;
   mockRename(t, async (from, to, rename) => {
-    if (to === file && locked) { attempts++; throw failure; }
+    if (to === file && locked) {
+      attempts++;
+      throw failure;
+    }
     return rename(from, to);
   });
   await assert.rejects(store.write(file, "installed"), (err) => err === failure);
   assert.equal(attempts, 6);
   assert.equal(await fs.readFile(file, "utf8"), "original");
   assert.ok(JSON.parse(await fs.readFile(receipt)).pending);
-  assert.equal((await fs.readdir(home)).some((name) => name.endsWith(".tmp")), false);
+  assert.equal(
+    (await fs.readdir(home)).some((name) => name.endsWith(".tmp")),
+    false,
+  );
   await store.close();
   locked = false;
   const resumed = makeStore();
-  try { await resumed.write(file, "installed"); } finally { await resumed.close(); }
+  try {
+    await resumed.write(file, "installed");
+  } finally {
+    await resumed.close();
+  }
   assert.equal(await fs.readFile(file, "utf8"), "installed");
   assert.equal(JSON.parse(await fs.readFile(receipt)).pending, null);
 });
@@ -106,7 +127,10 @@ test("a concurrent edit during a Windows retry is preserved", { skip: process.pl
   assert.equal(attempts, 1);
   assert.equal(await fs.readFile(file, "utf8"), "user edit");
   assert.ok(JSON.parse(await fs.readFile(receipt)).pending);
-  assert.equal((await fs.readdir(home)).some((name) => name.endsWith(".tmp")), false);
+  assert.equal(
+    (await fs.readdir(home)).some((name) => name.endsWith(".tmp")),
+    false,
+  );
 });
 
 test("unrelated rename errors fail immediately and preserve original bytes", async (t) => {
@@ -114,20 +138,29 @@ test("unrelated rename errors fail immediately and preserve original bytes", asy
   const failure = Object.assign(new Error("disk error"), { code: "EIO" });
   let attempts = 0;
   mockRename(t, async (from, to, rename) => {
-    if (to === file) { attempts++; throw failure; }
+    if (to === file) {
+      attempts++;
+      throw failure;
+    }
     return rename(from, to);
   });
   await assert.rejects(store.write(file, "installed"), (err) => err === failure);
   assert.equal(attempts, 1);
   assert.equal(await fs.readFile(file, "utf8"), "original");
-  assert.equal((await fs.readdir(home)).some((name) => name.endsWith(".tmp")), false);
+  assert.equal(
+    (await fs.readdir(home)).some((name) => name.endsWith(".tmp")),
+    false,
+  );
 });
 
 test("POSIX permission failures are not retried", { skip: process.platform === "win32" }, async (t) => {
   const { file, store } = await fixture(t);
   let attempts = 0;
   mockRename(t, async (from, to, rename) => {
-    if (to === file) { attempts++; throw Object.assign(new Error("denied"), { code: "EACCES" }); }
+    if (to === file) {
+      attempts++;
+      throw Object.assign(new Error("denied"), { code: "EACCES" });
+    }
     return rename(from, to);
   });
   await assert.rejects(store.write(file, "installed"), { code: "EACCES" });
@@ -153,11 +186,25 @@ test("manifest accepts a newly added root when no recorded entry uses it", async
 
 test("the receipt records appended allowRead items, uninstall removes only those and forged metadata is refused", async (t) => {
   const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "canonkit-allowread-")));
-  const file = path.join(home, "settings.json"), receipt = path.join(home, ".canonkit", "install-manifest.json");
-  const make = () => new InstallManifest({ home, roots: { home }, targets: ["claude"], catalog: [{
-    id: "home:json:settings.json", root: "home", relative: "settings.json", kind: "json", owners: ["claude"],
-    undo: undoNetworkSecurity, securityOwnership: networkSecurityOwnership,
-  }] });
+  const file = path.join(home, "settings.json"),
+    receipt = path.join(home, ".canonkit", "install-manifest.json");
+  const make = () =>
+    new InstallManifest({
+      home,
+      roots: { home },
+      targets: ["claude"],
+      catalog: [
+        {
+          id: "home:json:settings.json",
+          root: "home",
+          relative: "settings.json",
+          kind: "json",
+          owners: ["claude"],
+          undo: undoNetworkSecurity,
+          securityOwnership: networkSecurityOwnership,
+        },
+      ],
+    });
   const stores = [];
   t.after(async () => {
     for (const store of stores) await store.close();
@@ -166,7 +213,8 @@ test("the receipt records appended allowRead items, uninstall removes only those
   });
   const before = { sandbox: { filesystem: { allowRead: ["~/keep"] } } };
   await fs.writeFile(file, JSON.stringify(before));
-  const store = make(); stores.push(store);
+  const store = make();
+  stores.push(store);
   await store.start();
   const installed = applyRuntimeReads(before, ["~/.nvm"]);
   await store.write(file, serializeSecurity(installed));
@@ -174,7 +222,8 @@ test("the receipt records appended allowRead items, uninstall removes only those
   assert.deepEqual(recorded.securityChanges, { "sandbox.filesystem.allowRead": { beforePresent: true, parentPresent: true, appendedItems: ["~/.nvm"] } });
 
   // A later edit by the user survives uninstall.
-  const edited = structuredClone(installed); edited.sandbox.filesystem.allowRead.push("~/later");
+  const edited = structuredClone(installed);
+  edited.sandbox.filesystem.allowRead.push("~/later");
   await fs.writeFile(file, JSON.stringify(edited));
   await store.uninstall();
   assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).sandbox.filesystem.allowRead, ["~/keep", "~/later"]);
@@ -182,8 +231,12 @@ test("the receipt records appended allowRead items, uninstall removes only those
   // Forged metadata in the receipt refuses to load.
   await store.close();
   const data = JSON.parse(await fs.readFile(receipt));
-  data.entries["home:json:settings.json"] = { ...recorded, securityChanges: { "sandbox.filesystem.allowRead": { beforePresent: false, parentPresent: false, appendedItems: [42] } } };
+  data.entries["home:json:settings.json"] = {
+    ...recorded,
+    securityChanges: { "sandbox.filesystem.allowRead": { beforePresent: false, parentPresent: false, appendedItems: [42] } },
+  };
   await fs.writeFile(receipt, JSON.stringify(data));
-  const forged = make(); stores.push(forged);
+  const forged = make();
+  stores.push(forged);
   await assert.rejects(forged.load(), /Invalid security ownership|Cannot read install manifest/);
 });

@@ -60,22 +60,22 @@
  * install that copied only this file.
  */
 
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
+const fs = require("fs");
+const path = require("path");
+const os = require("os");
 
 // File names inside env.logDir. Before the rename the log lived in
 // env.legacyLogDir. `install` moves it; until it has (or if the move failed),
 // reads fall through to it, so a gated edit made just before the upgrade still
 // counts at the next Stop. Nothing is ever written there.
-const EVENTS_FILE = 'events.jsonl';
+const EVENTS_FILE = "events.jsonl";
 // The Stop gate reads this whole file at every turn end, so it cannot grow
 // unbounded. One rotation is enough: the gate only ever asks about this session.
 // events.jsonl carries only low-volume enforcement/dispatch events. High-volume
 // measurement goes to its own file, or it would rotate a session's gate and
 // reviewer events out of what the Stop gate reads. Same cap, same one rotation.
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
-const TOOL_RESULTS_FILE = 'tool-results.jsonl';
+const TOOL_RESULTS_FILE = "tool-results.jsonl";
 
 // The adapter's half of logging: evaluate() returns the records, this appends
 // one to its file under logDir.
@@ -84,10 +84,14 @@ function writeLog(logDir, { file, record }) {
     fs.mkdirSync(logDir, { recursive: true });
     const f = path.join(logDir, file);
     try {
-      if (fs.statSync(f).size > MAX_LOG_BYTES) fs.renameSync(f, f + '.1');
-    } catch (_) { /* no file yet, or a raced rename — either way, just append */ }
-    fs.appendFileSync(f, JSON.stringify(record) + '\n');
-  } catch (_) { /* never throw from logging */ }
+      if (fs.statSync(f).size > MAX_LOG_BYTES) fs.renameSync(f, f + ".1");
+    } catch (_) {
+      /* no file yet, or a raced rename — either way, just append */
+    }
+    fs.appendFileSync(f, JSON.stringify(record) + "\n");
+  } catch (_) {
+    /* never throw from logging */
+  }
 }
 
 // withRotated: also read events.jsonl.1, for lookups that must survive a rotation
@@ -97,13 +101,16 @@ function readEvents(env, withRotated = false) {
   for (const dir of [env.legacyLogDir, env.logDir]) {
     if (!dir) continue;
     const f = path.join(dir, EVENTS_FILE);
-    files.push(...(withRotated ? [f + '.1', f] : [f]));
+    files.push(...(withRotated ? [f + ".1", f] : [f]));
   }
   const out = [];
   for (const f of files) {
     try {
-      for (const l of fs.readFileSync(f, 'utf8').trim().split('\n')) {
-        try { const e = JSON.parse(l); if (e) out.push(e); } catch (_) {}
+      for (const l of fs.readFileSync(f, "utf8").trim().split("\n")) {
+        try {
+          const e = JSON.parse(l);
+          if (e) out.push(e);
+        } catch (_) {}
       }
     } catch (_) {}
   }
@@ -131,34 +138,42 @@ function readEvents(env, withRotated = false) {
 // over several entries mostly repeats the count from the start of its stream (6,
 // 8, 16 tokens), and for many calls the final count is never written. The largest
 // value seen per call is kept; input and cache numbers are complete.
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-const safeId = (v) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : '');
+const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const safeId = (v) => (typeof v === "string" && /^[\w-]{1,64}$/.test(v) ? v : "");
 // Agent types may be namespaced (`plugin:agent`, `scope.name`): rejecting `:` would
 // fold every plugin agent into one "unknown" row. Still no spaces, slashes or quotes.
-const safeType = (v) => (typeof v === 'string' && /^[\w.:-]{1,128}$/.test(v) ? v : '');
+const safeType = (v) => (typeof v === "string" && /^[\w.:-]{1,128}$/.test(v) ? v : "");
 // Free text the model chose (an agent's name, a message
 // target): kept short, so one long string cannot bloat the log the Stop gate reads.
-const cap = (v) => (typeof v === 'string' ? v.slice(0, 200) : '');
+const cap = (v) => (typeof v === "string" ? v.slice(0, 200) : "");
 
 function scanTranscript(file) {
   let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (_) { return { tokens: null, handback: null }; }
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (_) {
+    return { tokens: null, handback: null };
+  }
   const calls = new Map(); // keyed by message id: a call split over entries counts once
   let handback = null;
-  for (const line of text.split('\n')) {
+  for (const line of text.split("\n")) {
     if (!line.includes('"assistant"')) continue; // skip parsing the bulk of the file
     let e;
-    try { e = JSON.parse(line); } catch (_) { continue; }
-    const m = e && e.type === 'assistant' && e.message;
+    try {
+      e = JSON.parse(line);
+    } catch (_) {
+      continue;
+    }
+    const m = e && e.type === "assistant" && e.message;
     if (!m) continue;
-    if (m.usage && typeof m.usage === 'object') {
+    if (m.usage && typeof m.usage === "object") {
       const key = m.id || e.requestId || e.uuid;
       const prev = calls.get(key);
       const output = Math.max(num(prev && prev.output_tokens), num(m.usage.output_tokens));
       calls.set(key, { ...m.usage, output_tokens: output });
     }
     for (const b of Array.isArray(m.content) ? m.content : []) {
-      if (b && b.type === 'tool_use' && b.name === 'SubagentHandback' && b.input && typeof b.input.message === 'string') {
+      if (b && b.type === "tool_use" && b.name === "SubagentHandback" && b.input && typeof b.input.message === "string") {
         handback = b.input.message.length;
       }
     }
@@ -180,9 +195,9 @@ function usageTotals(calls) {
     t.output += num(u.output_tokens);
     t.cache_read += num(u.cache_read_input_tokens);
     t.cache_creation += num(u.cache_creation_input_tokens);
-    const split = u.cache_creation && typeof u.cache_creation === 'object' ? u.cache_creation : null;
-    if (split && typeof split.ephemeral_5m_input_tokens === 'number') c5m = num(c5m) + num(split.ephemeral_5m_input_tokens);
-    if (split && typeof split.ephemeral_1h_input_tokens === 'number') c1h = num(c1h) + num(split.ephemeral_1h_input_tokens);
+    const split = u.cache_creation && typeof u.cache_creation === "object" ? u.cache_creation : null;
+    if (split && typeof split.ephemeral_5m_input_tokens === "number") c5m = num(c5m) + num(split.ephemeral_5m_input_tokens);
+    if (split && typeof split.ephemeral_1h_input_tokens === "number") c1h = num(c1h) + num(split.ephemeral_1h_input_tokens);
   }
   t.total = t.input + t.output + t.cache_read + t.cache_creation;
   t.cache_creation_5m = c5m;
@@ -204,17 +219,26 @@ function usageTotals(calls) {
 const HANDBACK_WAIT_MAX_MS = 1500;
 function handbackBudget(raw) {
   const n = Number(raw);
-  return raw === undefined || raw === '' || !Number.isFinite(n) ? HANDBACK_WAIT_MAX_MS : Math.min(Math.max(n, 0), HANDBACK_WAIT_MAX_MS);
+  return raw === undefined || raw === "" || !Number.isFinite(n) ? HANDBACK_WAIT_MAX_MS : Math.min(Math.max(n, 0), HANDBACK_WAIT_MAX_MS);
 }
 function awaitHandback(file, scan, budgetMs) {
-  const size = () => { try { return fs.statSync(file).size; } catch (_) { return -1; } };
+  const size = () => {
+    try {
+      return fs.statSync(file).size;
+    } catch (_) {
+      return -1;
+    }
+  };
   let seen = size();
   if (seen < 0) return scan; // nothing to watch: an unreadable transcript will not grow
   const sleep = new Int32Array(new SharedArrayBuffer(4));
   for (let waited = 0; waited < budgetMs && scan.handback == null; waited += 100) {
     Atomics.wait(sleep, 0, 0, Math.min(100, budgetMs - waited));
     const now = size();
-    if (now !== seen) { seen = now; scan = scanTranscript(file); }
+    if (now !== seen) {
+      seen = now;
+      scan = scanTranscript(file);
+    }
   }
   return scan;
 }
@@ -227,9 +251,9 @@ function awaitHandback(file, scan, budgetMs) {
 // short closing line or nothing (seen 2026-10-19); it stays the fallback for a
 // transcript without one. Only the length is logged, never the text.
 function reportChars(v) {
-  if (typeof v === 'string') return v.length;
+  if (typeof v === "string") return v.length;
   if (!Array.isArray(v)) return null;
-  const texts = v.filter((b) => b && b.type === 'text' && typeof b.text === 'string');
+  const texts = v.filter((b) => b && b.type === "text" && typeof b.text === "string");
   return texts.length ? texts.reduce((n, b) => n + b.text.length, 0) : null;
 }
 
@@ -249,21 +273,20 @@ function textSize(text) {
 }
 
 function toolResultSize(tool, r) {
-  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
-  if (tool === 'Read') {
-    return r.type === 'text' && r.file && typeof r.file.content === 'string'
-      ? textSize(r.file.content) : null;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+  if (tool === "Read") {
+    return r.type === "text" && r.file && typeof r.file.content === "string" ? textSize(r.file.content) : null;
   }
-  if (tool === 'Grep' && (r.mode === 'content' || r.mode === 'count')) {
-    return typeof r.content === 'string' ? textSize(r.content) : null;
+  if (tool === "Grep" && (r.mode === "content" || r.mode === "count")) {
+    return typeof r.content === "string" ? textSize(r.content) : null;
   }
-  if (tool === 'Glob' || (tool === 'Grep' && (r.mode === undefined || r.mode === 'files_with_matches'))) {
-    return Array.isArray(r.filenames) && r.filenames.every((f) => typeof f === 'string')
-      ? textSize(r.filenames.join('\n')) : null;
+  if (tool === "Glob" || (tool === "Grep" && (r.mode === undefined || r.mode === "files_with_matches"))) {
+    return Array.isArray(r.filenames) && r.filenames.every((f) => typeof f === "string") ? textSize(r.filenames.join("\n")) : null;
   }
-  if (tool === 'Bash' || tool === 'PowerShell') {
-    if (r.isImage || typeof r.stdout !== 'string' || typeof r.stderr !== 'string') return null;
-    const out = textSize(r.stdout), err = textSize(r.stderr);
+  if (tool === "Bash" || tool === "PowerShell") {
+    if (r.isImage || typeof r.stdout !== "string" || typeof r.stderr !== "string") return null;
+    const out = textSize(r.stdout),
+      err = textSize(r.stderr);
     return { chars: out.chars + err.chars, lines: out.lines + err.lines };
   }
   return null;
@@ -273,8 +296,8 @@ function toolResultSize(tool, r) {
 // beside it as <session>/subagents/agent-<id>.jsonl; if that layout ever changes the
 // read fails and tokens are logged as null rather than guessed.
 function subagentTranscript(parentTranscript, agentId) {
-  if (typeof parentTranscript !== 'string' || !agentId) return '';
-  return path.join(parentTranscript.replace(/\.jsonl$/, ''), 'subagents', `agent-${agentId}.jsonl`);
+  if (typeof parentTranscript !== "string" || !agentId) return "";
+  return path.join(parentTranscript.replace(/\.jsonl$/, ""), "subagents", `agent-${agentId}.jsonl`);
 }
 
 // Agents that count as an independent reviewer for the definition-of-done gate.
@@ -301,7 +324,9 @@ const REVIEWER = /^(quinn|gard|archie|perry|ws-contract|multiplayer-isolation|ne
 function realish(p) {
   const rest = [];
   for (let dir = p; ;) {
-    try { return path.join(fs.realpathSync.native(dir), ...rest); } catch (_) {}
+    try {
+      return path.join(fs.realpathSync.native(dir), ...rest);
+    } catch (_) {}
     const up = path.dirname(dir);
     if (up === dir) return p;
     rest.unshift(path.basename(dir));
@@ -319,9 +344,10 @@ function onProject(fp, cwd, env) {
   try {
     const real = (p) => normalizePath(realish(path.resolve(normalizePath(p))));
     const file = real(path.resolve(normalizePath(cwd), normalizePath(fp)));
-    return isWithin(file, real(env.projectDir || cwd)) ||
-      (!env.home || isWithin(file, real(path.join(env.home, '.claude'))));
-  } catch (_) { return true; }
+    return isWithin(file, real(env.projectDir || cwd)) || !env.home || isWithin(file, real(path.join(env.home, ".claude")));
+  } catch (_) {
+    return true;
+  }
 }
 
 // The agent_start a SendMessage target names in this session: by name (the
@@ -329,13 +355,15 @@ function onProject(fp, cwd, env) {
 // launch or end line that carries it. The reviewer test runs on that start's
 // agent, never on the name, which the caller chose freely.
 function resumedStart(evs, resume) {
-  const to = String(resume.to || '').replace(/\s*\[[^\]]*\]\s*$/, '').trim();
+  const to = String(resume.to || "")
+    .replace(/\s*\[[^\]]*\]\s*$/, "")
+    .trim();
   if (!to) return null;
   const before = evs.filter((e) => (e.ts || 0) <= (resume.ts || 0));
-  const starts = before.filter((e) => e.event === 'agent_start');
+  const starts = before.filter((e) => e.event === "agent_start");
   const named = starts.filter((e) => e.name === to).pop();
   if (named) return named;
-  const link = before.filter((e) => (e.event === 'agent_launch' || e.event === 'agent_end') && e.agent_id === to).pop();
+  const link = before.filter((e) => (e.event === "agent_launch" || e.event === "agent_end") && e.agent_id === to).pop();
   return (link && link.id && starts.filter((e) => e.id === link.id).pop()) || null;
 }
 
@@ -345,51 +373,54 @@ function resumedStart(evs, resume) {
 // `src/legacy/../auth/x.ts` matched an exclude for src/legacy,
 // `node_modules/../.env` was noise and `.claude//canonkit.json` was not the
 // config — every spelling of a path was its own way past a gate.
-const WIN = process.platform === 'win32';
+const WIN = process.platform === "win32";
 
 function normalizePath(p) {
-  let s = String(p).replace(/\\/g, '/');
+  let s = String(p).replace(/\\/g, "/");
   // Win32 long-path and device prefixes: \\?\C:\x is C:\x, \\?\UNC\h\s is \\h\s.
-  s = s.replace(/^\/\/[?.]\/UNC\//i, '//').replace(/^\/\/[?.]\//, '');
+  s = s.replace(/^\/\/[?.]\/UNC\//i, "//").replace(/^\/\/[?.]\//, "");
   // Git Bash and Cygwin spell C:\x as /c/x and /cygdrive/c/x.
-  if (WIN) s = s.replace(/^\/(?:cygdrive\/)?([a-z])(?=\/|$)/i, (_, d) => d + ':');
+  if (WIN) s = s.replace(/^\/(?:cygdrive\/)?([a-z])(?=\/|$)/i, (_, d) => d + ":");
   // The drive is set apart so that `..` stops at it, as it does on disk:
   // normalized as a plain segment, `C:/../x` lost its drive and became relative.
-  let drive = (/^[a-z]:(?=\/|$)/i.exec(s) || [''])[0];
+  let drive = (/^[a-z]:(?=\/|$)/i.exec(s) || [""])[0];
   s = s.slice(drive.length);
   if (WIN) drive = drive.toUpperCase();
-  s = s.split('/').map((seg) => {
-    // An NTFS stream suffix names the same file: `x::$DATA` writes x itself.
-    // The explicit `::$TYPE` form is stripped everywhere (no POSIX file is named
-    // like that); a bare `:stream` only on Windows, where it cannot be a name.
-    seg = seg.replace(/:[^:]*:\$[a-z_]+$/i, '');
-    if (WIN) {
-      seg = seg.replace(/:.*$/, '');
-      // Win32 drops trailing dots and spaces: `canonkit.json.` is canonkit.json.
-      if (!/^\.+$/.test(seg)) seg = seg.replace(/[. ]+$/, '');
-    }
-    return seg;
-  }).join('/');
-  if (drive) return drive + path.posix.normalize('/' + s).replace(/(.)\/$/, '$1');
+  s = s
+    .split("/")
+    .map((seg) => {
+      // An NTFS stream suffix names the same file: `x::$DATA` writes x itself.
+      // The explicit `::$TYPE` form is stripped everywhere (no POSIX file is named
+      // like that); a bare `:stream` only on Windows, where it cannot be a name.
+      seg = seg.replace(/:[^:]*:\$[a-z_]+$/i, "");
+      if (WIN) {
+        seg = seg.replace(/:.*$/, "");
+        // Win32 drops trailing dots and spaces: `canonkit.json.` is canonkit.json.
+        if (!/^\.+$/.test(seg)) seg = seg.replace(/[. ]+$/, "");
+      }
+      return seg;
+    })
+    .join("/");
+  if (drive) return drive + path.posix.normalize("/" + s).replace(/(.)\/$/, "$1");
   s = path.posix.normalize(s);
-  if (s === '.' || s === './') return '';
-  s = s.replace(/^\.\//, '');
-  if (s.length > 1 && s.endsWith('/') && !/^[a-z]:\/$/i.test(s)) s = s.slice(0, -1);
+  if (s === "." || s === "./") return "";
+  s = s.replace(/^\.\//, "");
+  if (s.length > 1 && s.endsWith("/") && !/^[a-z]:\/$/i.test(s)) s = s.slice(0, -1);
   return s;
 }
 
-const isAbsolutePath = (p) => p.startsWith('/') || /^[a-z]:\//i.test(p);
+const isAbsolutePath = (p) => p.startsWith("/") || /^[a-z]:\//i.test(p);
 const samePath = (a, b) => (WIN ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 // Edit hands an absolute path, a shell command one relative to the session's
 // cwd: both end up relative to the project root, or absolute when outside it.
 function projectPath(fp, cwd, root) {
-  if (!fp) return '';
+  if (!fp) return "";
   let p = normalizePath(fp);
-  if (!isAbsolutePath(p)) p = normalizePath(cwd + '/' + p);
+  if (!isAbsolutePath(p)) p = normalizePath(cwd + "/" + p);
   const r = normalizePath(root);
-  const prefix = r.endsWith('/') ? r : r + '/';
-  if (samePath(p, r)) return '';
+  const prefix = r.endsWith("/") ? r : r + "/";
+  if (samePath(p, r)) return "";
   return samePath(p.slice(0, prefix.length), prefix) ? p.slice(prefix.length) : p;
 }
 
@@ -412,7 +443,7 @@ function namesAuth(p) {
   const re = /auth/gi;
   for (let m; (m = re.exec(p));) {
     const rest = p.slice(m.index + 4);
-    if (!AUTHOR_WORD.test(rest) && !(m[0] === 'AUTH' && AUTHOR_UPPER.test(rest))) return true;
+    if (!AUTHOR_WORD.test(rest) && !(m[0] === "AUTH" && AUTHOR_UPPER.test(rest))) return true;
   }
   return false;
 }
@@ -428,7 +459,8 @@ const MIGRATION = /(^|[\/._-])migrations?([\/._-]|$)/i;
 // `npm-token`) and the dotfiles that hold registry credentials stay gated: the
 // secret-content check does not recognise ghp_/npm_ values, so the path is the
 // only backstop for them.
-const HIGH_RISK_WORD = /(^|[\/._-])(acl|(refresh|access|id|auth|api|bearer|csrf|device|reset|session|jwt|pat|github|gh|npm|pypi|personal|service)[_-]?tokens?|tokens?[_-](store|storage|service|manager|vault|rotation|refresh|validation|verify|issuer)|\.?(npmrc|netrc|pypirc))([\/._-]|$)/i;
+const HIGH_RISK_WORD =
+  /(^|[\/._-])(acl|(refresh|access|id|auth|api|bearer|csrf|device|reset|session|jwt|pat|github|gh|npm|pypi|personal|service)[_-]?tokens?|tokens?[_-](store|storage|service|manager|vault|rotation|refresh|validation|verify|issuer)|\.?(npmrc|netrc|pypirc))([\/._-]|$)/i;
 // AMBIGUOUS words name UI and domain folders as often as security surfaces: a
 // `components/sessions/` list, a CRM's `contracts/`, a `docs/gateway.md`. They
 // count only in code outside a presentational folder. `views` is deliberately not
@@ -442,7 +474,8 @@ const PRESENTATIONAL = /(^|\/)(components?|ui|styles?|stories|assets|icons|local
 // content check does not recognise every token format (ghp_, npm_), and a key
 // file is binary or base64 it cannot read at all, so for these files the path
 // is the only backstop.
-const SECRET_PATH = /(\.env|secret|credential|(^|[\/._-])\.?(npmrc|netrc|pypirc|pgpass|kubeconfig)([\/._-]|$)|(^|[\/._-])(refresh|access|auth|api|bearer|session|jwt|pat|github|gh|npm|pypi|personal|service)[_-]?tokens?([\/._-]|$)|\.(pem|key|p12|pfx)$|\.tfvars(\.json)?$|\.tfstate(\.backup)?$|(^|\/)id_(rsa|dsa|ecdsa|ed25519)$|(^|\/)\.kube\/config$)/i;
+const SECRET_PATH =
+  /(\.env|secret|credential|(^|[\/._-])\.?(npmrc|netrc|pypirc|pgpass|kubeconfig)([\/._-]|$)|(^|[\/._-])(refresh|access|auth|api|bearer|session|jwt|pat|github|gh|npm|pypi|personal|service)[_-]?tokens?([\/._-]|$)|\.(pem|key|p12|pfx)$|\.tfvars(\.json)?$|\.tfstate(\.backup)?$|(^|\/)id_(rsa|dsa|ecdsa|ed25519)$|(^|\/)\.kube\/config$)/i;
 // The file that tunes these gates is itself a gate: loosening it is a decision.
 const CONFIG_PATH = /(^|\/)\.claude\/canonkit\.json$/i;
 // Generated, vendored or throwaway: never the surface the gate is about. Whole
@@ -469,16 +502,14 @@ const projectAdds = (cfg, key, fp) => !!(cfg.project && fp) && cfg.project[key].
 
 function highRisk(rel, cfg, fp) {
   if (!rel) return false;
-  if (CONFIG_PATH.test(rel)) return { rule: 'config' };
-  if (cfg.include.some((m) => m(rel)) || projectAdds(cfg, 'include', fp)) return { rule: 'include' };
+  if (CONFIG_PATH.test(rel)) return { rule: "config" };
+  if (cfg.include.some((m) => m(rel)) || projectAdds(cfg, "include", fp)) return { rule: "include" };
   if (isNoise(rel) || isTestFile(rel)) return false;
-  if (SECRET_PATH.test(rel)) return { rule: 'secret-path' };
-  if (HIGH_RISK_STRONG.test(rel)) return { rule: 'strong' };
-  if (namesAuth(rel)) return { rule: 'auth' };
-  if (MIGRATION.test(rel) && !PROSE_OR_STYLE.test(rel)) return { rule: 'migration' };
-  const rule = HIGH_RISK_WORD.test(rel) ? 'word'
-    : AMBIGUOUS_WORD.test(rel) && !PROSE_OR_STYLE.test(rel) && !PRESENTATIONAL.test(rel) ? 'ambiguous'
-      : '';
+  if (SECRET_PATH.test(rel)) return { rule: "secret-path" };
+  if (HIGH_RISK_STRONG.test(rel)) return { rule: "strong" };
+  if (namesAuth(rel)) return { rule: "auth" };
+  if (MIGRATION.test(rel) && !PROSE_OR_STYLE.test(rel)) return { rule: "migration" };
+  const rule = HIGH_RISK_WORD.test(rel) ? "word" : AMBIGUOUS_WORD.test(rel) && !PROSE_OR_STYLE.test(rel) && !PRESENTATIONAL.test(rel) ? "ambiguous" : "";
   if (!rule) return false;
   const ex = cfg.exclude.find((m) => m(rel));
   return ex ? { excludedBy: ex.glob } : { rule };
@@ -505,41 +536,63 @@ function includedPathReason(fp, command = false) {
 // off — the secret deny included — and a cloned repo's config was enough. Both
 // levels below are the greedy two-pointer wildcard match, O(glob × path).
 function matchSegment(g, s) {
-  let gi = 0, si = 0, star = -1, mark = 0;
+  let gi = 0,
+    si = 0,
+    star = -1,
+    mark = 0;
   while (si < s.length) {
-    if (gi < g.length && g[gi] === '*') { star = gi++; mark = si; }
-    else if (gi < g.length && (g[gi] === '?' || g[gi] === s[si])) { gi++; si++; }
-    else if (star >= 0) { gi = star + 1; si = ++mark; }
-    else return false;
+    if (gi < g.length && g[gi] === "*") {
+      star = gi++;
+      mark = si;
+    } else if (gi < g.length && (g[gi] === "?" || g[gi] === s[si])) {
+      gi++;
+      si++;
+    } else if (star >= 0) {
+      gi = star + 1;
+      si = ++mark;
+    } else return false;
   }
-  while (gi < g.length && g[gi] === '*') gi++;
+  while (gi < g.length && g[gi] === "*") gi++;
   return gi === g.length;
 }
 
 function matchSegments(gs, ps) {
-  let gi = 0, pi = 0, star = -1, mark = 0;
+  let gi = 0,
+    pi = 0,
+    star = -1,
+    mark = 0;
   while (pi < ps.length) {
-    if (gi < gs.length && gs[gi] === '**') { star = gi++; mark = pi; }
-    else if (gi < gs.length && matchSegment(gs[gi], ps[pi])) { gi++; pi++; }
-    else if (star >= 0) { gi = star + 1; pi = ++mark; }
-    else return false;
+    if (gi < gs.length && gs[gi] === "**") {
+      star = gi++;
+      mark = pi;
+    } else if (gi < gs.length && matchSegment(gs[gi], ps[pi])) {
+      gi++;
+      pi++;
+    } else if (star >= 0) {
+      gi = star + 1;
+      pi = ++mark;
+    } else return false;
   }
-  while (gi < gs.length && gs[gi] === '**') gi++;
+  while (gi < gs.length && gs[gi] === "**") gi++;
   return gi === gs.length;
 }
 
 function globMatcher(glob) {
-  let g = String(glob).replace(/\\/g, '/').toLowerCase().replace(/^(?:\.\/|\/)+/, '');
-  if (g.endsWith('/')) g += '**';
-  const segs = g.split('/')
-    .filter((s) => s !== '' && s !== '.')
-    .map((s) => (/^\*\*+$/.test(s) ? '**' : s.replace(/\*+/g, '*')));
+  let g = String(glob)
+    .replace(/\\/g, "/")
+    .toLowerCase()
+    .replace(/^(?:\.\/|\/)+/, "");
+  if (g.endsWith("/")) g += "**";
+  const segs = g
+    .split("/")
+    .filter((s) => s !== "" && s !== ".")
+    .map((s) => (/^\*\*+$/.test(s) ? "**" : s.replace(/\*+/g, "*")));
   let test;
   if (!segs.length) test = () => false;
-  else if (g.includes('/')) test = (p) => matchSegments(segs, p.toLowerCase().split('/'));
+  else if (g.includes("/")) test = (p) => matchSegments(segs, p.toLowerCase().split("/"));
   else {
-    const seg = segs[0] === '**' ? '*' : segs[0];
-    test = (p) => matchSegment(seg, p.slice(p.lastIndexOf('/') + 1).toLowerCase());
+    const seg = segs[0] === "**" ? "*" : segs[0];
+    test = (p) => matchSegment(seg, p.slice(p.lastIndexOf("/") + 1).toLowerCase());
   }
   const m = (p) => test(p);
   m.glob = glob;
@@ -552,21 +605,33 @@ function globMatcher(glob) {
 // its own with `perfBudgets` — it can add, never remove: dropping a default
 // would be loosening the gate itself.
 const PERF_BUDGET_DEFAULTS = [
-  '*lighthouserc*', // lighthouserc.json, .lighthouserc.yml
-  '*lighthouse*budget*',
+  "*lighthouserc*", // lighthouserc.json, .lighthouserc.yml
+  "*lighthouse*budget*",
   // Lighthouse's budget file, at any depth: a finance budget.json asking once is
   // the accepted price of not missing it (Perry).
-  'budget.json', 'budgets.json', '*.budgets.json',
-  '.size-limit*',
-  '*bundlesize*', // bundlesize.config.json, .bundlesizerc
-  'bundlewatch*', '.bundlewatch*',
+  "budget.json",
+  "budgets.json",
+  "*.budgets.json",
+  ".size-limit*",
+  "*bundlesize*", // bundlesize.config.json, .bundlesizerc
+  "bundlewatch*",
+  ".bundlewatch*",
   // Separator-bounded: `*perf*budget*` matched "superfluous-budget". camelCase
   // only right before the extension or a separator, so perfBudget.json and
   // perfBudget-prod.json ask and perfBudgetFormatter.ts does not.
-  '*perf-budget*', '*perf_budget*', '*performance-budget*', '*performance_budget*',
-  '*perfbudget.*', '*perfbudgets.*', '*performancebudget.*', '*performancebudgets.*',
-  '*perfbudget-*', '*perfbudget_*', '*performancebudget-*', '*performancebudget_*',
-  '**/k6/**/*threshold*',
+  "*perf-budget*",
+  "*perf_budget*",
+  "*performance-budget*",
+  "*performance_budget*",
+  "*perfbudget.*",
+  "*perfbudgets.*",
+  "*performancebudget.*",
+  "*performancebudgets.*",
+  "*perfbudget-*",
+  "*perfbudget_*",
+  "*performancebudget-*",
+  "*performancebudget_*",
+  "**/k6/**/*threshold*",
 ].map(globMatcher);
 
 // The defaults skip prose and generated folders: docs/performance-budget.md is
@@ -574,7 +639,7 @@ const PERF_BUDGET_DEFAULTS = [
 // project's own perfBudgets entries are taken at their word.
 function isPerfBudget(rel, cfg, fp) {
   if (!rel) return false;
-  if (cfg.perf.some((m) => m(rel)) || projectAdds(cfg, 'perf', fp)) return true;
+  if (cfg.perf.some((m) => m(rel)) || projectAdds(cfg, "perf", fp)) return true;
   return !isNoise(rel) && !/\.mdx?$/i.test(rel) && PERF_BUDGET_DEFAULTS.some((m) => m(rel));
 }
 
@@ -604,8 +669,8 @@ function isPerfBudget(rel, cfg, fp) {
 const MAX_GLOBS = 100;
 const MAX_GLOB_LENGTH = 200;
 const MAX_CONFIG_BYTES = 64 * 1024;
-const CONFIG_KEYS = ['version', 'highRisk', 'perfBudgets'];
-const HIGH_RISK_KEYS = ['include', 'exclude'];
+const CONFIG_KEYS = ["version", "highRisk", "perfBudgets"];
+const HIGH_RISK_KEYS = ["include", "exclude"];
 // A repo commits this file and a clone never passes the edit gate on it, so an
 // exclude that matches nearly everything would switch the gate off for everyone
 // who clones. Judged by what it matches, not how it is spelled: `**`, `*.*` and
@@ -613,14 +678,24 @@ const HIGH_RISK_KEYS = ['include', 'exclude'];
 // judged with the excludes before it, so `*.ts`, `*.go`, `*.rb`, `*.py` cannot
 // add up to one: the glob that tips the union over, and any after it that would
 // too, are rejected; the ones before it stand.
-const CATCH_ALL_SAMPLES = ['a.ts', 'x/y/z.py', 'app/login.go', 'src/server/permissions.ts', 'README',
-  'lib/sessions/store.rb', 'docs/a.md', 'pkg/gateway/main.go', 'Makefile', '.hidden/x.json'];
+const CATCH_ALL_SAMPLES = [
+  "a.ts",
+  "x/y/z.py",
+  "app/login.go",
+  "src/server/permissions.ts",
+  "README",
+  "lib/sessions/store.rb",
+  "docs/a.md",
+  "pkg/gateway/main.go",
+  "Makefile",
+  ".hidden/x.json",
+];
 const isCatchAll = (m) => CATCH_ALL_SAMPLES.filter((p) => m(p)).length * 2 >= CATCH_ALL_SAMPLES.length;
 
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 function isWithin(p, r) {
-  const prefix = r.endsWith('/') ? r : r + '/';
+  const prefix = r.endsWith("/") ? r : r + "/";
   return samePath(p, r) || samePath(p.slice(0, prefix.length), prefix);
 }
 
@@ -633,7 +708,7 @@ function locateConfig(cwd, projectDir, homeDir) {
   const project = projectDir ? normalizePath(resolve(projectDir)) : null;
   const bound = project && isWithin(normalizePath(resolve(cwd)), project) ? project : null;
   for (let dir = resolve(cwd); !isHome(dir);) {
-    if (fs.existsSync(path.join(dir, '.claude', 'canonkit.json'))) return { root: dir, file: path.join(dir, '.claude', 'canonkit.json') };
+    if (fs.existsSync(path.join(dir, ".claude", "canonkit.json"))) return { root: dir, file: path.join(dir, ".claude", "canonkit.json") };
     if (bound && samePath(normalizePath(dir), bound)) break;
     const up = path.dirname(dir);
     if (up === dir) break;
@@ -641,7 +716,7 @@ function locateConfig(cwd, projectDir, homeDir) {
   }
   if (projectDir && !isHome(resolve(projectDir))) {
     const root = resolve(projectDir);
-    return { root, file: path.join(root, '.claude', 'canonkit.json') };
+    return { root, file: path.join(root, ".claude", "canonkit.json") };
   }
   return { root: cwd, file: null };
 }
@@ -651,39 +726,63 @@ function locateConfig(cwd, projectDir, homeDir) {
 // and every gate opens. stat (not open) first: opening a FIFO blocks.
 function readConfigText(file, ignored) {
   let st;
-  try { st = fs.statSync(file); } catch (_) { return null; } // no config: defaults
-  const where = '.claude/canonkit.json';
-  if (!st.isFile()) { ignored.push({ where, why: 'not a regular file; defaults apply' }); return null; }
-  if (st.size > MAX_CONFIG_BYTES) { ignored.push({ where, why: `larger than ${MAX_CONFIG_BYTES} bytes; defaults apply` }); return null; }
+  try {
+    st = fs.statSync(file);
+  } catch (_) {
+    return null;
+  } // no config: defaults
+  const where = ".claude/canonkit.json";
+  if (!st.isFile()) {
+    ignored.push({ where, why: "not a regular file; defaults apply" });
+    return null;
+  }
+  if (st.size > MAX_CONFIG_BYTES) {
+    ignored.push({ where, why: `larger than ${MAX_CONFIG_BYTES} bytes; defaults apply` });
+    return null;
+  }
   let fd;
   try {
-    fd = fs.openSync(file, 'r');
+    fd = fs.openSync(file, "r");
     const buf = Buffer.alloc(MAX_CONFIG_BYTES + 1);
     const n = fs.readSync(fd, buf, 0, buf.length, 0);
-    if (n > MAX_CONFIG_BYTES) { ignored.push({ where, why: `larger than ${MAX_CONFIG_BYTES} bytes; defaults apply` }); return null; }
-    return buf.toString('utf8', 0, n);
-  } catch (_) { return null; } finally {
-    if (fd !== undefined) try { fs.closeSync(fd); } catch (_) {}
+    if (n > MAX_CONFIG_BYTES) {
+      ignored.push({ where, why: `larger than ${MAX_CONFIG_BYTES} bytes; defaults apply` });
+      return null;
+    }
+    return buf.toString("utf8", 0, n);
+  } catch (_) {
+    return null;
+  } finally {
+    if (fd !== undefined)
+      try {
+        fs.closeSync(fd);
+      } catch (_) {}
   }
 }
 
 function globList(v, where, ignored, isExclude = false) {
   if (v === undefined) return [];
-  if (!Array.isArray(v)) { ignored.push({ where, why: 'not an array' }); return []; }
+  if (!Array.isArray(v)) {
+    ignored.push({ where, why: "not an array" });
+    return [];
+  }
   const out = [];
   const anyOut = (p) => out.some((m) => m(p));
   // Only the first MAX_GLOBS entries are looked at, valid or not: the rest is
   // one line in `ignored`, not one each.
   v.slice(0, MAX_GLOBS).forEach((g, i) => {
     const at = `${where}[${i}]`;
-    if (typeof g !== 'string' || !g.trim()) return ignored.push({ where: at, why: 'not a non-empty string' });
+    if (typeof g !== "string" || !g.trim()) return ignored.push({ where: at, why: "not a non-empty string" });
     if (g.length > MAX_GLOB_LENGTH) return ignored.push({ where: at, why: `longer than ${MAX_GLOB_LENGTH} characters` });
     const m = globMatcher(g);
     if (isExclude && isCatchAll(m)) {
-      return ignored.push({ where: at, why: 'a catch-all exclude would turn the gate off for everyone who clones the repo' });
+      return ignored.push({ where: at, why: "a catch-all exclude would turn the gate off for everyone who clones the repo" });
     }
     if (isExclude && isCatchAll((p) => m(p) || anyOut(p))) {
-      return ignored.push({ where: at, why: 'with the excludes before it, this would match most paths and turn the gate off for everyone who clones the repo' });
+      return ignored.push({
+        where: at,
+        why: "with the excludes before it, this would match most paths and turn the gate off for everyone who clones the repo",
+      });
     }
     out.push(m);
   });
@@ -704,8 +803,9 @@ function configFor(cwd, projectDir, home) {
   const cfg = { ...loadConfig(root, file, cwd), project: null };
   if (!file || !projectDir) return cfg;
   const proj = path.resolve(normalizePath(projectDir));
-  const p = normalizePath(proj), r = normalizePath(path.resolve(root));
-  const projFile = path.join(proj, '.claude', 'canonkit.json');
+  const p = normalizePath(proj),
+    r = normalizePath(path.resolve(root));
+  const projFile = path.join(proj, ".claude", "canonkit.json");
   const isHome = !!home && samePath(p, normalizePath(path.resolve(home)));
   if (!isHome && !samePath(r, p) && isWithin(r, p) && fs.existsSync(projFile)) {
     cfg.project = { ...loadConfig(proj, projFile, cwd), exclude: [] };
@@ -720,37 +820,38 @@ function loadConfig(root, file, cwd) {
   if (text !== null) {
     try {
       raw = JSON.parse(text);
-      if (!isObj(raw)) { ignored.push({ where: '.claude/canonkit.json', why: 'not a JSON object; defaults apply' }); raw = {}; }
-    } catch (_) { ignored.push({ where: '.claude/canonkit.json', why: 'not valid JSON; defaults apply' }); }
+      if (!isObj(raw)) {
+        ignored.push({ where: ".claude/canonkit.json", why: "not a JSON object; defaults apply" });
+        raw = {};
+      }
+    } catch (_) {
+      ignored.push({ where: ".claude/canonkit.json", why: "not valid JSON; defaults apply" });
+    }
   }
   if (raw.version !== undefined && raw.version !== 1) {
-    ignored.push({ where: 'version', why: `unsupported version ${JSON.stringify(raw.version)}; defaults apply` });
+    ignored.push({ where: "version", why: `unsupported version ${JSON.stringify(raw.version)}; defaults apply` });
     raw = {};
   }
-  for (const k of Object.keys(raw)) if (!CONFIG_KEYS.includes(k)) ignored.push({ where: k, why: 'unknown key' });
+  for (const k of Object.keys(raw)) if (!CONFIG_KEYS.includes(k)) ignored.push({ where: k, why: "unknown key" });
   let high = {};
   if (raw.highRisk !== undefined) {
     if (isObj(raw.highRisk)) high = raw.highRisk;
-    else ignored.push({ where: 'highRisk', why: 'not an object' });
+    else ignored.push({ where: "highRisk", why: "not an object" });
   }
-  for (const k of Object.keys(high)) if (!HIGH_RISK_KEYS.includes(k)) ignored.push({ where: `highRisk.${k}`, why: 'unknown key' });
+  for (const k of Object.keys(high)) if (!HIGH_RISK_KEYS.includes(k)) ignored.push({ where: `highRisk.${k}`, why: "unknown key" });
   return {
     root,
     file,
-    include: globList(high.include, 'highRisk.include', ignored),
-    exclude: globList(high.exclude, 'highRisk.exclude', ignored, true),
-    perf: globList(raw.perfBudgets, 'perfBudgets', ignored),
+    include: globList(high.include, "highRisk.include", ignored),
+    exclude: globList(high.exclude, "highRisk.exclude", ignored, true),
+    perf: globList(raw.perfBudgets, "perfBudgets", ignored),
     ignored,
     rel: (fp) => projectPath(fp, cwd, root),
   };
 }
 
 // High-confidence secrets — almost never intentional in source.
-const HARD_SECRET = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\bAIza[0-9A-Za-z_\-]{35}\b/,
-];
+const HARD_SECRET = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bAKIA[0-9A-Z]{16}\b/, /\bAIza[0-9A-Za-z_\-]{35}\b/];
 // Lower-confidence — surface to user instead of hard block.
 const SOFT_SECRET = /(password|passwd|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*['"][^'"\s]{8,}['"]/i;
 
@@ -773,64 +874,98 @@ function shellWriteTargets(cmd, tool) {
   for (const seg of shellSegments(cmd, tool)) {
     let i = 0;
     while (i < seg.length) {
-      if (/^[A-Za-z_]\w*=/.test(seg[i])) { i++; continue; }
+      if (/^[A-Za-z_]\w*=/.test(seg[i])) {
+        i++;
+        continue;
+      }
       if (!CMD_PREFIX.has(seg[i])) break;
-      for (i++; i < seg.length && (seg[i].startsWith('-') || /^\d[\d.]*[smhd]?$/.test(seg[i])); i++) {
+      for (i++; i < seg.length && (seg[i].startsWith("-") || /^\d[\d.]*[smhd]?$/.test(seg[i])); i++) {
         if (CMD_PREFIX_VALUE.has(seg[i])) i++;
       }
     }
-    const command = (seg[i] || '').split(/[\\/]/).pop().replace(/\.exe$/i, '').toLowerCase();
+    const command = (seg[i] || "")
+      .split(/[\\/]/)
+      .pop()
+      .replace(/\.exe$/i, "")
+      .toLowerCase();
     const args = seg.slice(i + 1);
-    if (command === 'cp' || command === 'mv') {
+    if (command === "cp" || command === "mv") {
       const operands = [];
-      let target = null, literal = false;
+      let target = null,
+        literal = false;
       for (let j = 0; j < args.length; j++) {
         const a = args[j];
-        if (!literal && a === '--') { literal = true; continue; }
-        if (!literal && (a === '-t' || a === '--target-directory')) { target = args[++j]; continue; }
-        if (!literal && /^(?:--target-directory=.+|-t.+)$/.test(a)) {
-          target = a.startsWith('--') ? a.slice(a.indexOf('=') + 1) : a.slice(2); continue;
+        if (!literal && a === "--") {
+          literal = true;
+          continue;
         }
-        if (!literal && (a === '-S' || a === '--suffix')) { j++; continue; }
-        if (!literal && a.startsWith('-')) continue;
+        if (!literal && (a === "-t" || a === "--target-directory")) {
+          target = args[++j];
+          continue;
+        }
+        if (!literal && /^(?:--target-directory=.+|-t.+)$/.test(a)) {
+          target = a.startsWith("--") ? a.slice(a.indexOf("=") + 1) : a.slice(2);
+          continue;
+        }
+        if (!literal && (a === "-S" || a === "--suffix")) {
+          j++;
+          continue;
+        }
+        if (!literal && a.startsWith("-")) continue;
         operands.push(a);
       }
       if (target === null) target = operands.length > 1 ? operands.pop() : null;
       if (target) out.push(target);
       // A move also removes its source; a copy only reads it.
-      if (command === 'mv' && target) out.push(...operands);
-    } else if (command === 'copy-item' || command === 'move-item') {
-      const sources = [], positional = [];
+      if (command === "mv" && target) out.push(...operands);
+    } else if (command === "copy-item" || command === "move-item") {
+      const sources = [],
+        positional = [];
       let destination = null;
       for (let j = 0; j < args.length; j++) {
         const a = args[j];
-        const p = /^-(Path|LiteralPath|Destination|Filter|Include|Exclude|Credential|FromSession|ToSession|ErrorAction|WarningAction|InformationAction|ErrorVariable|WarningVariable|InformationVariable|OutVariable|OutBuffer|PipelineVariable)(?::(.*))?$/i.exec(a);
+        const p =
+          /^-(Path|LiteralPath|Destination|Filter|Include|Exclude|Credential|FromSession|ToSession|ErrorAction|WarningAction|InformationAction|ErrorVariable|WarningVariable|InformationVariable|OutVariable|OutBuffer|PipelineVariable)(?::(.*))?$/i.exec(
+            a,
+          );
         if (p) {
           const value = p[2] === undefined ? args[++j] : p[2];
           if (/^destination$/i.test(p[1])) destination = value;
           else if (/^(?:literal)?path$/i.test(p[1]) && value) sources.push(value);
-        } else if (!a.startsWith('-')) positional.push(a);
+        } else if (!a.startsWith("-")) positional.push(a);
       }
       if (!sources.length && positional.length) sources.push(positional.shift());
       if (destination === null && positional.length) destination = positional.shift();
       if (destination) out.push(destination);
       // Destination is optional in PowerShell (the current directory by default).
-      if (command === 'move-item') out.push(...sources);
-    } else if (command === 'sed') {
+      if (command === "move-item") out.push(...sources);
+    } else if (command === "sed") {
       const operands = [];
-      let inplace = false, script = false, literal = false;
+      let inplace = false,
+        script = false,
+        literal = false;
       for (let j = 0; j < args.length; j++) {
         const a = args[j];
-        if (!literal && a === '--') { literal = true; continue; }
+        if (!literal && a === "--") {
+          literal = true;
+          continue;
+        }
         if (!literal && /^(?:--in-place(?:=.*)?|-[A-Za-z]*i.*)$/.test(a)) {
           inplace = true;
           // BSD sed requires a separate backup suffix, often the empty string.
-          if (a === '-i' && (args[j + 1] === '' || /^\.[\w.-]+$/.test(args[j + 1] || ''))) j++;
+          if (a === "-i" && (args[j + 1] === "" || /^\.[\w.-]+$/.test(args[j + 1] || ""))) j++;
           continue;
         }
-        if (!literal && /^(?:-e|-f|--expression|--file)$/.test(a)) { script = true; j++; continue; }
-        if (!literal && /^(?:-[ef].+|--(?:expression|file)=)/.test(a)) { script = true; continue; }
-        if (!literal && a.startsWith('-')) continue;
+        if (!literal && /^(?:-e|-f|--expression|--file)$/.test(a)) {
+          script = true;
+          j++;
+          continue;
+        }
+        if (!literal && /^(?:-[ef].+|--(?:expression|file)=)/.test(a)) {
+          script = true;
+          continue;
+        }
+        if (!literal && a.startsWith("-")) continue;
         operands.push(a);
       }
       if (!script) operands.shift(); // the first operand is the program
@@ -849,31 +984,67 @@ function shellWriteTargets(cmd, tool) {
 // --no-verify must not be denied, and only a tokenizer knows where `-m "..."`
 // ends. A tripwire for that reflex, not a sandbox: `bash -c "..."`, an alias or
 // HUSKY=0 pass, and the commit/push confirm still shows them.
-const GIT_GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix']);
-const GIT_RUNS_HOOKS = new Set(['commit', 'push', 'merge', 'pull', 'am', 'rebase']);
-const GIT_SIGNS = new Set(['commit', 'merge', 'pull', 'am', 'rebase', 'cherry-pick', 'revert', 'commit-tree']);
+const GIT_GLOBAL_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"]);
+const GIT_RUNS_HOOKS = new Set(["commit", "push", "merge", "pull", "am", "rebase"]);
+const GIT_SIGNS = new Set(["commit", "merge", "pull", "am", "rebase", "cherry-pick", "revert", "commit-tree"]);
 // Long options whose value is the next token: that token is a message or a
 // name, never a flag. One a subcommand lacks makes git reject the whole
 // command, so skipping its value opens no bypass.
-const GIT_VALUE_LONG = new Set(['--message', '--file', '--author', '--date', '--template',
-  '--reuse-message', '--reedit-message', '--cleanup', '--fixup', '--squash', '--trailer', '--pathspec-from-file']);
+const GIT_VALUE_LONG = new Set([
+  "--message",
+  "--file",
+  "--author",
+  "--date",
+  "--template",
+  "--reuse-message",
+  "--reedit-message",
+  "--cleanup",
+  "--fixup",
+  "--squash",
+  "--trailer",
+  "--pathspec-from-file",
+]);
 // Short options that take a value (the rest of the cluster, or the next token),
 // per subcommand: the same letter means different things (`commit -m` is a
 // message, `rebase -m` is --merge and `am -m` --message-id, both boolean).
 // A letter missing here costs a false deny on `-x --no-verify`, never a bypass.
 const GIT_VALUE_SHORT = {
-  commit: 'mFCct', merge: 'mFsX', pull: 'sX', rebase: 'sXx', 'cherry-pick': 'mX', revert: 'mX',
-  'commit-tree': 'mFp', push: 'o',
+  commit: "mFCct",
+  merge: "mFsX",
+  pull: "sX",
+  rebase: "sXx",
+  "cherry-pick": "mX",
+  revert: "mX",
+  "commit-tree": "mFp",
+  push: "o",
 };
 // Subcommands where `-n` is --no-verify, with the short options whose value can
 // only follow in the same token.
-const SHORT_NO_VERIFY = { commit: 'uS', am: 'pCS' };
+const SHORT_NO_VERIFY = { commit: "uS", am: "pCS" };
 // Words that run the command after them: wrappers, and the shell keywords a
 // command follows (`then git commit ...`, `do git push ...`).
-const CMD_PREFIX = new Set(['env', 'command', 'exec', 'builtin', 'sudo', 'nohup', 'time', 'timeout', 'nice', 'xargs',
-  'if', 'then', 'else', 'elif', 'while', 'until', 'do', '!']);
+const CMD_PREFIX = new Set([
+  "env",
+  "command",
+  "exec",
+  "builtin",
+  "sudo",
+  "nohup",
+  "time",
+  "timeout",
+  "nice",
+  "xargs",
+  "if",
+  "then",
+  "else",
+  "elif",
+  "while",
+  "until",
+  "do",
+  "!",
+]);
 // A wrapper's options whose value is the next token (`sudo -u bob`, `nice -n 10`, `timeout -s KILL`).
-const CMD_PREFIX_VALUE = new Set(['-u', '-g', '-n', '-s', '-k', '-C', '-I']);
+const CMD_PREFIX_VALUE = new Set(["-u", "-g", "-n", "-s", "-k", "-C", "-I"]);
 
 // Commands as token lists, one per pipeline/list element. Heredoc and
 // here-string bodies are data (a commit message, usually) and are dropped; a
@@ -884,10 +1055,10 @@ const CMD_PREFIX_VALUE = new Set(['-u', '-g', '-n', '-s', '-k', '-C', '-I']);
 // of the host OS. Unknown names use the caller's declared native fallback;
 // without a platform, null means this is not a recognized shell wrapper.
 function shellTool(shell, platform) {
-  const name = typeof shell === 'string' ? shell.replace(/\\/g, '/').split('/').pop().toLowerCase() : '';
-  if (/^(?:powershell|pwsh)(?:\.exe)?$/.test(name)) return 'PowerShell';
-  if (/^(?:bash|sh|zsh|dash|ash|ksh)(?:\.exe)?$/.test(name)) return 'Bash';
-  return platform ? (platform === 'win32' ? 'PowerShell' : 'Bash') : null;
+  const name = typeof shell === "string" ? shell.replace(/\\/g, "/").split("/").pop().toLowerCase() : "";
+  if (/^(?:powershell|pwsh)(?:\.exe)?$/.test(name)) return "PowerShell";
+  if (/^(?:bash|sh|zsh|dash|ash|ksh)(?:\.exe)?$/.test(name)) return "Bash";
+  return platform ? (platform === "win32" ? "PowerShell" : "Bash") : null;
 }
 
 //
@@ -895,12 +1066,11 @@ function shellTool(shell, platform) {
 // that hold an UNQUOTED `<` or `>` (a redirection), so `grep -n ">" src` and
 // `echo "a > b"` are told from `echo a > b`. Quotes are otherwise flattened.
 function shellSegments(cmd, tool, markRedirects = false) {
-  const esc = tool === 'PowerShell' ? '`' : '\\';
+  const esc = tool === "PowerShell" ? "`" : "\\";
   const src = String(cmd)
-    .replace(/[\\`]\r?\n/g, ' ')
+    .replace(/[\\`]\r?\n/g, " ")
     .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "''")
-    .replace(/(?<!<)<<(?!<)-?\s*(['"]?)([^\s'"<>;&|()]+)\1[^\n]*\n(?:[^\n]*\n)*?[ \t]*\2[ \t]*\r?(?=\n|$)/g,
-      (m) => m.slice(0, m.indexOf('\n')));
+    .replace(/(?<!<)<<(?!<)-?\s*(['"]?)([^\s'"<>;&|()]+)\1[^\n]*\n(?:[^\n]*\n)*?[ \t]*\2[ \t]*\r?(?=\n|$)/g, (m) => m.slice(0, m.indexOf("\n")));
   // The closing quote of a "..." whose body starts at j; a string inside a
   // `$( )` in it ("$(echo "x")") is skipped whole.
   const closeDouble = (j) => {
@@ -909,58 +1079,91 @@ function shellSegments(cmd, tool, markRedirects = false) {
       const d = src[j];
       if (d === esc) j += 2;
       else if (d === '"' && !depth) return j;
-      else if (d === '$' && src[j + 1] === '(') { depth++; j += 2; }
-      else if (d === ')' && depth) { depth--; j++; }
-      else if (d === '"') j = closeDouble(j + 1) + 1;
+      else if (d === "$" && src[j + 1] === "(") {
+        depth++;
+        j += 2;
+      } else if (d === ")" && depth) {
+        depth--;
+        j++;
+      } else if (d === '"') j = closeDouble(j + 1) + 1;
       else j++;
     }
     return src.length;
   };
-  const segs = [], outer = [];
-  let toks = [], cur = '', has = false, redirect = false;
+  const segs = [],
+    outer = [];
+  let toks = [],
+    cur = "",
+    has = false,
+    redirect = false;
   const word = () => {
     if (has) {
       if (redirect) (toks.redir ||= []).push(toks.length);
       toks.push(cur);
     }
-    cur = ''; has = false; redirect = false;
+    cur = "";
+    has = false;
+    redirect = false;
   };
-  const cut = () => { word(); if (toks.length) segs.push(toks); toks = []; };
+  const cut = () => {
+    word();
+    if (toks.length) segs.push(toks);
+    toks = [];
+  };
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (c === "'") {
       const j = src.indexOf("'", i + 1);
       const end = j < 0 ? src.length : j;
-      cur += src.slice(i + 1, end); has = true; i = end;
+      cur += src.slice(i + 1, end);
+      has = true;
+      i = end;
     } else if (c === '"') {
       const j = closeDouble(i + 1);
-      cur += src.slice(i + 1, j); has = true; i = j;
+      cur += src.slice(i + 1, j);
+      has = true;
+      i = j;
     } else if (c === esc) {
-      cur += src[i + 1] || ''; has = true; i++;
-    } else if (c === '#' && !has && (i === 0 || /\s/.test(src[i - 1]))) {
-      const j = src.indexOf('\n', i);
+      cur += src[i + 1] || "";
+      has = true;
+      i++;
+    } else if (c === "#" && !has && (i === 0 || /\s/.test(src[i - 1]))) {
+      const j = src.indexOf("\n", i);
       i = j < 0 ? src.length : j - 1;
-    } else if (c === '\n') {
+    } else if (c === "\n") {
       cut(); // before the whitespace branch: a new line is a new command
     } else if (/\s/.test(c)) {
       word();
-    } else if (c === '&' && (src[i - 1] === '>' || src[i - 1] === '<' || src[i + 1] === '>')) {
-      cur += c; has = true; // a redirection (2>&1, &>), not a separator
-    } else if (c === '(') {
-      if (/[$@]$/.test(cur)) { cur = cur.slice(0, -1); has = cur !== ''; }
-      word(); outer.push(toks); toks = [];
-    } else if (c === ')') {
+    } else if (c === "&" && (src[i - 1] === ">" || src[i - 1] === "<" || src[i + 1] === ">")) {
+      cur += c;
+      has = true; // a redirection (2>&1, &>), not a separator
+    } else if (c === "(") {
+      if (/[$@]$/.test(cur)) {
+        cur = cur.slice(0, -1);
+        has = cur !== "";
+      }
+      word();
+      outer.push(toks);
+      toks = [];
+    } else if (c === ")") {
       cut();
-      if (outer.length) { toks = outer.pop(); toks.push('()'); }
-    } else if (';&|{}'.includes(c) || c === '`') {
+      if (outer.length) {
+        toks = outer.pop();
+        toks.push("()");
+      }
+    } else if (";&|{}".includes(c) || c === "`") {
       cut();
     } else {
-      if (markRedirects && (c === '>' || c === '<')) redirect = true;
-      cur += c; has = true;
+      if (markRedirects && (c === ">" || c === "<")) redirect = true;
+      cur += c;
+      has = true;
     }
   }
   cut();
-  while (outer.length) { toks = outer.pop(); cut(); }
+  while (outer.length) {
+    toks = outer.pop();
+    cut();
+  }
   return segs;
 }
 
@@ -974,28 +1177,33 @@ function shellSegments(cmd, tool, markRedirects = false) {
 // Reads Read cannot serve (procfs, sysfs, devices) stay with the shell.
 const isDevicePath = (p) => /^\/(?:proc|sys|dev)(?:\/|$)/.test(p);
 // A write destination that is not a file: devices, the null sinks of both shells.
-const isNullSink = (p) => /^\/dev\//.test(p) || /^nul$/i.test(p) || p === '$null';
+const isNullSink = (p) => /^\/dev\//.test(p) || /^nul$/i.test(p) || p === "$null";
 const PS_PATH_OPTS = /^(?:path|literalpath|pspath|filepath|lp)$/;
-const PS_VALUE_OPTS = /^(?:tail|totalcount|head|first|last|skip|encoding|delimiter|readcount|filter|include|exclude|stream|credential|value|width|inputobject|erroraction|warningaction|informationaction|errorvariable|warningvariable|informationvariable|outvariable|outbuffer|pipelinevariable)$/;
+const PS_VALUE_OPTS =
+  /^(?:tail|totalcount|head|first|last|skip|encoding|delimiter|readcount|filter|include|exclude|stream|credential|value|width|inputobject|erroraction|warningaction|informationaction|errorvariable|warningvariable|informationvariable|outvariable|outbuffer|pipelinevariable)$/;
 
 // One segment split into its words and the files its output redirects write to.
 // Input redirections, heredocs and fd duplications (2>&1) are dropped from both.
 function redirectsOf(seg) {
   const marked = new Set(seg.redir || []);
-  const words = [], writes = [];
+  const words = [],
+    writes = [];
   for (let i = 0; i < seg.length; i++) {
     const t = seg[i];
-    if (!marked.has(i)) { words.push(t); continue; }
+    if (!marked.has(i)) {
+      words.push(t);
+      continue;
+    }
     const k = t.search(/[<>]/);
     const head = t.slice(0, k);
-    if (head !== '' && !/^(?:\d+|&|\*)$/.test(head)) words.push(head); // `x=>.env`
-    const rest = t.slice(k).replace(/^[<>|]+/, '');
+    if (head !== "" && !/^(?:\d+|&|\*)$/.test(head)) words.push(head); // `x=>.env`
+    const rest = t.slice(k).replace(/^[<>|]+/, "");
     let target = rest;
-    if (rest === '') target = seg[++i] || ''; // `> file`, `<< EOF`: the operand is the next token
-    if (t[k] === '<') continue;
+    if (rest === "") target = seg[++i] || ""; // `> file`, `<< EOF`: the operand is the next token
+    if (t[k] === "<") continue;
     if (/^&(?:\d+|-)?$/.test(target)) continue; // 2>&1, >&2
-    if (target.startsWith('&')) target = target.slice(1); // >&file
-    if (target && target !== '()' && !target.startsWith('(') && !isNullSink(target)) writes.push(target);
+    if (target.startsWith("&")) target = target.slice(1); // >&file
+    if (target && target !== "()" && !target.startsWith("(") && !isNullSink(target)) writes.push(target);
   }
   return { words, writes };
 }
@@ -1004,9 +1212,12 @@ function redirectsOf(seg) {
 function commandIndex(words) {
   let i = 0;
   while (i < words.length) {
-    if (/^[A-Za-z_]\w*=/.test(words[i])) { i++; continue; }
+    if (/^[A-Za-z_]\w*=/.test(words[i])) {
+      i++;
+      continue;
+    }
     if (!CMD_PREFIX.has(words[i])) break;
-    for (i++; i < words.length && (words[i].startsWith('-') || /^\d[\d.]*[smhd]?$/.test(words[i])); i++) {
+    for (i++; i < words.length && (words[i].startsWith("-") || /^\d[\d.]*[smhd]?$/.test(words[i])); i++) {
       if (CMD_PREFIX_VALUE.has(words[i])) i++;
     }
   }
@@ -1019,21 +1230,27 @@ function headTailFiles(args, isTail) {
   let literal = false;
   for (let j = 0; j < args.length; j++) {
     const a = args[j];
-    if (!literal && a === '--') { literal = true; continue; }
-    if (!literal && a.startsWith('--')) {
-      const name = a.split('=')[0];
-      if (isTail && name === '--follow') return [];
-      if (!a.includes('=') && /^--(?:lines|bytes|pid|sleep-interval|max-unchanged-stats)$/.test(name)) j++;
+    if (!literal && a === "--") {
+      literal = true;
+      continue;
+    }
+    if (!literal && a.startsWith("--")) {
+      const name = a.split("=")[0];
+      if (isTail && name === "--follow") return [];
+      if (!a.includes("=") && /^--(?:lines|bytes|pid|sleep-interval|max-unchanged-stats)$/.test(name)) j++;
       continue;
     }
     if (!literal && /^-[^-]/.test(a)) {
       for (let k = 1; k < a.length; k++) {
-        if (isTail && (a[k] === 'f' || a[k] === 'F')) return [];
-        if (a[k] === 'n' || a[k] === 'c' || (isTail && a[k] === 's')) { if (k === a.length - 1) j++; break; }
+        if (isTail && (a[k] === "f" || a[k] === "F")) return [];
+        if (a[k] === "n" || a[k] === "c" || (isTail && a[k] === "s")) {
+          if (k === a.length - 1) j++;
+          break;
+        }
       }
       continue;
     }
-    if (a === '-' || (isTail && /^\+\d+$/.test(a))) continue;
+    if (a === "-" || (isTail && /^\+\d+$/.test(a))) continue;
     files.push(a);
   }
   return files;
@@ -1042,21 +1259,31 @@ function headTailFiles(args, isTail) {
 // 'write' for sed -i, 'read' when files follow the program, else null.
 function sedAccess(args) {
   const operands = [];
-  let inplace = false, script = false, literal = false;
+  let inplace = false,
+    script = false,
+    literal = false;
   for (let j = 0; j < args.length; j++) {
     const a = args[j];
-    if (!literal && a === '--') { literal = true; continue; }
-    if (!literal && a.startsWith('--')) {
+    if (!literal && a === "--") {
+      literal = true;
+      continue;
+    }
+    if (!literal && a.startsWith("--")) {
       if (/^--in-place(?:=|$)/.test(a)) inplace = true;
-      else if (/^--(?:expression|file)(?:=|$)/.test(a)) { script = true; if (!a.includes('=')) j++; }
-      else if (a === '--line-length') j++;
+      else if (/^--(?:expression|file)(?:=|$)/.test(a)) {
+        script = true;
+        if (!a.includes("=")) j++;
+      } else if (a === "--line-length") j++;
       continue;
     }
     if (!literal && /^-[^-]/.test(a)) {
       for (let k = 1; k < a.length; k++) {
-        if (a[k] === 'i') { inplace = true; break; } // the rest is the backup suffix
-        if (a[k] === 'e' || a[k] === 'f' || a[k] === 'l') {
-          if (a[k] !== 'l') script = true;
+        if (a[k] === "i") {
+          inplace = true;
+          break;
+        } // the rest is the backup suffix
+        if (a[k] === "e" || a[k] === "f" || a[k] === "l") {
+          if (a[k] !== "l") script = true;
           if (k === a.length - 1) j++;
           break;
         }
@@ -1065,9 +1292,9 @@ function sedAccess(args) {
     }
     operands.push(a);
   }
-  if (inplace) return 'write';
+  if (inplace) return "write";
   if (!script) operands.shift(); // the first operand is the program
-  return operands.some((f) => f !== '-' && !isDevicePath(f)) ? 'read' : null;
+  return operands.some((f) => f !== "-" && !isDevicePath(f)) ? "read" : null;
 }
 
 // Path operands of a PowerShell file cmdlet; `wait` for Get-Content -Wait (tail -f).
@@ -1076,12 +1303,17 @@ function psPaths(args) {
   let wait = false;
   for (let j = 0; j < args.length; j++) {
     const a = args[j];
-    if (!a.startsWith('-')) { paths.push(a); continue; }
+    if (!a.startsWith("-")) {
+      paths.push(a);
+      continue;
+    }
     const m = /^-([A-Za-z]+)(?::(.*))?$/.exec(a);
     if (!m) continue;
     const name = m[1].toLowerCase();
-    if (PS_PATH_OPTS.test(name)) { const v = m[2] ?? args[++j]; if (v) paths.push(v); }
-    else if (name === 'wait') wait = true;
+    if (PS_PATH_OPTS.test(name)) {
+      const v = m[2] ?? args[++j];
+      if (v) paths.push(v);
+    } else if (name === "wait") wait = true;
     else if (PS_VALUE_OPTS.test(name) && m[2] === undefined) j++;
   }
   return { paths, wait };
@@ -1093,29 +1325,33 @@ function psPaths(args) {
 function shellFileAccess(cmd, tool) {
   for (const seg of shellSegments(cmd, tool, true)) {
     const { words, writes } = redirectsOf(seg);
-    if (writes.length) return 'write';
+    if (writes.length) return "write";
     const i = commandIndex(words);
     if (i >= words.length) continue;
-    const name = words[i].split(/[\\/]/).pop().replace(/\.exe$/i, '').toLowerCase();
+    const name = words[i]
+      .split(/[\\/]/)
+      .pop()
+      .replace(/\.exe$/i, "")
+      .toLowerCase();
     const args = words.slice(i + 1);
-    const ps = tool === 'PowerShell';
+    const ps = tool === "PowerShell";
     let files = null;
-    if (name === 'sed') {
+    if (name === "sed") {
       const access = sedAccess(args);
       if (access) return access;
-    } else if (name === 'tee') {
-      if (args.filter((a) => !a.startsWith('-') && !isNullSink(a)).length) return 'write';
-    } else if (name === 'get-content' || (ps && (name === 'gc' || name === 'type' || name === 'cat'))) {
+    } else if (name === "tee") {
+      if (args.filter((a) => !a.startsWith("-") && !isNullSink(a)).length) return "write";
+    } else if (name === "get-content" || (ps && (name === "gc" || name === "type" || name === "cat"))) {
       const { paths, wait } = psPaths(args);
       if (!wait) files = paths;
-    } else if (name === 'set-content' || name === 'add-content' || name === 'out-file') {
-      if (psPaths(args).paths.some((p) => !isNullSink(p))) return 'write';
-    } else if (name === 'cat') {
-      files = args.filter((a) => !a.startsWith('-'));
-    } else if (name === 'head' || name === 'tail') {
-      files = headTailFiles(args, name === 'tail');
+    } else if (name === "set-content" || name === "add-content" || name === "out-file") {
+      if (psPaths(args).paths.some((p) => !isNullSink(p))) return "write";
+    } else if (name === "cat") {
+      files = args.filter((a) => !a.startsWith("-"));
+    } else if (name === "head" || name === "tail") {
+      files = headTailFiles(args, name === "tail");
     }
-    if (files && files.some((f) => f !== '-' && !isDevicePath(f))) return 'read';
+    if (files && files.some((f) => f !== "-" && !isDevicePath(f))) return "read";
   }
   return null;
 }
@@ -1126,18 +1362,21 @@ function gitCalls(cmd, tool) {
   for (const seg of shellSegments(cmd, tool)) {
     let i = 0;
     while (i < seg.length) {
-      if (/^[A-Za-z_]\w*=/.test(seg[i])) { i++; continue; }
+      if (/^[A-Za-z_]\w*=/.test(seg[i])) {
+        i++;
+        continue;
+      }
       if (!CMD_PREFIX.has(seg[i])) break;
-      for (i++; i < seg.length && (seg[i].startsWith('-') || /^\d[\d.]*[smhd]?$/.test(seg[i])); i++) {
+      for (i++; i < seg.length && (seg[i].startsWith("-") || /^\d[\d.]*[smhd]?$/.test(seg[i])); i++) {
         if (CMD_PREFIX_VALUE.has(seg[i])) i++;
       }
     }
     if (i >= seg.length || !/^git(\.exe)?$/i.test(seg[i].split(/[\\/]/).pop())) continue;
     const config = [];
-    for (i++; i < seg.length && seg[i].startsWith('-'); i++) {
+    for (i++; i < seg.length && seg[i].startsWith("-"); i++) {
       const t = seg[i];
-      if (t === '-c' || t === '--config-env') config.push(seg[++i] || '');
-      else if (t.startsWith('--config-env=')) config.push(t.slice('--config-env='.length));
+      if (t === "-c" || t === "--config-env") config.push(seg[++i] || "");
+      else if (t.startsWith("--config-env=")) config.push(t.slice("--config-env=".length));
       else if (GIT_GLOBAL_WITH_VALUE.has(t)) i++;
     }
     if (i < seg.length) calls.push({ sub: seg[i], config, args: seg.slice(i + 1) });
@@ -1148,30 +1387,37 @@ function gitCalls(cmd, tool) {
 // The flag a git invocation uses to skip hooks or signing, or null. Long
 // options match their unambiguous abbreviations too: git accepts `--no-veri`.
 function gitBypass({ sub, config, args }) {
-  const hooks = GIT_RUNS_HOOKS.has(sub), signs = GIT_SIGNS.has(sub);
+  const hooks = GIT_RUNS_HOOKS.has(sub),
+    signs = GIT_SIGNS.has(sub);
   if (!hooks && !signs) return null;
-  const valueShort = GIT_VALUE_SHORT[sub] || '';
+  const valueShort = GIT_VALUE_SHORT[sub] || "";
   for (const c of config) {
-    const eq = c.indexOf('=');
+    const eq = c.indexOf("=");
     const key = (eq < 0 ? c : c.slice(0, eq)).toLowerCase();
-    const value = eq < 0 ? 'true' : c.slice(eq + 1);
-    if (hooks && key === 'core.hookspath') return `-c ${c}`;
-    if (signs && key === 'commit.gpgsign' && /^(false|no|off|0|)$/i.test(value)) return `-c ${c}`;
+    const value = eq < 0 ? "true" : c.slice(eq + 1);
+    if (hooks && key === "core.hookspath") return `-c ${c}`;
+    if (signs && key === "commit.gpgsign" && /^(false|no|off|0|)$/i.test(value)) return `-c ${c}`;
   }
   for (let j = 0; j < args.length; j++) {
     const t = args[j];
-    if (t === '--') break;
-    if (GIT_VALUE_LONG.has(t) || (/^-[A-Za-z]$/.test(t) && valueShort.includes(t[1]))) { j++; continue; }
-    if (hooks && t.length >= '--no-veri'.length && '--no-verify'.startsWith(t)) return t;
-    if (signs && t.length >= '--no-gpg'.length && '--no-gpg-sign'.startsWith(t)) return t;
+    if (t === "--") break;
+    if (GIT_VALUE_LONG.has(t) || (/^-[A-Za-z]$/.test(t) && valueShort.includes(t[1]))) {
+      j++;
+      continue;
+    }
+    if (hooks && t.length >= "--no-veri".length && "--no-verify".startsWith(t)) return t;
+    if (signs && t.length >= "--no-gpg".length && "--no-gpg-sign".startsWith(t)) return t;
     // `git commit -n` and `git am -n` are --no-verify; in push, -n is --dry-run,
     // in merge/pull/rebase --no-stat. In a cluster, the letters after one that
     // takes a value are that value (`-mn` = message "n").
     const attached = SHORT_NO_VERIFY[sub];
     if (attached !== undefined && /^-[A-Za-z0-9]+$/.test(t)) {
       for (let k = 1; k < t.length; k++) {
-        if (t[k] === 'n') return t;
-        if (valueShort.includes(t[k])) { if (k === t.length - 1) j++; break; }
+        if (t[k] === "n") return t;
+        if (valueShort.includes(t[k])) {
+          if (k === t.length - 1) j++;
+          break;
+        }
         if (attached.includes(t[k])) break;
       }
     }
@@ -1204,26 +1450,26 @@ function readPatch(text) {
   const files = [];
   const orphan = [];
   let current = null;
-  for (const raw of String(text).split('\n')) {
-    const line = raw.replace(/\r$/, '');
-    const m = PATCH_HEADER.exec(line.replace(PATCH_TRIM, ''));
+  for (const raw of String(text).split("\n")) {
+    const line = raw.replace(/\r$/, "");
+    const m = PATCH_HEADER.exec(line.replace(PATCH_TRIM, ""));
     if (m) {
       const [, op, p] = m;
-      if (op === 'Move to') {
-        if (current && current.op === 'Update File') current.moveTo = p.trim();
+      if (op === "Move to") {
+        if (current && current.op === "Update File") current.moveTo = p.trim();
         continue;
       }
       current = { op, path: p.trim(), lines: [] };
       files.push(current);
       continue;
     }
-    if (!line.startsWith('+')) continue;
-    if (current && current.op !== 'Delete File') current.lines.push(line.slice(1));
+    if (!line.startsWith("+")) continue;
+    if (current && current.op !== "Delete File") current.lines.push(line.slice(1));
     else orphan.push(line.slice(1));
   }
   const out = [];
   for (const f of files) {
-    const content = f.lines.join('\n');
+    const content = f.lines.join("\n");
     out.push({ path: f.path, content });
     if (f.moveTo) out.push({ path: f.moveTo, content });
   }
@@ -1242,8 +1488,8 @@ function parsePatch(text) {
 // cost the hard-secret deny.
 function patchWrites(text) {
   const { files, orphan } = readPatch(text);
-  if (!files.length) return text ? [{ path: '', content: String(text) }] : [];
-  return orphan.length ? [...files, { path: '', content: orphan.join('\n') }] : files;
+  if (!files.length) return text ? [{ path: "", content: String(text) }] : [];
+  return orphan.length ? [...files, { path: "", content: orphan.join("\n") }] : files;
 }
 
 // ---- THE CORE: evaluate(evt, env) ----
@@ -1252,22 +1498,22 @@ function patchWrites(text) {
 // join. evaluate() returns all of them but context-size, which the Claude
 // adapter decides after it (contextReminder).
 const GATE_KINDS = Object.freeze([
-  'git-bypass', // deny: skipping the repository's hooks or signing
-  'secret-block', // deny: a high-confidence secret written to a file
-  'shell-file-access', // deny: reading or writing a file through the shell (Claude adapter only)
-  'git', // ask: git commit / git push
-  'secret-ask', // ask: what looks like a hardcoded credential
-  'perf-budget', // ask: a performance-budget file
-  'high-risk-surface', // ask: auth/secret/migration/contract paths, and canonkit.json
-  'definition-of-done', // block: Stop with a gated edit and no reviewer after it
-  'context-size', // allow, with the reminder as reason (Claude adapter only)
+  "git-bypass", // deny: skipping the repository's hooks or signing
+  "secret-block", // deny: a high-confidence secret written to a file
+  "shell-file-access", // deny: reading or writing a file through the shell (Claude adapter only)
+  "git", // ask: git commit / git push
+  "secret-ask", // ask: what looks like a hardcoded credential
+  "perf-budget", // ask: a performance-budget file
+  "high-risk-surface", // ask: auth/secret/migration/contract paths, and canonkit.json
+  "definition-of-done", // block: Stop with a gated edit and no reviewer after it
+  "context-size", // allow, with the reminder as reason (Claude adapter only)
 ]);
 
 // What an adapter records without deciding anything: no allow/ask/deny/block
 // attaches to it, so it has no row in a decision table. It still belongs in every
 // mode map, because an `[ENFORCED]` line can promise it ("every dispatch is logged").
 const RECORD_KINDS = Object.freeze([
-  'dispatch-log', // every subagent dispatch, with its model, effort, tokens and duration
+  "dispatch-log", // every subagent dispatch, with its model, effort, tokens and duration
 ]);
 
 // What each adapter does with each kind, declared next to the adapter so a test
@@ -1279,16 +1525,16 @@ const RECORD_KINDS = Object.freeze([
 // Another harness's adapter declares its own map in its own file
 // (CODEX_GATE_MODES, ...), never here.
 const CLAUDE_GATE_MODES = Object.freeze({
-  'git-bypass': 'enforce',
-  'secret-block': 'enforce',
-  'shell-file-access': 'enforce',
-  git: 'enforce',
-  'secret-ask': 'enforce',
-  'perf-budget': 'enforce',
-  'high-risk-surface': 'enforce',
-  'definition-of-done': 'enforce',
-  'context-size': 'enforce',
-  'dispatch-log': 'enforce',
+  "git-bypass": "enforce",
+  "secret-block": "enforce",
+  "shell-file-access": "enforce",
+  git: "enforce",
+  "secret-ask": "enforce",
+  "perf-budget": "enforce",
+  "high-risk-surface": "enforce",
+  "definition-of-done": "enforce",
+  "context-size": "enforce",
+  "dispatch-log": "enforce",
 });
 
 // evt, the normalized event (normalizeClaude builds it from Claude Code's input):
@@ -1322,26 +1568,26 @@ function evaluate(evt, env) {
   try {
     return { ...decide(evt, env || {}, logs), logs };
   } catch (_) {
-    return { decision: 'allow', kind: null, reason: '', logs };
+    return { decision: "allow", kind: null, reason: "", logs };
   }
 }
 
-const allow = (kind = null, reason = '') => ({ decision: 'allow', kind, reason });
-const askFor = (kind, reason) => ({ decision: 'ask', kind, reason });
-const denyFor = (kind, reason) => ({ decision: 'deny', kind, reason });
+const allow = (kind = null, reason = "") => ({ decision: "allow", kind, reason });
+const askFor = (kind, reason) => ({ decision: "ask", kind, reason });
+const denyFor = (kind, reason) => ({ decision: "deny", kind, reason });
 
 function decide(evt, env, logs) {
-  const eventName = evt.event || '';
-  const tool = evt.tool || '';
+  const eventName = evt.event || "";
+  const tool = evt.tool || "";
   const ti = evt.toolInput || {};
   // A missing or non-string cwd must not cost the denies (path.basename throws on
   // it, and evaluate() fails open): '' means no project, so no project config is
   // read and every file counts as in-project, the stricter side.
-  const cwd = typeof evt.cwd === 'string' ? evt.cwd : '';
+  const cwd = typeof evt.cwd === "string" ? evt.cwd : "";
   const project = path.basename(cwd);
-  const configHere = () => (cwd ? configFor(cwd, env.projectDir, env.home) : { ...loadConfig('', null, ''), project: null });
+  const configHere = () => (cwd ? configFor(cwd, env.projectDir, env.home) : { ...loadConfig("", null, ""), project: null });
   // Tags every event for per-session queries.
-  const session = evt.session || '';
+  const session = evt.session || "";
   const agentId = safeId(evt.agentId);
   const who = agentId ? { agent_id: agentId, agent_type: cap(evt.agentType) } : {};
 
@@ -1350,11 +1596,11 @@ function decide(evt, env, logs) {
   const logGate = (fields, files) => {
     const extra = { ...who };
     if (files) extra.in_project = files.some((f) => onProject(f, cwd, env));
-    log({ event: 'gate', ...fields, ...extra });
+    log({ event: "gate", ...fields, ...extra });
   };
 
   // ---- DEFINITION-OF-DONE gate (Stop) ----
-  if (eventName === 'Stop') {
+  if (eventName === "Stop") {
     if (evt.stopHookActive) return allow(); // already nudged once this turn — don't loop
     // The rotated half too: a rotation (or install's meu-time log merge) can
     // move this session's gate there.
@@ -1369,8 +1615,8 @@ function decide(evt, env, logs) {
     // A reviewer subagent's own probe outside the project is not the session's
     // work. Only an explicit in_project false skips: a gate logged before the
     // field existed, or by the main thread, counts.
-    const probe = (e) => !!e.agent_id && REVIEWER.test(e.agent_type || '') && e.in_project === false;
-    const gates = evs.filter((e) => e.event === 'gate' && GATED.test(e.kind || '') && !probe(e));
+    const probe = (e) => !!e.agent_id && REVIEWER.test(e.agent_type || "") && e.in_project === false;
+    const gates = evs.filter((e) => e.event === "gate" && GATED.test(e.kind || "") && !probe(e));
     // The reviewer has to post-date the last gated edit. Session-wide credit let a
     // Gard dispatch from the morning clear an unrelated lighthouserc edit made in
     // the afternoon: "somebody was reviewed at some point today" is not review.
@@ -1378,26 +1624,29 @@ function decide(evt, env, logs) {
     // hook sees the SendMessage before it runs, so a failed one still credits.
     const lastGate = gates.reduce((max, e) => Math.max(max, e.ts || 0), 0);
     const after = (e) => (e.ts || 0) > lastGate;
-    const reviewed = evs.some(
-      (e) => e.event === 'agent_start' && REVIEWER.test(e.agent || '') && after(e)
-    ) || evs.some((e) => {
-      if (e.event !== 'agent_resume' || e.has_message !== true || !after(e)) return false;
-      const start = resumedStart(evs, e);
-      return !!start && REVIEWER.test(start.agent || '');
-    });
+    const reviewed =
+      evs.some((e) => e.event === "agent_start" && REVIEWER.test(e.agent || "") && after(e)) ||
+      evs.some((e) => {
+        if (e.event !== "agent_resume" || e.has_message !== true || !after(e)) return false;
+        const start = resumedStart(evs, e);
+        return !!start && REVIEWER.test(start.agent || "");
+      });
     if (gates.length && !reviewed) {
       const fileList = [...new Set(gates.map((e) => e.file).filter(Boolean))];
-      const files = fileList.join(', ') || 'a HIGH-risk surface';
+      const files = fileList.join(", ") || "a HIGH-risk surface";
       // The block itself is a gate: it is what costs a reviewer dispatch, and
       // without this line how often a rule ends in one could not be counted.
       // GATED does not match this kind, so it never feeds the next Stop.
       log({
-        event: 'gate', kind: 'definition-of-done', files: fileList.length,
-        rules: [...new Set(gates.map((e) => e.rule || e.kind))], project,
+        event: "gate",
+        kind: "definition-of-done",
+        files: fileList.length,
+        rules: [...new Set(gates.map((e) => e.rule || e.kind))],
+        project,
       });
       return {
-        decision: 'block',
-        kind: 'definition-of-done',
+        decision: "block",
+        kind: "definition-of-done",
         reason: `Definition-of-done gate: this session edited gated surfaces (${files}) and no independent reviewer was dispatched (or resumed with SendMessage) after the last of those edits. Per the no-self-merge rule, dispatch Quinn (acceptance criteria), Gard (security), Archie (contract) or Perry (performance budgets) to confirm before declaring done — OR state explicitly why review isn't needed (e.g. trivial, user-authorized). This fires once per turn.`,
       };
     }
@@ -1405,15 +1654,15 @@ function decide(evt, env, logs) {
   }
 
   // ---- OBSERVABILITY (never blocks) ----
-  if (eventName === 'UserPromptSubmit') {
+  if (eventName === "UserPromptSubmit") {
     // The context-size reminder is decided after this, by the Claude adapter (main).
-    log({ event: 'prompt', project });
+    log({ event: "prompt", project });
     return allow();
   }
-  if (eventName === 'SubagentStop') {
+  if (eventName === "SubagentStop") {
     // Logged on the first stop only: a stop hook that continues the agent fires
     // this event again, and two agent_stop lines read as two agents finishing.
-    if (!evt.stopHookActive) log({ event: 'agent_stop', agent_id: agentId, project });
+    if (!evt.stopHookActive) log({ event: "agent_stop", agent_id: agentId, project });
     // A background dispatch has no PostToolUse at its end, so its agent_end is
     // written here, linked through the agent_launch recorded at launch. A
     // foreground one has no agent_launch and is written by PostToolUse instead.
@@ -1422,20 +1671,20 @@ function decide(evt, env, logs) {
     // (for a resumed agent, its duration then spans the idle gap as well).
     if (agentId) {
       const evs = readEvents(env, true).filter((e) => e.session === session);
-      const launch = evs.filter((e) => e.event === 'agent_launch' && e.agent_id === agentId).pop();
+      const launch = evs.filter((e) => e.event === "agent_launch" && e.agent_id === agentId).pop();
       if (launch) {
-        const start = evs.filter((e) => e.event === 'agent_start' && e.id === launch.id).pop() || {};
+        const start = evs.filter((e) => e.event === "agent_start" && e.id === launch.id).pop() || {};
         let scan = scanTranscript(evt.agentTranscriptPath);
         if (scan.handback == null) scan = awaitHandback(evt.agentTranscriptPath, scan, handbackBudget(env.handbackWaitMs));
         log({
-          event: 'agent_end',
+          event: "agent_end",
           id: launch.id,
           agent_id: agentId,
-          agent: start.agent || evt.agentType || 'unknown',
-          model: start.model || '',
-          effort: start.effort || '',
-          resolved_model: launch.resolved_model || '',
-          mode: 'background',
+          agent: start.agent || evt.agentType || "unknown",
+          model: start.model || "",
+          effort: start.effort || "",
+          resolved_model: launch.resolved_model || "",
+          mode: "background",
           duration_ms: start.ts ? Date.now() - start.ts : null,
           tool_uses: null,
           tokens: scan.tokens,
@@ -1449,7 +1698,7 @@ function decide(evt, env, logs) {
     }
     return allow();
   }
-  if (eventName === 'PostToolUse') {
+  if (eventName === "PostToolUse") {
     // Observability only. Nothing below this block may run here: the enforcement
     // paths answer as PreToolUse, which a PostToolUse event must never emit.
     // agent_type is also set for a main thread started with --agent. Only
@@ -1461,8 +1710,7 @@ function decide(evt, env, logs) {
     // tool_use_id lets a reader drop the second line of a hook wired twice.
     if (safeId(session)) {
       const size = toolResultSize(tool, evt.toolResponse);
-      const origin = evt.agentId === undefined ? { thread: 'main' }
-        : agentId ? { thread: 'subagent', agent_id: agentId } : { thread: 'unknown' };
+      const origin = evt.agentId === undefined ? { thread: "main" } : agentId ? { thread: "subagent", agent_id: agentId } : { thread: "unknown" };
       // Empty ids are left out, not written as "": one line per result adds up.
       const agentType = agentId && safeType(evt.agentType);
       const toolUseId = safeId(evt.toolUseId);
@@ -1470,30 +1718,35 @@ function decide(evt, env, logs) {
       // No project basename either: even that can reveal sensitive context.
       if (size) {
         record(TOOL_RESULTS_FILE, {
-          event: 'tool_result', session: safeId(session), ...origin, ...(agentType ? { agent_type: agentType } : {}),
-          tool, ...(toolUseId ? { tool_use_id: toolUseId } : {}), ...size,
+          event: "tool_result",
+          session: safeId(session),
+          ...origin,
+          ...(agentType ? { agent_type: agentType } : {}),
+          tool,
+          ...(toolUseId ? { tool_use_id: toolUseId } : {}),
+          ...size,
         });
       }
     }
-    if (tool === 'Agent' || tool === 'Task') {
-      const r = evt.toolResponse && typeof evt.toolResponse === 'object' ? evt.toolResponse : {};
-      const id = evt.toolUseId || '';
+    if (tool === "Agent" || tool === "Task") {
+      const r = evt.toolResponse && typeof evt.toolResponse === "object" ? evt.toolResponse : {};
+      const id = evt.toolUseId || "";
       const launched = safeId(r.agentId);
-      if (r.status === 'async_launched') {
-        log({ event: 'agent_launch', id, agent_id: launched, resolved_model: r.resolvedModel || '', project });
+      if (r.status === "async_launched") {
+        log({ event: "agent_launch", id, agent_id: launched, resolved_model: r.resolvedModel || "", project });
       } else {
         log({
-          event: 'agent_end',
+          event: "agent_end",
           id,
           agent_id: launched,
-          agent: ti.subagent_type || 'unknown',
-          model: ti.model || '',
-          effort: ti.effort || '',
-          resolved_model: r.resolvedModel || '',
-          mode: 'foreground',
-          status: typeof r.status === 'string' ? r.status : '',
+          agent: ti.subagent_type || "unknown",
+          model: ti.model || "",
+          effort: ti.effort || "",
+          resolved_model: r.resolvedModel || "",
+          mode: "foreground",
+          status: typeof r.status === "string" ? r.status : "",
           duration_ms: num(r.totalDurationMs) || num(evt.durationMs) || null,
-          tool_uses: typeof r.totalToolUseCount === 'number' ? r.totalToolUseCount : null,
+          tool_uses: typeof r.totalToolUseCount === "number" ? r.totalToolUseCount : null,
           tokens: launched ? transcriptUsage(subagentTranscript(evt.transcriptPath, launched)) : null,
           report_chars: reportChars(r.content),
           project,
@@ -1502,49 +1755,59 @@ function decide(evt, env, logs) {
     }
     return allow();
   }
-  if (tool === 'Agent' || tool === 'Task') {
+  if (tool === "Agent" || tool === "Task") {
     log({
-      event: 'agent_start',
+      event: "agent_start",
       // Links this line to its agent_end: tool_use_id is the one id PreToolUse
       // and PostToolUse share.
-      id: evt.toolUseId || '',
-      agent: ti.subagent_type || 'unknown',
+      id: evt.toolUseId || "",
+      agent: ti.subagent_type || "unknown",
       // What a later SendMessage addresses it by (the Stop gate's resume credit).
       name: cap(ti.name),
       // The rule says every planned dispatch names its model and effort. Logging
       // both is what makes that checkable after the fact instead of an intention
       // nobody can audit; empty means the dispatch inherited the default.
-      model: ti.model || '',
-      effort: ti.effort || '',
+      model: ti.model || "",
+      effort: ti.effort || "",
       // The size of the brief, never its text (UTF-16 units, like report_chars).
-      brief_chars: typeof ti.prompt === 'string' ? ti.prompt.length : null,
+      brief_chars: typeof ti.prompt === "string" ? ti.prompt.length : null,
       project,
     });
     return allow(); // dispatching a subagent is always allowed
   }
-  if (tool === 'SendMessage') {
+  if (tool === "SendMessage") {
     // Resuming an agent is always allowed. Who it went to and whether it carried
     // a message, never what the message said.
     const message = ti.message;
-    log({ event: 'agent_resume', to: cap(ti.to), has_message: typeof message === 'string' && message.trim() !== '', message_chars: typeof message === 'string' ? message.length : null, project });
+    log({
+      event: "agent_resume",
+      to: cap(ti.to),
+      has_message: typeof message === "string" && message.trim() !== "",
+      message_chars: typeof message === "string" ? message.length : null,
+      project,
+    });
     return allow();
   }
 
   // ---- ENFORCEMENT: shells (Bash on POSIX, PowerShell on Windows) ----
-  if (tool === 'Bash' || tool === 'PowerShell') {
-    const cmd = String(ti.command || '');
+  if (tool === "Bash" || tool === "PowerShell") {
+    const cmd = String(ti.command || "");
     // Its own catch: a parser bug costs this check, not every shell gate after it.
     let calls = [];
-    try { calls = gitCalls(cmd, tool); } catch (_) {}
+    try {
+      calls = gitCalls(cmd, tool);
+    } catch (_) {}
     for (const call of calls) {
       const flag = gitBypass(call);
       if (flag) {
         // Persist only the flag family: config values and short-option clusters
         // can contain paths or message text, just like a command fragment can.
-        const family = flag.startsWith('-c ') ? flag.split('=')[0]
-          : flag.startsWith('--no-gpg') ? '--no-gpg-sign' : '--no-verify';
-        logGate({ kind: 'git-bypass', flag: family, project, tool });
-        return denyFor('git-bypass', `canonkit gate: \`git ${call.sub} ${flag}\` skips the repository's hooks or commit signing. Blocked: fix what the hook reported instead. If you really mean to skip it, run the command yourself (in Claude Code, prefix it with \`!\`).`);
+        const family = flag.startsWith("-c ") ? flag.split("=")[0] : flag.startsWith("--no-gpg") ? "--no-gpg-sign" : "--no-verify";
+        logGate({ kind: "git-bypass", flag: family, project, tool });
+        return denyFor(
+          "git-bypass",
+          `canonkit gate: \`git ${call.sub} ${flag}\` skips the repository's hooks or commit signing. Blocked: fix what the hook reported instead. If you really mean to skip it, run the command yourself (in Claude Code, prefix it with \`!\`).`,
+        );
       }
     }
     // Every deny before any confirm: a confirm returns, and a deny after it never runs.
@@ -1553,15 +1816,18 @@ function decide(evt, env, logs) {
     if (targets.length) {
       for (const re of HARD_SECRET) {
         if (re.test(cmd)) {
-          logGate({ kind: 'secret-block', file: targets[0], project, tool }, targets);
-          return denyFor('secret-block', 'canonkit gate (Gard): this command writes a high-confidence secret (private key / cloud key) to a file. Blocked. Move it to an env var / secret store.');
+          logGate({ kind: "secret-block", file: targets[0], project, tool }, targets);
+          return denyFor(
+            "secret-block",
+            "canonkit gate (Gard): this command writes a high-confidence secret (private key / cloud key) to a file. Blocked. Move it to an env var / secret store.",
+          );
         }
       }
     }
     // The raw match stays next to the parsed one: it still sees `bash -c "git commit ..."`.
-    if (/\bgit\s+(commit|push)\b/.test(cmd) || calls.some((c) => c.sub === 'commit' || c.sub === 'push')) {
-      logGate({ kind: 'git', project, tool });
-      return askFor('git', 'canonkit gate: git commit/push requires explicit user authorization (Bob/Pipe rule). Confirm to proceed.');
+    if (/\bgit\s+(commit|push)\b/.test(cmd) || calls.some((c) => c.sub === "commit" || c.sub === "push")) {
+      logGate({ kind: "git", project, tool });
+      return askFor("git", "canonkit gate: git commit/push requires explicit user authorization (Bob/Pipe rule). Confirm to proceed.");
     }
     if (targets.length) {
       // The first config read on this path: every deny is above.
@@ -1570,13 +1836,19 @@ function decide(evt, env, logs) {
       // Waived only when every target is a test file: one test target among
       // several must not carry a credential into the others.
       if (SOFT_SECRET.test(cmd) && !rels.every(isTestFile)) {
-        logGate({ kind: 'secret-ask', file: targets[0], project, tool }, targets);
-        return askFor('secret-ask', 'canonkit gate (Gard): this command writes what looks like a hardcoded credential to a file. Confirm this is intentional and not a real secret.');
+        logGate({ kind: "secret-ask", file: targets[0], project, tool }, targets);
+        return askFor(
+          "secret-ask",
+          "canonkit gate (Gard): this command writes what looks like a hardcoded credential to a file. Confirm this is intentional and not a real secret.",
+        );
       }
       const perf = targets.find((t, i) => isPerfBudget(rels[i], cfg, t));
       if (perf) {
-        logGate({ kind: 'perf-budget', file: perf, project, tool }, [perf]);
-        return askFor('perf-budget', `canonkit gate (Perry): this command writes "${path.basename(perf)}", which carries the performance budgets. Anyone may tighten a threshold; only Perry loosens one, and only with a measured floor. Derivations live in docs/adr/. Confirm to proceed.`);
+        logGate({ kind: "perf-budget", file: perf, project, tool }, [perf]);
+        return askFor(
+          "perf-budget",
+          `canonkit gate (Perry): this command writes "${path.basename(perf)}", which carries the performance budgets. Anyone may tighten a threshold; only Perry loosens one, and only with a measured floor. Derivations live in docs/adr/. Confirm to proceed.`,
+        );
       }
       // In target order, as before: an excluded target ahead of the first
       // HIGH-risk one is logged, one after it is not (the ask ended the run).
@@ -1584,11 +1856,14 @@ function decide(evt, env, logs) {
         const t = targets[i];
         const verdict = highRisk(rels[i], cfg, t);
         if (verdict && verdict.rule) {
-          logGate({ kind: 'high-risk-surface', file: t, rule: verdict.rule, project, tool }, [t]);
-          if (verdict.rule === 'include') return askFor('high-risk-surface', includedPathReason(t, true));
-          return askFor('high-risk-surface', `canonkit gate: this command writes "${path.basename(t)}", a HIGH-risk surface (auth/secret/migration/contract). Archie/Gard review applies even if this felt LOW. Before confirming, state: who imports or calls it, which public contract it touches (or "none"), and the rollback if it is wrong. A false alarm is tuned in .claude/canonkit.json (highRisk.exclude).`);
+          logGate({ kind: "high-risk-surface", file: t, rule: verdict.rule, project, tool }, [t]);
+          if (verdict.rule === "include") return askFor("high-risk-surface", includedPathReason(t, true));
+          return askFor(
+            "high-risk-surface",
+            `canonkit gate: this command writes "${path.basename(t)}", a HIGH-risk surface (auth/secret/migration/contract). Archie/Gard review applies even if this felt LOW. Before confirming, state: who imports or calls it, which public contract it touches (or "none"), and the rollback if it is wrong. A false alarm is tuned in .claude/canonkit.json (highRisk.exclude).`,
+          );
         }
-        if (verdict && verdict.excludedBy) logGate({ kind: 'excluded-by-config', file: t, glob: verdict.excludedBy, project, tool }, [t]);
+        if (verdict && verdict.excludedBy) logGate({ kind: "excluded-by-config", file: t, glob: verdict.excludedBy, project, tool }, [t]);
       }
     }
     // Last, and only where the adapter has file tools (env.denyShellFileAccess).
@@ -1598,49 +1873,60 @@ function decide(evt, env, logs) {
     // asks for a reviewer. Its own catch: a parser bug fails open.
     if (env.denyShellFileAccess) {
       let access = null;
-      try { access = shellFileAccess(cmd, tool); } catch (_) {}
+      try {
+        access = shellFileAccess(cmd, tool);
+      } catch (_) {}
       if (access) {
-        logGate({ kind: 'shell-file-access', project, tool });
-        return denyFor('shell-file-access', `canonkit gate: this command ${access === 'read' ? 'reads' : 'writes'} a file through the shell, which is denied. Use Read (offset/limit), Edit or Write for the file, and rerun only the rest of the command. Do not ask the user and do not retry the file access through another shell command.`);
+        logGate({ kind: "shell-file-access", project, tool });
+        return denyFor(
+          "shell-file-access",
+          `canonkit gate: this command ${access === "read" ? "reads" : "writes"} a file through the shell, which is denied. Use Read (offset/limit), Edit or Write for the file, and rerun only the rest of the command. Do not ask the user and do not retry the file access through another shell command.`,
+        );
       }
     }
     return allow();
   }
 
   // ---- ENFORCEMENT: file-editing tools ----
-  if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit' || tool === 'NotebookEdit') {
-    const fp = String(ti.file_path || ti.notebook_path || ti.path || '');
-    const content = String(
-      ti.content || ti.new_string || ti.new_source ||
-      (Array.isArray(ti.edits) ? ti.edits.map((e) => e.new_string || '').join('\n') : '')
-    );
+  if (tool === "Edit" || tool === "Write" || tool === "MultiEdit" || tool === "NotebookEdit") {
+    const fp = String(ti.file_path || ti.notebook_path || ti.path || "");
+    const content = String(ti.content || ti.new_string || ti.new_source || (Array.isArray(ti.edits) ? ti.edits.map((e) => e.new_string || "").join("\n") : ""));
 
     // Before the project config is read: nothing in it may cost the deny.
     for (const re of HARD_SECRET) {
       if (re.test(content)) {
-        logGate({ kind: 'secret-block', file: fp, project, tool }, [fp]);
-        return denyFor('secret-block', 'canonkit gate (Gard): a high-confidence secret (private key / cloud key) was detected in this write. Blocked. Move it to an env var / secret store.');
+        logGate({ kind: "secret-block", file: fp, project, tool }, [fp]);
+        return denyFor(
+          "secret-block",
+          "canonkit gate (Gard): a high-confidence secret (private key / cloud key) was detected in this write. Blocked. Move it to an env var / secret store.",
+        );
       }
     }
     // The first config read on this path: the deny is above.
     const cfg = configHere();
     const rel = cfg.rel(fp);
     if (SOFT_SECRET.test(content) && !isTestFile(rel)) {
-      logGate({ kind: 'secret-ask', file: fp, project, tool }, [fp]);
-      return askFor('secret-ask', 'canonkit gate (Gard): looks like a hardcoded credential. Confirm this is intentional and not a real secret.');
+      logGate({ kind: "secret-ask", file: fp, project, tool }, [fp]);
+      return askFor("secret-ask", "canonkit gate (Gard): looks like a hardcoded credential. Confirm this is intentional and not a real secret.");
     }
     if (isPerfBudget(rel, cfg, fp)) {
-      logGate({ kind: 'perf-budget', file: fp, project, tool }, [fp]);
-      return askFor('perf-budget', `canonkit gate (Perry): "${path.basename(fp)}" carries the performance budgets. Anyone may tighten a threshold; only Perry loosens one, and only with a measured floor. Derivations live in docs/adr/. Confirm to proceed.`);
+      logGate({ kind: "perf-budget", file: fp, project, tool }, [fp]);
+      return askFor(
+        "perf-budget",
+        `canonkit gate (Perry): "${path.basename(fp)}" carries the performance budgets. Anyone may tighten a threshold; only Perry loosens one, and only with a measured floor. Derivations live in docs/adr/. Confirm to proceed.`,
+      );
     }
     const verdict = highRisk(rel, cfg, fp);
     if (verdict && verdict.rule) {
-      logGate({ kind: 'high-risk-surface', file: fp, rule: verdict.rule, project, tool }, [fp]);
-      if (verdict.rule === 'include') return askFor('high-risk-surface', includedPathReason(fp));
-      return askFor('high-risk-surface', `canonkit gate: "${path.basename(fp)}" is a HIGH-risk surface (auth/secret/migration/contract). Archie/Gard review applies even if this felt LOW. Before confirming, state: who imports or calls it, which public contract it touches (or "none"), and the rollback if it is wrong. A false alarm is tuned in .claude/canonkit.json (highRisk.exclude).`);
+      logGate({ kind: "high-risk-surface", file: fp, rule: verdict.rule, project, tool }, [fp]);
+      if (verdict.rule === "include") return askFor("high-risk-surface", includedPathReason(fp));
+      return askFor(
+        "high-risk-surface",
+        `canonkit gate: "${path.basename(fp)}" is a HIGH-risk surface (auth/secret/migration/contract). Archie/Gard review applies even if this felt LOW. Before confirming, state: who imports or calls it, which public contract it touches (or "none"), and the rollback if it is wrong. A false alarm is tuned in .claude/canonkit.json (highRisk.exclude).`,
+      );
     }
     // Not a gate: the dashboard shows what a project's config kept quiet.
-    if (verdict && verdict.excludedBy) logGate({ kind: 'excluded-by-config', file: fp, glob: verdict.excludedBy, project, tool }, [fp]);
+    if (verdict && verdict.excludedBy) logGate({ kind: "excluded-by-config", file: fp, glob: verdict.excludedBy, project, tool }, [fp]);
     return allow();
   }
 
@@ -1652,14 +1938,14 @@ function decide(evt, env, logs) {
 // pass through as they came; only the defaults the gates rely on are filled.
 function normalizeClaude(input, fallbackCwd) {
   return {
-    event: input.hook_event_name || '',
-    tool: input.tool_name || '',
+    event: input.hook_event_name || "",
+    tool: input.tool_name || "",
     toolInput: input.tool_input || {},
     toolResponse: input.tool_response,
     toolUseId: input.tool_use_id,
     durationMs: input.duration_ms,
     cwd: input.cwd || fallbackCwd,
-    session: input.session_id || '',
+    session: input.session_id || "",
     agentId: input.agent_id,
     agentType: input.agent_type,
     stopHookActive: input.stop_hook_active,
@@ -1672,8 +1958,8 @@ function normalizeClaude(input, fallbackCwd) {
 function claudeEnv() {
   const home = os.homedir();
   return {
-    logDir: path.join(home, '.claude', 'canonkit-activity'),
-    legacyLogDir: path.join(home, '.claude', 'meu-time-activity'),
+    logDir: path.join(home, ".claude", "canonkit-activity"),
+    legacyLogDir: path.join(home, ".claude", "meu-time-activity"),
     projectDir: process.env.CLAUDE_PROJECT_DIR,
     home,
     // Claude Code has Read/Edit/Write; the Codex and OpenCode adapters do not
@@ -1688,12 +1974,12 @@ function claudeEnv() {
 // The decision in the shape Claude Code reads on stdout, or null for none.
 // Exit code is 0 in every case: the decision travels in the JSON.
 function claudeOutput({ decision, kind, reason }) {
-  if (decision === 'ask' || decision === 'deny') {
-    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason } };
+  if (decision === "ask" || decision === "deny") {
+    return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason } };
   }
-  if (decision === 'block') return { decision: 'block', reason };
-  if (kind === 'context-size' && reason) {
-    return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: reason } };
+  if (decision === "block") return { decision: "block", reason };
+  if (kind === "context-size" && reason) {
+    return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: reason } };
   }
   return null;
 }
@@ -1715,14 +2001,17 @@ function claudeOutput({ decision, kind, reason }) {
 // writes nothing.
 const DEFAULT_BANDS = [100000, 150000, 200000];
 const TAIL_BYTES = 512 * 1024; // the last assistant entry is always near the end
-const BANDS_FILE = 'context-bands.json'; // inside env.logDir
+const BANDS_FILE = "context-bands.json"; // inside env.logDir
 const MAX_TRACKED_SESSIONS = 50;
 
 // raw: env.contextBands, the variable's value as the adapter read it.
 function contextBands(raw) {
-  if (typeof raw !== 'string' || raw.trim() === '') return DEFAULT_BANDS;
+  if (typeof raw !== "string" || raw.trim() === "") return DEFAULT_BANDS;
   if (/^(off|0|none)$/i.test(raw.trim())) return [];
-  const bands = raw.split(',').map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0);
+  const bands = raw
+    .split(",")
+    .map((x) => Number(x.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
   return bands.length ? [...new Set(bands)].sort((a, b) => a - b) : DEFAULT_BANDS;
 }
 
@@ -1731,23 +2020,32 @@ function contextBands(raw) {
 function currentContextTokens(file) {
   let fd;
   try {
-    fd = fs.openSync(file, 'r');
+    fd = fs.openSync(file, "r");
     const size = fs.fstatSync(fd).size;
     const len = Math.min(size, TAIL_BYTES);
     const buf = Buffer.alloc(len);
     fs.readSync(fd, buf, 0, len, size - len);
-    const lines = buf.toString('utf8').split('\n');
+    const lines = buf.toString("utf8").split("\n");
     for (let i = lines.length - 1; i >= 0; i--) {
       if (!lines[i].includes('"usage"')) continue;
       let e;
-      try { e = JSON.parse(lines[i]); } catch (_) { continue; } // first line may be cut mid-entry
-      const u = e && e.type === 'assistant' && !e.isSidechain && e.message && e.message.usage;
-      if (!u || typeof u !== 'object') continue;
+      try {
+        e = JSON.parse(lines[i]);
+      } catch (_) {
+        continue;
+      } // first line may be cut mid-entry
+      const u = e && e.type === "assistant" && !e.isSidechain && e.message && e.message.usage;
+      if (!u || typeof u !== "object") continue;
       const total = num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens);
       if (total > 0) return total;
     }
-  } catch (_) { /* unreadable: do nothing */ } finally {
-    if (fd !== undefined) try { fs.closeSync(fd); } catch (_) {}
+  } catch (_) {
+    /* unreadable: do nothing */
+  } finally {
+    if (fd !== undefined)
+      try {
+        fs.closeSync(fd);
+      } catch (_) {}
   }
   return null;
 }
@@ -1755,37 +2053,46 @@ function currentContextTokens(file) {
 function contextReminder(evt, env, log) {
   const session = evt.session;
   const bands = contextBands(env.contextBands);
-  if (!bands.length || !session || !env.logDir || typeof evt.transcriptPath !== 'string') return null;
+  if (!bands.length || !session || !env.logDir || typeof evt.transcriptPath !== "string") return null;
   const tokens = currentContextTokens(evt.transcriptPath);
   if (tokens === null) return null;
 
   const bandsFile = path.join(env.logDir, BANDS_FILE);
   let state = {};
-  try { state = JSON.parse(fs.readFileSync(bandsFile, 'utf8')) || {}; } catch (_) {}
+  try {
+    state = JSON.parse(fs.readFileSync(bandsFile, "utf8")) || {};
+  } catch (_) {}
   const reached = bands.filter((b) => tokens >= b).pop() || 0; // 0: below every band
   const last = num(state[session]);
   // Below every band (e.g. after /compact) the record is dropped so the next climb reminds again.
   if (reached === 0 && !(session in state)) return null;
   if (reached !== 0 && reached <= last) return null;
 
-  if (reached === 0) delete state[session]; else state[session] = reached;
+  if (reached === 0) delete state[session];
+  else state[session] = reached;
   const keys = Object.keys(state);
   for (const k of keys.slice(0, Math.max(0, keys.length - MAX_TRACKED_SESSIONS))) delete state[k];
   try {
     fs.mkdirSync(env.logDir, { recursive: true });
     fs.writeFileSync(bandsFile, JSON.stringify(state));
-  } catch (_) { /* cannot persist: skip the reminder rather than repeat it every turn */ return null; }
+  } catch (_) {
+    /* cannot persist: skip the reminder rather than repeat it every turn */ return null;
+  }
   if (reached === 0) return null;
 
-  log({ event: 'gate', kind: 'context-size', tokens, band: reached, project: path.basename(evt.cwd) });
+  log({ event: "gate", kind: "context-size", tokens, band: reached, project: path.basename(evt.cwd) });
   return `This session's context is at ~${Math.round(tokens / 1000)}k tokens. If the request does not depend on what came before, suggest a new session with a handoff, and end with the new session's opening prompt in a fenced block, ready to paste (rule 'New session when the subject changes').`;
 }
 
 function main() {
-  let raw = '';
-  try { raw = fs.readFileSync(0, 'utf8'); } catch (_) {}
+  let raw = "";
+  try {
+    raw = fs.readFileSync(0, "utf8");
+  } catch (_) {}
   let input = {};
-  try { input = JSON.parse(raw || '{}'); } catch (_) {}
+  try {
+    input = JSON.parse(raw || "{}");
+  } catch (_) {}
 
   const env = claudeEnv();
   const evt = normalizeClaude(input, process.cwd());
@@ -1794,23 +2101,40 @@ function main() {
   // After the logs: events.jsonl keeps the order prompt, then gate. Its own try,
   // so a failed reminder costs only the reminder.
   let note = null;
-  if (evt.event === 'UserPromptSubmit') {
+  if (evt.event === "UserPromptSubmit") {
     const log = (event) => writeLog(env.logDir, { file: EVENTS_FILE, record: { ts: Date.now(), session: evt.session, ...event } });
-    try { note = contextReminder(evt, env, log); } catch (_) { /* fail-open */ }
+    try {
+      note = contextReminder(evt, env, log);
+    } catch (_) {
+      /* fail-open */
+    }
   }
-  const out = claudeOutput(note ? allow('context-size', note) : result);
+  const out = claudeOutput(note ? allow("context-size", note) : result);
   if (out) process.stdout.write(JSON.stringify(out));
   process.exit(0);
 }
 
 function run() {
-  try { main(); } catch (_) { process.exit(0); /* fail-open */ }
+  try {
+    main();
+  } catch (_) {
+    process.exit(0); /* fail-open */
+  }
 }
 
 module.exports = {
-  run, projectConfig, globMatcher, normalizePath,
-  evaluate, normalizeClaude, GATE_KINDS, RECORD_KINDS, CLAUDE_GATE_MODES,
-  parsePatch, patchWrites, shellTool,
+  run,
+  projectConfig,
+  globMatcher,
+  normalizePath,
+  evaluate,
+  normalizeClaude,
+  GATE_KINDS,
+  RECORD_KINDS,
+  CLAUDE_GATE_MODES,
+  parsePatch,
+  patchWrites,
+  shellTool,
 };
 
 // Run as the hook itself, or through the pre-rename meu-time-hook.js forwarder.
@@ -1818,4 +2142,4 @@ module.exports = {
 // require()s this file, and a forwarder that silently stopped gating is the very
 // failure it exists to prevent. Imported anywhere else (doctor, tests), nothing runs.
 const entry = require.main && require.main.filename;
-if (require.main === module || (entry && path.basename(entry) === 'meu-time-hook.js')) run();
+if (require.main === module || (entry && path.basename(entry) === "meu-time-hook.js")) run();

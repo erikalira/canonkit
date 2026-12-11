@@ -26,24 +26,24 @@
  * canonkit-hook.js is one line on stderr and exit 0, not a crash at load; a plain
  * require() of this file (tests, doctor) runs nothing.
  */
-const fs = require('fs');
-const os = require('os');
+const fs = require("fs");
+const os = require("os");
 
 // What Codex does with each kind (the modes are documented beside
 // CLAUDE_GATE_MODES in canonkit-hook.js). Only a deny reaches Codex: the bypass
 // and hard-secret gates. The asks become text; the Stop gate, the context-size
 // reminder and the dispatch log are not offered.
 const CODEX_GATE_MODES = Object.freeze({
-  'git-bypass': 'enforce',
-  'secret-block': 'enforce',
-  'shell-file-access': 'off',
-  git: 'text',
-  'secret-ask': 'text',
-  'perf-budget': 'text',
-  'high-risk-surface': 'text',
-  'definition-of-done': 'off',
-  'context-size': 'off',
-  'dispatch-log': 'off',
+  "git-bypass": "enforce",
+  "secret-block": "enforce",
+  "shell-file-access": "off",
+  git: "text",
+  "secret-ask": "text",
+  "perf-budget": "text",
+  "high-risk-surface": "text",
+  "definition-of-done": "off",
+  "context-size": "off",
+  "dispatch-log": "off",
 });
 
 // ---- CODEX'S INPUT (2.2, from the docs; the first shapes checked on a capture) ----
@@ -74,32 +74,32 @@ const CODEX_GATE_MODES = Object.freeze({
 //            tool_input, and a shell command that carries a patch (the
 //            `apply_patch <<'EOF'` form), which is gated as both.
 //   other    any other tool, or any event but PreToolUse (or none), is not gated.
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'shell', 'local_shell', 'exec_command', 'unified_exec']);
-const PATCH_TOOLS = new Set(['apply_patch', 'Edit', 'Write']);
-const PATCH_BEGIN = '*** Begin Patch';
+const SHELL_TOOLS = new Set(["Bash", "PowerShell", "shell", "local_shell", "exec_command", "unified_exec"]);
+const PATCH_TOOLS = new Set(["apply_patch", "Edit", "Write"]);
+const PATCH_BEGIN = "*** Begin Patch";
 
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v) => (typeof v === 'string' ? v : '');
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (v) => (typeof v === "string" ? v : "");
 
 function shellInput(ti, tool, platform) {
-  const cmd = typeof ti === 'string' ? ti : isObj(ti) ? (ti.command ?? ti.cmd) : undefined;
-  const native = tool === 'PowerShell' ? tool : core().shellTool('', platform);
-  if (typeof cmd === 'string') return { command: cmd, tool: native };
-  if (Array.isArray(cmd) && cmd.every((a) => typeof a === 'string')) {
+  const cmd = typeof ti === "string" ? ti : isObj(ti) ? (ti.command ?? ti.cmd) : undefined;
+  const native = tool === "PowerShell" ? tool : core().shellTool("", platform);
+  if (typeof cmd === "string") return { command: cmd, tool: native };
+  if (Array.isArray(cmd) && cmd.every((a) => typeof a === "string")) {
     const n = cmd.length;
     const wrapped = core().shellTool(cmd[0]);
-    const script = n >= 3 && (wrapped === 'PowerShell' ? /^-Command$/i : /^-(?:c|lc|ic)$/i).test(cmd[n - 2]);
+    const script = n >= 3 && (wrapped === "PowerShell" ? /^-Command$/i : /^-(?:c|lc|ic)$/i).test(cmd[n - 2]);
     if (wrapped && script) return { command: cmd[n - 1], tool: wrapped };
-    return { command: cmd.join(' '), tool: native };
+    return { command: cmd.join(" "), tool: native };
   }
-  return { command: '', tool: native };
+  return { command: "", tool: native };
 }
 
 function patchText(ti) {
-  if (typeof ti === 'string') return ti;
-  if (!isObj(ti)) return '';
+  if (typeof ti === "string") return ti;
+  if (!isObj(ti)) return "";
   for (const v of [ti.command, ti.input, ti.patch]) {
-    if (typeof v === 'string' && v.includes(PATCH_BEGIN)) return v;
+    if (typeof v === "string" && v.includes(PATCH_BEGIN)) return v;
   }
   return str(ti.command) || str(ti.input) || str(ti.patch);
 }
@@ -107,7 +107,7 @@ function patchText(ti) {
 // The patch reader lives in the core (canonkit-hook.js), shared with the
 // OpenCode adapter. It is required when first called, never at load: a missing
 // core must stay one line on stderr and exit 0 (main), not a crash at require.
-const core = () => require('./canonkit-hook.js');
+const core = () => require("./canonkit-hook.js");
 
 // One { path, content } per file the patch writes (the core's parsePatch,
 // re-exported for the tests and anyone who required it from here).
@@ -119,19 +119,21 @@ function parsePatch(text) {
 // which includes the `+` lines no file owns (one entry under no path) and its
 // fallback (a text with no file header is scanned whole, under no path).
 function patchEvents(text, base) {
-  return core().patchWrites(text).map((f) => ({ ...base, tool: 'Write', toolInput: { file_path: f.path, content: f.content } }));
+  return core()
+    .patchWrites(text)
+    .map((f) => ({ ...base, tool: "Write", toolInput: { file_path: f.path, content: f.content } }));
 }
 
 // Codex's hook input into evaluate()'s events: none, one, or one per file.
 function normalizeCodex(input, fallbackCwd, { platform = process.platform } = {}) {
   if (!isObj(input)) return [];
   const event = str(input.hook_event_name);
-  if (event !== 'PreToolUse' && event !== '') return [];
+  if (event !== "PreToolUse" && event !== "") return [];
   const tool = str(input.tool_name);
   const ti = input.tool_input;
   const base = {
-    event: 'PreToolUse',
-    cwd: typeof input.cwd === 'string' && input.cwd ? input.cwd : fallbackCwd,
+    event: "PreToolUse",
+    cwd: typeof input.cwd === "string" && input.cwd ? input.cwd : fallbackCwd,
     session: str(input.session_id),
     toolUseId: input.tool_use_id,
     agentId: input.agent_id,
@@ -150,8 +152,8 @@ function normalizeCodex(input, fallbackCwd, { platform = process.platform } = {}
     const text = patchText(ti);
     if (text) return patchEvents(text, base);
     // Not a patch at all: a Claude-style file write, if that is what came.
-    if (isObj(ti) && (typeof ti.file_path === 'string' || typeof ti.path === 'string')) {
-      return [{ ...base, tool: 'Write', toolInput: { file_path: ti.file_path ?? ti.path, content: str(ti.content) || str(ti.new_string) } }];
+    if (isObj(ti) && (typeof ti.file_path === "string" || typeof ti.path === "string")) {
+      return [{ ...base, tool: "Write", toolInput: { file_path: ti.file_path ?? ti.path, content: str(ti.content) || str(ti.new_string) } }];
     }
   }
   return [];
@@ -165,22 +167,28 @@ function codexEnv() {
 // The decision in the shape Codex reads on stdout, or null for none. Only a deny
 // of an `enforce` kind is output: never an ask, which Codex would run anyway.
 function codexOutput({ decision, kind, reason }) {
-  if (decision !== 'deny' || CODEX_GATE_MODES[kind] !== 'enforce') return null;
-  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
+  if (decision !== "deny" || CODEX_GATE_MODES[kind] !== "enforce") return null;
+  return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } };
 }
 
 function main() {
   let core;
   try {
-    core = require('./canonkit-hook.js');
+    core = require("./canonkit-hook.js");
   } catch (e) {
-    process.stderr.write(`canonkit: cannot load canonkit-hook.js beside canonkit-codex.js (${e && e.code || 'error'}); the Codex gates are off until canonkit is reinstalled.\n`);
+    process.stderr.write(
+      `canonkit: cannot load canonkit-hook.js beside canonkit-codex.js (${(e && e.code) || "error"}); the Codex gates are off until canonkit is reinstalled.\n`,
+    );
     process.exit(0);
   }
-  let raw = '';
-  try { raw = fs.readFileSync(0, 'utf8'); } catch (_) {}
+  let raw = "";
+  try {
+    raw = fs.readFileSync(0, "utf8");
+  } catch (_) {}
   let input = null;
-  try { input = JSON.parse(raw); } catch (_) {}
+  try {
+    input = JSON.parse(raw);
+  } catch (_) {}
 
   const env = codexEnv();
   for (const evt of normalizeCodex(input, process.cwd())) {
@@ -194,7 +202,11 @@ function main() {
 }
 
 function run() {
-  try { main(); } catch (_) { process.exit(0); /* fail-open */ }
+  try {
+    main();
+  } catch (_) {
+    process.exit(0); /* fail-open */
+  }
 }
 
 module.exports = { run, normalizeCodex, parsePatch, codexOutput, CODEX_GATE_MODES };

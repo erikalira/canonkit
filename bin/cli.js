@@ -38,7 +38,42 @@ import { HARNESSES as DISCOVERABLE, readCatalog, catalogPath } from "./model-dis
 import { accessProblem, claudeRestriction, reservedKeyOf } from "./agent-access.js";
 import { HONORED_FIELDS, userConfigPath, projectConfigPath, projectRoot, readChoices, resolve as resolveChoice } from "./model-config.js";
 import { createHash } from "node:crypto";
-import { SECURITY_VERSION_FLOORS, collectEnvironment, repositoryRoot, safePath, projectStateDir, readSecurityBytes, parseSecuritySettings, readSettingsText, parseProjectLocalSandboxSettings, compileSecurity, compileNetworkSecurity, compileRuntimeReads, applyRuntimeReads, trustedOwnedAllowRead, detectRuntimeRoots, withModelsRead, MODELS_READ_ITEM, TELEMETRY_READ_ITEM, TELEMETRY_EXPOSURE, compileTelemetryRead, telemetryReadSymlink, SECURITY_SETTINGS, undoSecurity, undoNetworkSecurity, projectSecurityOwnership, networkSecurityOwnership, isSandboxNullPlaceholder, isNullDeviceStat, anyNullPlaceholder, directoryBlocker, serializeSecurity, assessClaude, inspectCodex, inspectOpencode } from "./security.js";
+import {
+  SECURITY_VERSION_FLOORS,
+  collectEnvironment,
+  repositoryRoot,
+  safePath,
+  projectStateDir,
+  readSecurityBytes,
+  parseSecuritySettings,
+  readSettingsText,
+  parseProjectLocalSandboxSettings,
+  compileSecurity,
+  compileNetworkSecurity,
+  compileRuntimeReads,
+  applyRuntimeReads,
+  trustedOwnedAllowRead,
+  detectRuntimeRoots,
+  withModelsRead,
+  MODELS_READ_ITEM,
+  TELEMETRY_READ_ITEM,
+  TELEMETRY_EXPOSURE,
+  compileTelemetryRead,
+  telemetryReadSymlink,
+  SECURITY_SETTINGS,
+  undoSecurity,
+  undoNetworkSecurity,
+  projectSecurityOwnership,
+  networkSecurityOwnership,
+  isSandboxNullPlaceholder,
+  isNullDeviceStat,
+  anyNullPlaceholder,
+  directoryBlocker,
+  serializeSecurity,
+  assessClaude,
+  inspectCodex,
+  inspectOpencode,
+} from "./security.js";
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const AGENTS_DIR = path.join(PACKAGE_ROOT, "agents");
@@ -73,11 +108,19 @@ const TOOLS_DIR = path.join(PACKAGE_ROOT, "tools");
 // strand installed files. Fail with the fix instead of readdir's ENOENT.
 async function dashboardDistributionFiles() {
   if (!existsSync(path.join(DASHBOARD_DIR, "dist", "index.html"))) {
-    throw new Error(`The dashboard is not built: ${path.join(DASHBOARD_DIR, "dist", "index.html")} is missing. ` +
-      "In a source checkout, run `npm run dashboard:build` first; in an installed package, reinstall canonkit.");
+    throw new Error(
+      `The dashboard is not built: ${path.join(DASHBOARD_DIR, "dist", "index.html")} is missing. ` +
+        "In a source checkout, run `npm run dashboard:build` first; in an installed package, reinstall canonkit.",
+    );
   }
-  return ["serve.js", "package.json", "execution-model.js", "activity.html", "THIRD_PARTY_NOTICES.md", ...
-    (await filesUnder(path.join(DASHBOARD_DIR, "dist"))).map((file) => path.join("dist", file))];
+  return [
+    "serve.js",
+    "package.json",
+    "execution-model.js",
+    "activity.html",
+    "THIRD_PARTY_NOTICES.md",
+    ...(await filesUnder(path.join(DASHBOARD_DIR, "dist"))).map((file) => path.join("dist", file)),
+  ];
 }
 
 // Every event each hook must be registered under, with the matcher it needs
@@ -106,10 +149,7 @@ const ROSTER = ["<!-- agent-team-config:start -->", "<!-- agent-team-config:end 
 const ROUTING = ["<!-- agent-team-config:routing:start -->", "<!-- agent-team-config:routing:end -->"];
 const OPENCODE = ["<!-- agent-team-config:opencode:start -->", "<!-- agent-team-config:opencode:end -->"];
 const CODEX = ["<!-- agent-team-config:codex:start -->", "<!-- agent-team-config:codex:end -->"];
-const PROJECT_SPECIALISTS = [
-  "<!-- agent-team-config:specialists:start -->",
-  "<!-- agent-team-config:specialists:end -->",
-];
+const PROJECT_SPECIALISTS = ["<!-- agent-team-config:specialists:start -->", "<!-- agent-team-config:specialists:end -->"];
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -173,9 +213,7 @@ function parseAgent(file, text) {
     throw new Error(`agents/${file}: tier is '${front.tier ?? "missing"}' — expected core or specialist`);
   }
   if (front.tier === "specialist" && !AUTHORITIES.includes(front.authority)) {
-    throw new Error(
-      `agents/${file}: authority is '${front.authority ?? "missing"}' — a specialist must declare ${AUTHORITIES.join(", ")}`,
-    );
+    throw new Error(`agents/${file}: authority is '${front.authority ?? "missing"}' — a specialist must declare ${AUTHORITIES.join(", ")}`);
   }
   // A vendor model label in the source is the coupling `need` replaced: Claude
   // Code acts on a `model:` field itself, so a stale one would pin a model.
@@ -309,10 +347,17 @@ function claudeAgent(agent, choice = {}) {
   const end = agent.source.indexOf("\n---", 4);
   // The restriction comes only from translating `access`: drop any harness
   // restriction key a source smuggled past validation.
-  const head = agent.source.slice(0, end).split("\n").filter((l) => !reservedKeyOf(l)).join("\n");
+  const head = agent.source
+    .slice(0, end)
+    .split("\n")
+    .filter((l) => !reservedKeyOf(l))
+    .join("\n");
   const r = claudeRestriction(agent.access);
   const restriction = r ? `\n${r.key}: ${r.value}` : "";
-  const fields = HONORED_FIELDS.claude.filter((f) => choice[f]).map((f) => `\n${f}: ${JSON.stringify(choice[f])}`).join("");
+  const fields = HONORED_FIELDS.claude
+    .filter((f) => choice[f])
+    .map((f) => `\n${f}: ${JSON.stringify(choice[f])}`)
+    .join("");
   return head + restriction + fields + agent.source.slice(end);
 }
 
@@ -405,10 +450,7 @@ function applyBlockLf(original, blockText, markers) {
   const heading = /^(#+)\s+(.*)$/.exec(block.split("\n")[0].trim());
   if (heading) {
     const level = heading[1].length;
-    const legacy = new RegExp(
-      `^#{1,${level}}\\s+${esc(heading[2])}[\\s\\S]*?(?=^#{1,${level}}\\s|$(?![\\s\\S]))`,
-      "mi",
-    );
+    const legacy = new RegExp(`^#{1,${level}}\\s+${esc(heading[2])}[\\s\\S]*?(?=^#{1,${level}}\\s|$(?![\\s\\S]))`, "mi");
     if (legacy.test(text)) {
       text = text.replace(legacy, "");
       action = "replaced hand-written section in";
@@ -420,7 +462,7 @@ function applyBlockLf(original, blockText, markers) {
 }
 
 async function syncBlock(blockPath, targetPath, markers, ctx, plannedText) {
-  const blockText = plannedText ?? await readOwned(blockPath);
+  const blockText = plannedText ?? (await readOwned(blockPath));
   const original = existsSync(targetPath) ? await readFile(targetPath, "utf8") : "";
   const { text, action } = applyBlock(original, blockText, markers);
 
@@ -482,7 +524,7 @@ async function resolveInstallProjectTarget(cwd = process.cwd(), home = os.homedi
   const root = await repositoryRoot(target);
   const packageRoot = realpathSync.native(PACKAGE_ROOT);
   const homeRoot = realpathSync.native(home);
-  const same = (a, b) => process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+  const same = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
   if (!root || same(realpathSync.native(root), packageRoot) || same(target, homeRoot)) return null;
   return target;
 }
@@ -492,11 +534,11 @@ function projectMenuName(project) {
   return name.length > 42 ? `…${name.slice(-41)}` : name;
 }
 
-async function chooseProjectItems(catalog, project, {
-  interactive = !!(process.stdin.isTTY && process.stdout.isTTY), prompt,
-  explicit = { tools: [], specialists: [], stacks: [] },
-  targets,
-} = {}) {
+async function chooseProjectItems(
+  catalog,
+  project,
+  { interactive = !!(process.stdin.isTTY && process.stdout.isTTY), prompt, explicit = { tools: [], specialists: [], stacks: [] }, targets } = {},
+) {
   const selected = {
     tools: [...new Set(explicit.tools)],
     specialists: [...new Set(explicit.specialists)],
@@ -517,10 +559,7 @@ async function chooseProjectItems(catalog, project, {
         name: category,
         message: `${label} for ${projectMenuName(project)}`,
         choices: rows.map((item) => {
-          const tags = [
-            ...(recommended(category, item) ? ["recommended"] : []),
-            ...(category === "tools" && item.missing ? ["not installed"] : []),
-          ];
+          const tags = [...(recommended(category, item) ? ["recommended"] : []), ...(category === "tools" && item.missing ? ["not installed"] : [])];
           return {
             title: fitMenuLine(`${item.name}${tags.length ? ` (${tags.join(", ")})` : ""}`),
             value: item.name,
@@ -531,9 +570,10 @@ async function chooseProjectItems(catalog, project, {
           };
         }),
         // Both variants must fit fitMenuLine's 78 columns.
-        hint: category === "tools" && rows.some((item) => item.missing)
-          ? "space toggles, enter confirms; none selected skips; missing tools are skipped"
-          : "space toggles, enter confirms; none selected skips this category",
+        hint:
+          category === "tools" && rows.some((item) => item.missing)
+            ? "space toggles, enter confirms; none selected skips; missing tools are skipped"
+            : "space toggles, enter confirms; none selected skips this category",
         instructions: false,
       });
       if (prompted.cancelled) return null;
@@ -556,7 +596,7 @@ async function chooseProjectItems(catalog, project, {
       }
     }
   }
-  const selectedHarnesses = targets && new Set(targets.map((target) => target === "copilot" ? "github-copilot" : target));
+  const selectedHarnesses = targets && new Set(targets.map((target) => (target === "copilot" ? "github-copilot" : target)));
   for (const name of [...new Set(selected.tools)]) {
     const tool = catalog.tools.find((item) => item.name === name)?.tool;
     if (!tool?.harness) continue;
@@ -579,16 +619,21 @@ async function chooseProjectScope(project, { interactive, noProject, prompt } = 
   console.log("Adds selected tools, specialists, and project model/security settings.");
   const ask = prompt ?? (async (question) => (await import("prompts")).default(question));
   const answer = await askInstallChoice(ask, {
-    type: "select", name: "project-scope", message: `Set up ${name}?`,
+    type: "select",
+    name: "project-scope",
+    message: `Set up ${name}?`,
     choices: [
       { title: "Yes, set up this project (recommended)", value: true },
       { title: "No, user level only", value: false },
-    ], initial: 0, hint: "Enter sets up this project; choose No for user-level setup only.", instructions: false,
+    ],
+    initial: 0,
+    hint: "Enter sets up this project; choose No for user-level setup only.",
+    instructions: false,
   });
   return answer.cancelled ? null : !!answer.value;
 }
 
-const securityDigest = (value) => value === null ? null : createHash("sha256").update(value).digest("hex");
+const securityDigest = (value) => (value === null ? null : createHash("sha256").update(value).digest("hex"));
 async function optionalBytes(file) {
   return readSecurityBytes(file);
 }
@@ -609,12 +654,33 @@ async function readProjectLocalSandbox(file) {
 const PROJECT_CORE_NAMES = ["archie", "bob", "gard", "perry", "pipe", "pixie", "quinn", "scott", "spencer", "virgo"];
 function scopedSecurityManifest(ctx, root, targets = ["claude", "codex"]) {
   const codexEntries = PROJECT_CORE_NAMES.map((name) => ({
-    id: `project:file:.codex/agents/${name}.toml`, root: "project",
-    relative: `.codex/agents/${name}.toml`, kind: "file", owners: ["codex"], preserveModified: true,
+    id: `project:file:.codex/agents/${name}.toml`,
+    root: "project",
+    relative: `.codex/agents/${name}.toml`,
+    kind: "file",
+    owners: ["codex"],
+    preserveModified: true,
   }));
-  return new InstallManifest({ home: os.homedir(), roots: { project: root },
-    catalog: [{ id: "project:json:.claude/settings.json", root: "project", relative: ".claude/settings.json", kind: "json", owners: ["claude"], undo: undoSecurity, securityOwnership: projectSecurityOwnership }, ...codexEntries],
-    stateDir: projectStateDir(os.homedir(), root), targets, dryRun: ctx.dryRun, log: ctx.log });
+  return new InstallManifest({
+    home: os.homedir(),
+    roots: { project: root },
+    catalog: [
+      {
+        id: "project:json:.claude/settings.json",
+        root: "project",
+        relative: ".claude/settings.json",
+        kind: "json",
+        owners: ["claude"],
+        undo: undoSecurity,
+        securityOwnership: projectSecurityOwnership,
+      },
+      ...codexEntries,
+    ],
+    stateDir: projectStateDir(os.homedir(), root),
+    targets,
+    dryRun: ctx.dryRun,
+    log: ctx.log,
+  });
 }
 
 async function prepareSecurity(ctx, targets, { wireHooks = false, projectInScope = true } = {}) {
@@ -627,22 +693,61 @@ async function prepareSecurity(ctx, targets, { wireHooks = false, projectInScope
   const userSettings = parseSecuritySettings(globalBefore, "user Claude settings");
   const migration = wireHooks ? null : migrateClaudeHooks(userSettings, claudeHome());
   const globalSource = migration?.data ?? userSettings;
-  const globalPlan = { file: globalFile, before: globalBefore, migration, originalData: structuredClone(userSettings), sourceData: structuredClone(globalSource), ...compileNetworkSecurity(globalSource, evidence) };
+  const globalPlan = {
+    file: globalFile,
+    before: globalBefore,
+    migration,
+    originalData: structuredClone(userSettings),
+    sourceData: structuredClone(globalSource),
+    ...compileNetworkSecurity(globalSource, evidence),
+  };
   globalPlan.rows = globalPlan.changes.map((key) => {
     const current = key.split(".").reduce((value, part) => value?.[part], globalSource);
     const recommended = key.split(".").reduce((value, part) => value?.[part], globalPlan.data);
-    return { path: key, scope: "user", current: current ?? null, recommended, marker: current === undefined ? "+" : "->", reason: settingReason(key), answerKey: `user:${key}`, selectable: true };
+    return {
+      path: key,
+      scope: "user",
+      current: current ?? null,
+      recommended,
+      marker: current === undefined ? "+" : "->",
+      reason: settingReason(key),
+      answerKey: `user:${key}`,
+      selectable: true,
+    };
   });
-  if (migration?.removed.length) globalPlan.rows.push({ path: "hooks.legacyCanonkit", scope: "user", current: `${migration.removed.length} handlers`, recommended: "unregistered", marker: "->", reason: "legacy canonkit hook handlers are removed during native security setup", answerKey: "user:hooks.legacyCanonkit", selectable: true });
+  if (migration?.removed.length)
+    globalPlan.rows.push({
+      path: "hooks.legacyCanonkit",
+      scope: "user",
+      current: `${migration.removed.length} handlers`,
+      recommended: "unregistered",
+      marker: "->",
+      reason: "legacy canonkit hook handlers are removed during native security setup",
+      answerKey: "user:hooks.legacyCanonkit",
+      selectable: true,
+    });
   // Runtime read exceptions are only proposed here; the review step decides whether they are written.
-  const detected = evidence.sandboxCapability === "available-unverified" ? withModelsRead(detectRuntimeRoots({ cwd: root ?? process.cwd(), windowsRoots: readWindowsRoots() })) : undefined;
+  const detected =
+    evidence.sandboxCapability === "available-unverified"
+      ? withModelsRead(detectRuntimeRoots({ cwd: root ?? process.cwd(), windowsRoots: readWindowsRoots() }))
+      : undefined;
   globalPlan.runtimeReads = compileRuntimeReads(migration?.data ?? userSettings, evidence, { detected });
-  for (const root of globalPlan.runtimeReads.proposed) globalPlan.rows.push({
-    path: `sandbox.filesystem.allowRead:${root.item}`, scope: "user", current: null, recommended: root.item,
-    marker: "+", reason: `${root.label} needs this runtime read location`, answerKey: `runtime:${root.item}`, selectable: true,
-  });
+  for (const root of globalPlan.runtimeReads.proposed)
+    globalPlan.rows.push({
+      path: `sandbox.filesystem.allowRead:${root.item}`,
+      scope: "user",
+      current: null,
+      recommended: root.item,
+      marker: "+",
+      reason: `${root.label} needs this runtime read location`,
+      answerKey: `runtime:${root.item}`,
+      selectable: true,
+    });
   // The telemetry read is opt-in: kept off `rows` and `runtimeReads`, so no recommended path can apply it.
-  globalPlan.telemetryRead = compileTelemetryRead(migration?.data ?? userSettings, evidence, { claudeInstalled: true, symlinked: await telemetryReadSymlink() });
+  globalPlan.telemetryRead = compileTelemetryRead(migration?.data ?? userSettings, evidence, {
+    claudeInstalled: true,
+    symlinked: await telemetryReadSymlink(),
+  });
   if (migration?.removed.length) globalPlan.changes.push("hooks.legacyCanonkit");
   let project = null;
   if (root) {
@@ -656,17 +761,50 @@ async function prepareSecurity(ctx, targets, { wireHooks = false, projectInScope
     if (projectInScope) {
       const local = await readProjectLocalSandbox(localFile);
       const sourceData = migration?.data ?? settings;
-      project = { root, file, before, migration, originalData: structuredClone(settings), sourceData: structuredClone(sourceData), localFile, localSettings: local.settings, localSettingsKnown: local.known,
-        ...compileSecurity(sourceData, evidence, { userSettings, projectLocalSettings: local.settings, projectLocalSettingsKnown: local.known }) };
+      project = {
+        root,
+        file,
+        before,
+        migration,
+        originalData: structuredClone(settings),
+        sourceData: structuredClone(sourceData),
+        localFile,
+        localSettings: local.settings,
+        localSettingsKnown: local.known,
+        ...compileSecurity(sourceData, evidence, { userSettings, projectLocalSettings: local.settings, projectLocalSettingsKnown: local.known }),
+      };
       project.rows = project.rows.map((row) => ({ ...row, scope: "project", answerKey: `project:${row.path}` }));
       if (migration?.removed.length) {
         project.changes.push("hooks.legacyCanonkit");
-        project.rows.push({ path: "hooks.legacyCanonkit", scope: "project", current: `${migration.removed.length} handlers`, recommended: "unregistered", marker: "->", reason: "legacy canonkit hook handlers are removed during native security setup", answerKey: "project:hooks.legacyCanonkit", selectable: true });
+        project.rows.push({
+          path: "hooks.legacyCanonkit",
+          scope: "project",
+          current: `${migration.removed.length} handlers`,
+          recommended: "unregistered",
+          marker: "->",
+          reason: "legacy canonkit hook handlers are removed during native security setup",
+          answerKey: "project:hooks.legacyCanonkit",
+          selectable: true,
+        });
       }
     } else {
-      project = { root, file, before, migration: null, sourceData: structuredClone(settings), localFile, localSettings: {}, localSettingsKnown: true,
-        changes: [], gaps: [], weaker: [], rows: [], unapplied: [], notConfigured: true,
-        legacyLeft: migration?.removed ?? [] };
+      project = {
+        root,
+        file,
+        before,
+        migration: null,
+        sourceData: structuredClone(settings),
+        localFile,
+        localSettings: {},
+        localSettingsKnown: true,
+        changes: [],
+        gaps: [],
+        weaker: [],
+        rows: [],
+        unapplied: [],
+        notConfigured: true,
+        legacyLeft: migration?.removed ?? [],
+      };
     }
   }
   return { evidence, global: globalPlan, project };
@@ -676,7 +814,7 @@ const TELEMETRY_ANSWER = "telemetry:~/.claude/canonkit-activity";
 const TELEMETRY_SNIPPET = `  "sandbox": { "filesystem": { "allowRead": ["${TELEMETRY_READ_ITEM}"] } }`;
 const AUTO_APPROVAL = "sandbox.autoAllowBashIfSandboxed";
 const settingReason = (key) => SECURITY_SETTINGS.find((row) => row.key === key)?.reason ?? "";
-const fitMenuLine = (value, width = 78) => value.length <= width ? value : `${value.slice(0, width - 1)}…`;
+const fitMenuLine = (value, width = 78) => (value.length <= width ? value : `${value.slice(0, width - 1)}…`);
 const wrapText = (value, width = 78) => {
   const words = String(value).split(/\s+/).filter(Boolean);
   const lines = [];
@@ -684,7 +822,10 @@ const wrapText = (value, width = 78) => {
   for (const word of words) {
     if (!line) line = word;
     else if (`${line} ${word}`.length <= width) line += ` ${word}`;
-    else { lines.push(line); line = word; }
+    else {
+      lines.push(line);
+      line = word;
+    }
   }
   if (line) lines.push(line);
   return lines.join("\n");
@@ -742,7 +883,7 @@ function applySecurityAnswer(security, { securityAnswer = "default", selectedRow
       ...compiled.rows.map((row) => ({ ...row, scope: "project", answerKey: `project:${row.path}` })),
       ...(migrationRow ? [migrationRow] : []),
     ].filter(Boolean);
-    project.legacyLeft = migrationSelected ? [] : migration?.removed ?? [];
+    project.legacyLeft = migrationSelected ? [] : (migration?.removed ?? []);
   }
 
   const global = security.global;
@@ -761,7 +902,10 @@ function applySecurityAnswer(security, { securityAnswer = "default", selectedRow
   if (migrationSelected) global.changes.push("hooks.legacyCanonkit");
   const runtimeItems = (global.runtimeReads?.proposed ?? []).filter((root) => checked(global.rows.find((row) => row.answerKey === `runtime:${root.item}`)));
   if (runtimeItems.length) {
-    global.data = applyRuntimeReads(global.data, runtimeItems.map((root) => root.item));
+    global.data = applyRuntimeReads(
+      global.data,
+      runtimeItems.map((root) => root.item),
+    );
     if (!global.changes.includes("sandbox.filesystem.allowRead")) global.changes.push("sandbox.filesystem.allowRead");
   }
   // Opt-in only: the customize menu's own answer. Never through checked() (which "recommended" satisfies) and never by path.
@@ -774,37 +918,43 @@ function applySecurityAnswer(security, { securityAnswer = "default", selectedRow
 }
 
 function allSecurityRows(security) {
-  return [
-    ...(security?.global?.rows ?? []),
-    ...(security?.project?.rows ?? []),
-  ];
+  return [...(security?.global?.rows ?? []), ...(security?.project?.rows ?? [])];
 }
 
 /** Resolve a security answer using arrow-key menus; no writes happen here. */
 async function reviewSecurity(ctx, security, { interactive = false, securityAnswer, prompt } = {}) {
   if (!security) return { securityAnswer: "default", selectedRows: [] };
   const runtime = security.global.runtimeReads;
-  for (const item of runtime?.unhandled ?? []) ctx.log(`WARN security runtime-reads: ${item.item} (${item.label}) is not a known runtime location; no read exception was proposed for it`);
+  for (const item of runtime?.unhandled ?? [])
+    ctx.log(`WARN security runtime-reads: ${item.item} (${item.label}) is not a known runtime location; no read exception was proposed for it`);
   for (const entry of (security.project?.weaker ?? []).filter((item) => item.source === "local" && item.path !== AUTO_APPROVAL)) {
-    ctx.log(`WARN security project-local: ${entry.path} is ${entry.current} in this project's .claude/settings.local.json; set it to ${entry.recommended} there (${settingReason(entry.path)}). canonkit does not write that file`);
+    ctx.log(
+      `WARN security project-local: ${entry.path} is ${entry.current} in this project's .claude/settings.local.json; set it to ${entry.recommended} there (${settingReason(entry.path)}). canonkit does not write that file`,
+    );
   }
   const proposed = runtime?.proposed ?? [];
   const telemetry = security.global.telemetryRead;
   if (telemetry?.gaps.includes("telemetry-read-symlink")) {
-    ctx.log(`WARN security telemetry-read: not offered: ~/.claude or ${TELEMETRY_READ_ITEM} is a symbolic link or could not be checked, and the sandbox follows links, so the entry could expose the link target. To let sandboxed commands read it anyway, add this to sandbox.filesystem.allowRead in user Claude settings yourself:`);
+    ctx.log(
+      `WARN security telemetry-read: not offered: ~/.claude or ${TELEMETRY_READ_ITEM} is a symbolic link or could not be checked, and the sandbox follows links, so the entry could expose the link target. To let sandboxed commands read it anyway, add this to sandbox.filesystem.allowRead in user Claude settings yourself:`,
+    );
     ctx.log(TELEMETRY_SNIPPET);
   }
   // Every path that cannot ask (Yes, keep current, --recommended, --yes, no terminal, dry run) says how to opt in.
   const telemetryHint = () => {
     if (!telemetry?.proposed) return;
-    ctx.log(`RECOMMENDATION security telemetry-read: not added (opt-in, closed to sandboxed commands). To add it, choose "No, customize" in canonkit install, or put this in sandbox.filesystem.allowRead of user Claude settings:${telemetry.conditional ? ` (conditional on Claude >= ${SECURITY_VERSION_FLOORS.sandbox}, version not probed in dry run)` : ""}`);
+    ctx.log(
+      `RECOMMENDATION security telemetry-read: not added (opt-in, closed to sandboxed commands). To add it, choose "No, customize" in canonkit install, or put this in sandbox.filesystem.allowRead of user Claude settings:${telemetry.conditional ? ` (conditional on Claude >= ${SECURITY_VERSION_FLOORS.sandbox}, version not probed in dry run)` : ""}`,
+    );
     ctx.log(TELEMETRY_SNIPPET);
   };
   if (!interactive && !securityAnswer) {
     telemetryHint();
     if (proposed.length) {
       const snippet = `  "sandbox": { "filesystem": { "allowRead": ${JSON.stringify(proposed.map((root) => root.item))} } }`;
-      ctx.log(`RECOMMENDATION security runtime-reads: add these to sandbox.filesystem.allowRead in user Claude settings (${ctx.dryRun ? "dry run" : "no terminal"}: not written; use canonkit install --recommended to apply them${runtime.conditional ? `; conditional on Claude >= ${SECURITY_VERSION_FLOORS.sandbox}, version not probed in dry run` : ""}):`);
+      ctx.log(
+        `RECOMMENDATION security runtime-reads: add these to sandbox.filesystem.allowRead in user Claude settings (${ctx.dryRun ? "dry run" : "no terminal"}: not written; use canonkit install --recommended to apply them${runtime.conditional ? `; conditional on Claude >= ${SECURITY_VERSION_FLOORS.sandbox}, version not probed in dry run` : ""}):`,
+      );
       ctx.log(snippet);
     }
     return { securityAnswer: "default", selectedRows: [] };
@@ -819,7 +969,9 @@ async function reviewSecurity(ctx, security, { interactive = false, securityAnsw
       }
       if (proposed.length) {
         const snippet = `  "sandbox": { "filesystem": { "allowRead": ${JSON.stringify(proposed.map((root) => root.item))} } }`;
-        ctx.log("RECOMMENDATION security runtime-reads: kept current; user Claude settings unchanged. Add these detected paths to sandbox.filesystem.allowRead later:");
+        ctx.log(
+          "RECOMMENDATION security runtime-reads: kept current; user Claude settings unchanged. Add these detected paths to sandbox.filesystem.allowRead later:",
+        );
         ctx.log(snippet);
       }
     }
@@ -836,11 +988,15 @@ async function reviewSecurity(ctx, security, { interactive = false, securityAnsw
   let selectedRows = [];
   if (proposed.length) {
     const add = await answer({
-      type: "select", name: "security-runtime-reads", message: "Add detected runtime reads?",
+      type: "select",
+      name: "security-runtime-reads",
+      message: "Add detected runtime reads?",
       choices: [
         { title: "Yes, add them (recommended)", value: true },
         { title: "Keep current", value: false },
-      ], initial: 0, hint: "Enter adds the listed runtime reads",
+      ],
+      initial: 0,
+      hint: "Enter adds the listed runtime reads",
     });
     if (add) selectedRows.push(...proposed.map((root) => `runtime:${root.item}`));
   }
@@ -848,13 +1004,21 @@ async function reviewSecurity(ctx, security, { interactive = false, securityAnsw
     // Its own question, default off. The long text goes through ctx.log: menu messages are cut to one line.
     ctx.log(TELEMETRY_EXPOSURE);
     ctx.log("Alternative: run the dashboard from your own terminal, which needs no exception.");
-    const result = await askInstallChoice(ask, {
-      type: "select", name: "security-telemetry-read", message: `Let sandboxed commands read ${TELEMETRY_READ_ITEM}?`,
-      choices: [
-        { title: "Keep closed (recommended)", value: false },
-        { title: `Add ${TELEMETRY_READ_ITEM} to allowRead`, value: true },
-      ], initial: 0, hint: "Enter keeps it closed",
-    }, { report: false });
+    const result = await askInstallChoice(
+      ask,
+      {
+        type: "select",
+        name: "security-telemetry-read",
+        message: `Let sandboxed commands read ${TELEMETRY_READ_ITEM}?`,
+        choices: [
+          { title: "Keep closed (recommended)", value: false },
+          { title: `Add ${TELEMETRY_READ_ITEM} to allowRead`, value: true },
+        ],
+        initial: 0,
+        hint: "Enter keeps it closed",
+      },
+      { report: false },
+    );
     // Closed input declines; Ctrl-C aborts like every other security menu.
     if (result.cancelled && !result.eof) throw Object.assign(new Error(result.message), { code: "INSTALL_CANCELLED" });
     if (!result.cancelled && result.value === true) selectedRows.push(TELEMETRY_ANSWER);
@@ -867,8 +1031,11 @@ async function reviewSecurity(ctx, security, { interactive = false, securityAnsw
       selected: true,
     }));
     const selected = await answer({
-      type: "multiselect", name: "security-choices", message: "Security changes",
-      choices, hint: "Unchecked keeps current; unchecking any sandbox row keeps auto-approval off.",
+      type: "multiselect",
+      name: "security-choices",
+      message: "Security changes",
+      choices,
+      hint: "Unchecked keeps current; unchecking any sandbox row keeps auto-approval off.",
     });
     if (!Array.isArray(selected)) throw Object.assign(new Error("Input closed: nothing was installed."), { code: "INSTALL_INPUT_CLOSED" });
     selectedRows.push(...selected);
@@ -879,7 +1046,9 @@ async function reviewSecurity(ctx, security, { interactive = false, securityAnsw
     if (baseSandbox.some((row) => !checked.has(row.answerKey))) {
       checked.delete("project:sandbox.autoAllowBashIfSandboxed");
       selectedRows = [...checked];
-      ctx.log("WARN security coverage: auto-approval was not enabled because it requires the full sandbox profile; the selected sandbox settings leave the profile partial.");
+      ctx.log(
+        "WARN security coverage: auto-approval was not enabled because it requires the full sandbox profile; the selected sandbox settings leave the profile partial.",
+      );
     }
   }
   return { securityAnswer: "customize", selectedRows };
@@ -893,13 +1062,16 @@ async function applyClaudeUserPlan(ctx) {
   const plan = ctx.networkSecurityPlan;
   if (!plan?.changes.length) return;
   await safePath(plan.file);
-  if (securityDigest(await optionalBytes(plan.file)) !== securityDigest(plan.before)) throw new Error("Concurrent edit of user Claude settings; security configuration was preserved");
+  if (securityDigest(await optionalBytes(plan.file)) !== securityDigest(plan.before))
+    throw new Error("Concurrent edit of user Claude settings; security configuration was preserved");
   if (ctx.recommendedSetup) {
     const rows = (plan.rows ?? []).filter((row) => row.marker !== "=" && plan.changes.some((key) => row.path === key || row.path.startsWith(`${key}:`)));
     for (const row of rows) ctx.log(actionRowText(`${ctx.dryRun ? "would apply" : "Applying"} user security:`, row));
-    if (plan.telemetryApplied) ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} user Claude setting: sandbox.filesystem.allowRead += ${TELEMETRY_READ_ITEM}`);
+    if (plan.telemetryApplied)
+      ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} user Claude setting: sandbox.filesystem.allowRead += ${TELEMETRY_READ_ITEM}`);
   } else {
-    for (const key of plan.changes) ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} user Claude setting: ${key} (native modes and personal permissions preserved)`);
+    for (const key of plan.changes)
+      ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} user Claude setting: ${key} (native modes and personal permissions preserved)`);
   }
   await ctx.writeAtomic(plan.file, serializeSecurity(plan.data, plan.before?.toString("utf8")).toString("utf8"));
 }
@@ -910,12 +1082,18 @@ async function planInstall(ctx, options = {}) {
   // Every selected harness and both security stores are validated before a
   // manifest lock/recovery or any distribution write begins.
   if (options.wireHooks && targets.includes("claude")) await readSettingsForWiring(settingsPath());
-  if (options.wireHooks && targets.includes("codex")) { refuseUnquotableCodexPath(); await readCodexHooksForWiring(codexHooksPath()); }
-  if (options.wireHooks && targets.includes("opencode")) { await readOpencodeConfigForWiring(); if (!ctx.dryRun) refuseOpencodeBelow2(); }
+  if (options.wireHooks && targets.includes("codex")) {
+    refuseUnquotableCodexPath();
+    await readCodexHooksForWiring(codexHooksPath());
+  }
+  if (options.wireHooks && targets.includes("opencode")) {
+    await readOpencodeConfigForWiring();
+    if (!ctx.dryRun) refuseOpencodeBelow2();
+  }
   warnIgnoredCodexModel(ctx);
   const security = await prepareSecurity(ctx, targets, { ...options, projectInScope });
   const codexRoot = projectInScope && targets.includes("codex") ? await repositoryRoot() : null;
-  const projectRootForInstall = projectInScope ? security?.project?.root ?? codexRoot : null;
+  const projectRootForInstall = projectInScope ? (security?.project?.root ?? codexRoot) : null;
   const projectCodexChoices = projectInScope && codexRoot ? await readChoices(projectConfigPath(codexRoot), { project: true }) : null;
   const projectManifest = projectInScope && projectRootForInstall ? scopedSecurityManifest(ctx, projectRootForInstall, targets) : null;
   if (projectManifest) await projectManifest.load();
@@ -923,98 +1101,151 @@ async function planInstall(ctx, options = {}) {
     for (const spec of manifest.catalog.values()) if (spec.owners.some((owner) => targets.includes(owner))) await safePath(manifest.target(spec));
   }
   return {
-    targets, security, projectInScope, projectRootForInstall, projectCodexChoices, projectManifest,
-    close: async () => { await projectManifest?.close(); },
+    targets,
+    security,
+    projectInScope,
+    projectRootForInstall,
+    projectCodexChoices,
+    projectManifest,
+    close: async () => {
+      await projectManifest?.close();
+    },
     apply: async (securityDecision, { userModelChoices, userModelCatalog } = {}) => {
       applySecurityAnswer(security, securityDecision);
       const completed = [];
       try {
-    // Fixed order: global distribution, then the current repository receipt.
-    await ctx.manifest?.start();
-    await projectManifest?.start();
-    const configured = { ...ctx, networkSecurityPlan: security?.global, hookWiringRequested: options.wireHooks === true, recommendedSetup: !!userModelChoices };
-    if (security && !options.wireHooks) {
-      for (const [label, plan] of [["user", security.global], ["project", security.project]]) {
-        if (!plan?.migration) continue;
-        if (plan.migration.removed.length) {
-          if (securityDecision.securityAnswer === "keep") {
-            ctx.log(`WARN migration ${label}: ${plan.migration.removed.length} canonical canonkit hook handler(s) remain in ${label} settings; apply with canonkit install --recommended`);
-          } else {
-            ctx.log(`${ctx.dryRun ? "would unregister" : "Unregistering"} ${plan.migration.removed.length} canonical canonkit hook handlers in ${label} settings`);
+        // Fixed order: global distribution, then the current repository receipt.
+        await ctx.manifest?.start();
+        await projectManifest?.start();
+        const configured = {
+          ...ctx,
+          networkSecurityPlan: security?.global,
+          hookWiringRequested: options.wireHooks === true,
+          recommendedSetup: !!userModelChoices,
+        };
+        if (security && !options.wireHooks) {
+          for (const [label, plan] of [
+            ["user", security.global],
+            ["project", security.project],
+          ]) {
+            if (!plan?.migration) continue;
+            if (plan.migration.removed.length) {
+              if (securityDecision.securityAnswer === "keep") {
+                ctx.log(
+                  `WARN migration ${label}: ${plan.migration.removed.length} canonical canonkit hook handler(s) remain in ${label} settings; apply with canonkit install --recommended`,
+                );
+              } else {
+                ctx.log(
+                  `${ctx.dryRun ? "would unregister" : "Unregistering"} ${plan.migration.removed.length} canonical canonkit hook handlers in ${label} settings`,
+                );
+              }
+            }
+            for (const key of plan.migration.ambiguous)
+              ctx.log(`WARN migration ${label} ${key}: ambiguous canonkit command preserved; inspect /hooks manually`);
           }
+          await applyClaudeUserPlan(configured);
+          if (!ctx.dryRun && security.global.changes.length) completed.push("user Claude settings");
         }
-        for (const key of plan.migration.ambiguous) ctx.log(`WARN migration ${label} ${key}: ambiguous canonkit command preserved; inspect /hooks manually`);
-      }
-      await applyClaudeUserPlan(configured);
-      if (!ctx.dryRun && security.global.changes.length) completed.push("user Claude settings");
-    }
-    await installDistribution(configured, { ...options, userModelChoices, userModelCatalog });
-    if (projectManifest && targets.includes("codex")) {
-      await installProjectCodex(ctx, projectManifest, projectRootForInstall, projectCodexChoices, { userChoices: userModelChoices, catalog: userModelCatalog });
-    }
-    if (security) {
-      for (const gap of security.global.gaps) ctx.log(`WARN security network: ${gap}`);
-      const project = security.project;
-      if (!project) ctx.log("WARN security project: no project here; project security not set up, and user settings do not cover it");
-      else if (project.notConfigured) {
-        ctx.log(`WARN security project: not configured for this project (${project.root}); install again with project setup selected to apply it`);
-        if (project.legacyLeft?.length) ctx.log(`WARN migration project: this project still has ${project.legacyLeft.length} legacy canonkit hook handler(s); setting up this project during install removes them`);
-      }
-      else {
-        ctx.log(`Project security (${project.root}):`);
-        for (const key of project.changes) {
-          if (userModelChoices) {
-            const row = project.rows.find((item) => item.path === key);
-            if (row) ctx.log(actionRowText(`${ctx.dryRun ? "would apply" : "Applying"} project security:`, row));
-            else ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} project security: ${key}`);
-          } else ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} project security: ${key}`);
+        await installDistribution(configured, { ...options, userModelChoices, userModelCatalog });
+        if (projectManifest && targets.includes("codex")) {
+          await installProjectCodex(ctx, projectManifest, projectRootForInstall, projectCodexChoices, {
+            userChoices: userModelChoices,
+            catalog: userModelCatalog,
+          });
         }
-        for (const row of project.unapplied ?? []) {
-          const current = row.current === null ? "is not set" : `remains ${JSON.stringify(row.current)}`;
-          ctx.log(`RECOMMENDATION security: ${row.path} ${current}; ${row.reason}. Apply with canonkit install --recommended`);
+        if (security) {
+          for (const gap of security.global.gaps) ctx.log(`WARN security network: ${gap}`);
+          const project = security.project;
+          if (!project) ctx.log("WARN security project: no project here; project security not set up, and user settings do not cover it");
+          else if (project.notConfigured) {
+            ctx.log(`WARN security project: not configured for this project (${project.root}); install again with project setup selected to apply it`);
+            if (project.legacyLeft?.length)
+              ctx.log(
+                `WARN migration project: this project still has ${project.legacyLeft.length} legacy canonkit hook handler(s); setting up this project during install removes them`,
+              );
+          } else {
+            ctx.log(`Project security (${project.root}):`);
+            for (const key of project.changes) {
+              if (userModelChoices) {
+                const row = project.rows.find((item) => item.path === key);
+                if (row) ctx.log(actionRowText(`${ctx.dryRun ? "would apply" : "Applying"} project security:`, row));
+                else ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} project security: ${key}`);
+              } else ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} project security: ${key}`);
+            }
+            for (const row of project.unapplied ?? []) {
+              const current = row.current === null ? "is not set" : `remains ${JSON.stringify(row.current)}`;
+              ctx.log(`RECOMMENDATION security: ${row.path} ${current}; ${row.reason}. Apply with canonkit install --recommended`);
+            }
+            const hasAutoApprovalChoice =
+              project.data.sandbox?.autoAllowBashIfSandboxed !== undefined ||
+              project.localSettings.sandbox?.autoAllowBashIfSandboxed !== undefined ||
+              security.global.data.sandbox?.autoAllowBashIfSandboxed !== undefined;
+            const localSandbox = project.localSettings?.sandbox ?? {};
+            const localKeepsStrictProfile =
+              project.localSettingsKnown &&
+              localSandbox.enabled !== false &&
+              localSandbox.failIfUnavailable !== false &&
+              localSandbox.allowUnsandboxedCommands !== true;
+            if (
+              ctx.dryRun &&
+              localKeepsStrictProfile &&
+              !hasAutoApprovalChoice &&
+              project.environment?.versionEvidence === "not-probed-dry-run" &&
+              project.environment.platform !== "win32"
+            ) {
+              // A dry run deliberately does not probe Claude or infer sandbox
+              // support from PATH. Still show the conditional catalog row so the
+              // preview makes the recommended setting visible.
+              const conditional = rowText(
+                {
+                  label: "sandbox.autoAllowBashIfSandboxed",
+                  current: "unset",
+                  recommended: true,
+                  marker: "+",
+                },
+                { padded: false },
+              );
+              ctx.log(`would apply project security: ${conditional}`);
+              ctx.log(wrapText(`  (conditional on Claude >= ${SECURITY_VERSION_FLOORS.sandbox} and OS sandbox support; version not probed in dry run)`));
+            }
+            if (project.gaps.includes("sandbox-autoapproval-disabled-under-strict-profile")) {
+              const target =
+                project.localSettings.sandbox?.autoAllowBashIfSandboxed === false
+                  ? "this project's .claude/settings.local.json"
+                  : project.data.sandbox?.autoAllowBashIfSandboxed === false
+                    ? "this project's .claude/settings.json"
+                    : "user Claude settings";
+              ctx.log(
+                `RECOMMENDATION security approval: set sandbox.autoAllowBashIfSandboxed to true in ${target} for the strict sandbox profile; the explicit false was preserved.`,
+              );
+            }
+            await safePath(project.file);
+            if (securityDigest(await optionalBytes(project.file)) !== securityDigest(project.before))
+              throw new Error("Concurrent edit of project settings; security configuration was preserved");
+            if (project.changes.length) await projectManifest.write(project.file, serializeSecurity(project.data, project.before?.toString("utf8")));
+            if (!ctx.dryRun && project.changes.length) completed.push("project Claude settings");
+            for (const gap of project.gaps) {
+              if (gap === "sandbox-autoapproval-requires-full-sandbox-profile")
+                ctx.log("WARN security coverage: auto-approval was not enabled because it requires the full sandbox profile");
+              else ctx.log(`WARN security coverage: ${gap}`);
+            }
+          }
+          if (ctx.dryRun) ctx.log("Security version/runtime checks not executed in dry run; effective coverage unknown");
+          if (security.evidence.versionEvidence === "windows-binary-ignored")
+            ctx.log(
+              `WARN security claude: a Windows copy at ${plain(security.evidence.ignoredWindowsBinary)} was ignored (it reads Windows settings, not these), so its version is unknown and version-gated settings are not added or updated by this install (existing ones are kept); install Claude Code inside WSL and re-run`,
+            );
+          ctx.log("Check native permissions and security coverage: npx canonkit doctor");
         }
-        const hasAutoApprovalChoice = project.data.sandbox?.autoAllowBashIfSandboxed !== undefined
-          || project.localSettings.sandbox?.autoAllowBashIfSandboxed !== undefined
-          || security.global.data.sandbox?.autoAllowBashIfSandboxed !== undefined;
-        const localSandbox = project.localSettings?.sandbox ?? {};
-        const localKeepsStrictProfile = project.localSettingsKnown
-          && localSandbox.enabled !== false
-          && localSandbox.failIfUnavailable !== false
-          && localSandbox.allowUnsandboxedCommands !== true;
-        if (ctx.dryRun && localKeepsStrictProfile && !hasAutoApprovalChoice
-          && project.environment?.versionEvidence === "not-probed-dry-run"
-          && project.environment.platform !== "win32") {
-          // A dry run deliberately does not probe Claude or infer sandbox
-          // support from PATH. Still show the conditional catalog row so the
-          // preview makes the recommended setting visible.
-          const conditional = rowText({
-            label: "sandbox.autoAllowBashIfSandboxed", current: "unset", recommended: true, marker: "+",
-          }, { padded: false });
-          ctx.log(`would apply project security: ${conditional}`);
-          ctx.log(wrapText(`  (conditional on Claude >= ${SECURITY_VERSION_FLOORS.sandbox} and OS sandbox support; version not probed in dry run)`));
-        }
-        if (project.gaps.includes("sandbox-autoapproval-disabled-under-strict-profile")) {
-          const target = project.localSettings.sandbox?.autoAllowBashIfSandboxed === false ? "this project's .claude/settings.local.json"
-            : project.data.sandbox?.autoAllowBashIfSandboxed === false ? "this project's .claude/settings.json" : "user Claude settings";
-          ctx.log(`RECOMMENDATION security approval: set sandbox.autoAllowBashIfSandboxed to true in ${target} for the strict sandbox profile; the explicit false was preserved.`);
-        }
-        await safePath(project.file);
-        if (securityDigest(await optionalBytes(project.file)) !== securityDigest(project.before)) throw new Error("Concurrent edit of project settings; security configuration was preserved");
-        if (project.changes.length) await projectManifest.write(project.file, serializeSecurity(project.data, project.before?.toString("utf8")));
-        if (!ctx.dryRun && project.changes.length) completed.push("project Claude settings");
-        for (const gap of project.gaps) {
-          if (gap === "sandbox-autoapproval-requires-full-sandbox-profile") ctx.log("WARN security coverage: auto-approval was not enabled because it requires the full sandbox profile");
-          else ctx.log(`WARN security coverage: ${gap}`);
-        }
-      }
-      if (ctx.dryRun) ctx.log("Security version/runtime checks not executed in dry run; effective coverage unknown");
-      if (security.evidence.versionEvidence === "windows-binary-ignored") ctx.log(`WARN security claude: a Windows copy at ${plain(security.evidence.ignoredWindowsBinary)} was ignored (it reads Windows settings, not these), so its version is unknown and version-gated settings are not added or updated by this install (existing ones are kept); install Claude Code inside WSL and re-run`);
-      ctx.log("Check native permissions and security coverage: npx canonkit doctor");
-    }
       } catch (err) {
-        if (completed.length) ctx.log(`Partial installation: completed ${completed.join(" and ")}; later stages did not complete. Receipts and private snapshots remain; fix the reported condition and re-run install. Removed hook registrations were not restored.`);
+        if (completed.length)
+          ctx.log(
+            `Partial installation: completed ${completed.join(" and ")}; later stages did not complete. Receipts and private snapshots remain; fix the reported condition and re-run install. Removed hook registrations were not restored.`,
+          );
         throw err;
-      } finally { await projectManifest?.close(); }
+      } finally {
+        await projectManifest?.close();
+      }
     },
   };
 }
@@ -1039,13 +1270,8 @@ function printRecommendedSetup(ctx, modelPlan, security, projectInScope) {
   const allUserSecurityRows = security?.global?.rows ?? [];
   const allProjectSecurityRows = projectInScope ? (security?.project?.rows ?? []) : [];
   const securityComplete = allProjectSecurityRows.length > 0 && allProjectSecurityRows.every((row) => row.marker === "=");
-  const userRows = [
-    ...modelRows,
-    ...allUserSecurityRows.filter((row) => row.marker !== "=").map((row) => ({ ...row, label: row.path })),
-  ];
-  const projectRows = projectInScope
-    ? allProjectSecurityRows.filter((row) => row.marker !== "=").map((row) => ({ ...row, label: row.path }))
-    : [];
+  const userRows = [...modelRows, ...allUserSecurityRows.filter((row) => row.marker !== "=").map((row) => ({ ...row, label: row.path }))];
+  const projectRows = projectInScope ? allProjectSecurityRows.filter((row) => row.marker !== "=").map((row) => ({ ...row, label: row.path })) : [];
   const allRows = [...modelRows, ...allUserSecurityRows, ...allProjectSecurityRows];
   ctx.log(interactiveHeading("Recommended setup"));
   ctx.log("");
@@ -1055,8 +1281,7 @@ function printRecommendedSetup(ctx, modelPlan, security, projectInScope) {
   if (modelRows.length) {
     const labelWidth = Math.max(...modelRows.map((row) => row.label.length));
     for (const row of modelRows) ctx.log(`  ${rowText({ ...row, label: row.label.padEnd(labelWidth) }, { limit: 76 })}`);
-  }
-  else ctx.log("  no model changes");
+  } else ctx.log("  no model changes");
   ctx.log("");
   ctx.log("USER · Security");
   const userSecurityRows = userRows.filter((row) => !modelRows.includes(row));
@@ -1128,7 +1353,11 @@ function printInstallSummary(ctx, { targets, projectItems, projectInScope, model
   ctx.log(interactiveHeading("Review installation"));
   ctx.log("");
   ctx.log("USER");
-  ctx.log(fitMenuLine(`  Harnesses: ${targets.map((target) => ({ claude: "Claude Code", codex: "Codex", opencode: "OpenCode", copilot: "GitHub Copilot" })[target]).join(", ")}`));
+  ctx.log(
+    fitMenuLine(
+      `  Harnesses: ${targets.map((target) => ({ claude: "Claude Code", codex: "Codex", opencode: "OpenCode", copilot: "GitHub Copilot" })[target]).join(", ")}`,
+    ),
+  );
   let legendPrinted = false;
   const printLegend = () => {
     if (!legendPrinted) ctx.log(`  ${LEGEND}`);
@@ -1144,15 +1373,18 @@ function printInstallSummary(ctx, { targets, projectItems, projectInScope, model
   }
   const userSecurity = security?.global?.rows ?? [];
   const selected = new Set(securityDecision?.selectedRows ?? []);
-  const visibleUserSecurity = setupAnswer === "keep" ? [] : userSecurity.filter((row) =>
-    setupAnswer === "recommended" || setupAnswer === "default" || selected.has(row.answerKey) || selected.has(row.path));
+  const visibleUserSecurity =
+    setupAnswer === "keep"
+      ? []
+      : userSecurity.filter((row) => setupAnswer === "recommended" || setupAnswer === "default" || selected.has(row.answerKey) || selected.has(row.path));
   if (setupAnswer === "keep") ctx.log("  Security: unchanged (kept current)");
   else if (setupAnswer === "recommended" && userSecurity.length && userSecurity.every((row) => row.marker === "=")) ctx.log("  Security: unchanged");
   else if (visibleUserSecurity.length) {
     printLegend();
     for (const row of visibleUserSecurity) ctx.log(fitMenuLine(`  ${rowText({ ...row, label: row.path }, { limit: 76 })}`));
   } else if (!modelPlan?.rows.length) ctx.log("  Models: unchanged");
-  if (setupAnswer === "customize" && selected.has(TELEMETRY_ANSWER)) ctx.log(`  + sandbox.filesystem.allowRead: ${TELEMETRY_READ_ITEM} (sandboxed commands can read your activity history)`);
+  if (setupAnswer === "customize" && selected.has(TELEMETRY_ANSWER))
+    ctx.log(`  + sandbox.filesystem.allowRead: ${TELEMETRY_READ_ITEM} (sandboxed commands can read your activity history)`);
 
   ctx.log("");
   ctx.log("PROJECT");
@@ -1163,15 +1395,16 @@ function printInstallSummary(ctx, { targets, projectItems, projectInScope, model
     else ctx.log("  No project items selected");
     if (projectItems?.skippedTools?.length) ctx.log(fitMenuLine(`  Skipped (not installed): ${projectItems.skippedTools.join(", ")}`));
     const projectSecurity = security?.project?.rows ?? [];
-    const visibleProjectSecurity = setupAnswer === "keep" ? [] : projectSecurity.filter((row) =>
-      setupAnswer === "recommended" || setupAnswer === "default" || selected.has(row.answerKey) || selected.has(row.path));
+    const visibleProjectSecurity =
+      setupAnswer === "keep"
+        ? []
+        : projectSecurity.filter((row) => setupAnswer === "recommended" || setupAnswer === "default" || selected.has(row.answerKey) || selected.has(row.path));
     if (setupAnswer === "keep") ctx.log("  Security: unchanged (kept current)");
     else if (setupAnswer === "recommended" && projectSecurity.length && projectSecurity.every((row) => row.marker === "=")) ctx.log("  Security: unchanged");
     else if (visibleProjectSecurity.length) {
       printLegend();
       for (const row of visibleProjectSecurity) ctx.log(fitMenuLine(`  ${rowText({ ...row, label: row.path }, { limit: 76 })}`));
-    }
-    else if (security?.project?.notConfigured) ctx.log("  Security: not set up");
+    } else if (security?.project?.notConfigured) ctx.log("  Security: not set up");
     else ctx.log("  No project security changes");
   }
   ctx.log("");
@@ -1232,11 +1465,9 @@ async function installDistribution(ctx, options = {}) {
   // User-level agents follow the user's choices only: a project's choices
   // reach them through dispatch parameters, never by rewriting them here.
   // Read before any write, so a file this version cannot trust stops the install.
-  const userChoices = claude || codex ? options.userModelChoices ?? await readChoices(userConfigPath()) : null;
+  const userChoices = claude || codex ? (options.userModelChoices ?? (await readChoices(userConfigPath()))) : null;
   if (!options.userModelChoices) await discoverModels(ctx, targets);
-  const codexCatalog = codex
-    ? options.userModelCatalog ?? await readCatalog(catalogPath()).catch(() => null)
-    : null;
+  const codexCatalog = codex ? (options.userModelCatalog ?? (await readCatalog(catalogPath()).catch(() => null))) : null;
 
   // Claude Code reads ~/.claude/agents only; no verified harness reads
   // ~/.agents/<agent>.md, so install no longer writes it (doctor warns on leftovers).
@@ -1255,7 +1486,10 @@ async function installDistribution(ctx, options = {}) {
     for (const agent of specialists(agents)) {
       const stray = path.join(dest, `${agent.name}.md`);
       if (existsSync(stray)) {
-        if (ctx.manifest) { ctx.log(`  preserved untracked user-level specialist: ${stray}`); continue; }
+        if (ctx.manifest) {
+          ctx.log(`  preserved untracked user-level specialist: ${stray}`);
+          continue;
+        }
         await ctx.remove(stray);
         ctx.log(`  removed specialist left at user level: ${agent.name}.md`);
       }
@@ -1330,7 +1564,10 @@ async function installCodex(ctx, agents, dest, { userChoices, record } = {}) {
   for (const agent of specialists(agents)) {
     const stray = path.join(dest, `${agent.name}.toml`);
     if (existsSync(stray)) {
-      if (ctx.manifest) { ctx.log(`  preserved untracked user-level specialist: ${stray}`); continue; }
+      if (ctx.manifest) {
+        ctx.log(`  preserved untracked user-level specialist: ${stray}`);
+        continue;
+      }
       await ctx.remove(stray);
       ctx.log(`  removed specialist left at user level: ${agent.name}.toml`);
     }
@@ -1352,26 +1589,33 @@ async function installCodex(ctx, agents, dest, { userChoices, record } = {}) {
 
 async function installProjectCodex(ctx, manifest, root, project, { userChoices, catalog } = {}) {
   const agents = core(await readAgents());
-  const user = userChoices ?? await readChoices(userConfigPath());
-  const record = (catalog ?? await readCatalog(catalogPath()).catch(() => null))?.harnesses?.codex;
+  const user = userChoices ?? (await readChoices(userConfigPath()));
+  const record = (catalog ?? (await readCatalog(catalogPath()).catch(() => null)))?.harnesses?.codex;
   for (const agent of agents) {
     const file = path.join(root, ".codex", "agents", `${agent.name}.toml`);
     const relative = path.relative(root, file);
-    if (!relative || relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative)) throw new Error("Project Codex destination escapes repository root");
+    if (!relative || relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative))
+      throw new Error("Project Codex destination escapes repository root");
     await safePath(file);
     const spec = manifest.byPath.get(path.resolve(file));
     if (!spec) throw new Error(`Uncatalogued project Codex agent: ${agent.name}`);
     const userChoice = codexChoiceFor(agent, { user }, record, ctx);
     const projectChoice = codexChoiceFor(agent, { user, project }, record, ctx);
     const desired = project && (userChoice.model !== projectChoice.model || userChoice.effort !== projectChoice.effort);
-    if (!desired) { await manifest.retire(file); continue; }
+    if (!desired) {
+      await manifest.retire(file);
+      continue;
+    }
     const receipt = manifest.data.entries[spec.id];
     if (existsSync(file) && !receipt) {
       ctx.log(`WARN preexisting project Codex agent preserved: ${file}`);
       continue;
     }
     if (receipt) {
-      const bytes = await readFile(file).catch((err) => { if (err.code === "ENOENT") return null; throw err; });
+      const bytes = await readFile(file).catch((err) => {
+        if (err.code === "ENOENT") return null;
+        throw err;
+      });
       if (bytes && createHash("sha256").update(bytes).digest("hex") !== receipt.hash) {
         await manifest.retire(file);
         continue;
@@ -1388,7 +1632,15 @@ async function olderCopies(dest, agents, ext) {
   const entries = existsSync(dest) ? await readdir(dest, { withFileTypes: true }) : [];
   return entries
     .filter((e) => e.isFile() && !owned.has(e.name) && !e.name.startsWith("."))
-    .filter((e) => agents.some((a) => e.name.toLowerCase().replace(/\.[^.]+$/, "").split(/[^a-z0-9]+/).includes(a.name)));
+    .filter((e) =>
+      agents.some((a) =>
+        e.name
+          .toLowerCase()
+          .replace(/\.[^.]+$/, "")
+          .split(/[^a-z0-9]+/)
+          .includes(a.name),
+      ),
+    );
 }
 
 // OpenCode's global config folder: $XDG_CONFIG_HOME/opencode, else
@@ -1411,7 +1663,10 @@ async function installOpencode(ctx, agents, dest) {
   for (const agent of specialists(agents)) {
     const stray = path.join(dest, `${agent.name}.md`);
     if (existsSync(stray)) {
-      if (ctx.manifest) { ctx.log(`  preserved untracked user-level specialist: ${stray}`); continue; }
+      if (ctx.manifest) {
+        ctx.log(`  preserved untracked user-level specialist: ${stray}`);
+        continue;
+      }
       await ctx.remove(stray);
       ctx.log(`  removed specialist left at user level: ${agent.name}.md`);
     }
@@ -1437,7 +1692,10 @@ async function installCopilot(ctx, agents, dest) {
   for (const agent of specialists(agents)) {
     const stray = path.join(dest, `${agent.name}.agent.md`);
     if (existsSync(stray)) {
-      if (ctx.manifest) { ctx.log(`  preserved untracked user-level specialist: ${stray}`); continue; }
+      if (ctx.manifest) {
+        ctx.log(`  preserved untracked user-level specialist: ${stray}`);
+        continue;
+      }
       await ctx.remove(stray);
       ctx.log(`  removed specialist left at user level: ${agent.name}.agent.md`);
     }
@@ -1512,9 +1770,7 @@ require('./canonkit-hook.js').run();
 // would read as edited by hand: never refreshed, never removed.
 const SHIPPED_FORWARDERS = [];
 const forwarderFor = (current) =>
-  current.includes(FORWARDER_MARK) && current.includes(".run()") && !SHIPPED_FORWARDERS.includes(current)
-    ? current
-    : HOOK_FORWARDER;
+  current.includes(FORWARDER_MARK) && current.includes(".run()") && !SHIPPED_FORWARDERS.includes(current) ? current : HOOK_FORWARDER;
 // The hook rotates its log at 2 MB. A merged log is split so the live file starts
 // well under that: otherwise the first append rotates all of it out of the file
 // the Stop gate reads, current session included.
@@ -1602,13 +1858,23 @@ async function mergeLegacyLog(ctx, oldLog, newLog) {
   }
   const live = path.join(newLog, "events.jsonl");
   const rotated = `${live}.1`;
-  const text = (f) => { try { return readRegularText(f); } catch { return ""; } };
+  const text = (f) => {
+    try {
+      return readRegularText(f);
+    } catch {
+      return "";
+    }
+  };
   const hadRotated = existsSync(rotated);
   const prevRotated = text(rotated);
   try {
     const before = text(live);
     const lines = [path.join(staging, "events.jsonl.1"), path.join(staging, "events.jsonl"), rotated]
-      .map(text).concat(before).join("\n").split("\n").filter((l) => l.trim());
+      .map(text)
+      .concat(before)
+      .join("\n")
+      .split("\n")
+      .filter((l) => l.trim());
     let cut = lines.length;
     for (let bytes = 0; cut > 0 && bytes + Buffer.byteLength(lines[cut - 1]) + 1 <= LOG_TAIL_BYTES; cut--) {
       bytes += Buffer.byteLength(lines[cut - 1]) + 1;
@@ -1625,8 +1891,14 @@ async function mergeLegacyLog(ctx, oldLog, newLog) {
     try {
       if (hadRotated) await ctx.writeAtomic(rotated, prevRotated);
       else await ctx.remove(rotated);
-    } catch { /* best effort */ }
-    try { await ctx.move(staging, oldLog); } catch { /* left at .merging */ }
+    } catch {
+      /* best effort */
+    }
+    try {
+      await ctx.move(staging, oldLog);
+    } catch {
+      /* left at .merging */
+    }
     return [`could not merge ~/.claude/${LEGACY.log} into canonkit-activity (${err.code ?? err.message}); re-run install.`];
   }
   try {
@@ -1723,7 +1995,9 @@ function retireForwarder(ctx, claudeDir, file, content, planned) {
     ]);
   }
   if (ctx.manifest) {
-    return keep([`kept ${shown}: other projects cannot be enumerated. Point their .claude/settings.json at canonkit-hook.js, then delete the forwarder manually.`]);
+    return keep([
+      `kept ${shown}: other projects cannot be enumerated. Point their .claude/settings.json at canonkit-hook.js, then delete the forwarder manually.`,
+    ]);
   }
   if (ctx.dryRun) return keep([`would remove ${shown}: no settings file in sight runs it any more.`]);
   return {
@@ -1739,7 +2013,11 @@ function retireForwarder(ctx, claudeDir, file, content, planned) {
 // Raw text, not parsed: a settings file that is not valid JSON can still run the hook.
 function settingsMention(claudeDir, name) {
   return ["settings.json", "settings.local.json"].some((f) => {
-    try { return readRegularText(path.join(claudeDir, f)).includes(name); } catch { return false; }
+    try {
+      return readRegularText(path.join(claudeDir, f)).includes(name);
+    } catch {
+      return false;
+    }
   });
 }
 
@@ -1782,12 +2060,15 @@ const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 function wiringGaps(hooks, file) {
   const covers = (entry, tool) => {
     if (!entry.matcher || entry.matcher === "*") return true;
-    try { return new RegExp(`^(?:${entry.matcher})$`).test(tool); } catch { return false; }
+    try {
+      return new RegExp(`^(?:${entry.matcher})$`).test(tool);
+    } catch {
+      return false;
+    }
   };
   const gaps = [];
   for (const [event, matcher] of Object.entries(HOOK_EVENTS[file])) {
-    const own = (Array.isArray(hooks[event]) ? hooks[event] : [])
-      .filter((e) => isObject(e) && JSON.stringify(e.hooks ?? []).includes(file));
+    const own = (Array.isArray(hooks[event]) ? hooks[event] : []).filter((e) => isObject(e) && JSON.stringify(e.hooks ?? []).includes(file));
     const covered = own.length > 0 && (!matcher || matcher.split("|").every((tool) => own.some((e) => covers(e, tool))));
     if (!covered) gaps.push([event, matcher]);
   }
@@ -1832,7 +2113,7 @@ async function reportHookWiring(ctx, dest, files) {
   }
   ctx.log("  These hooks are optional; native approvals remain authoritative. To opt in explicitly (backup first):");
   ctx.log("    npx canonkit install --wire-hooks");
-  ctx.log("  or add under \"hooks\" in settings.json yourself:");
+  ctx.log('  or add under "hooks" in settings.json yourself:');
   ctx.log("  If an entry already exists, update its matcher instead of adding a duplicate hook.");
   for (const [file, event, matcher] of missing) {
     const entry = `{ ${matcher ? `"matcher": "${matcher}", ` : ""}"hooks": [{ "type": "command", "command": "node ${slash(path.join(dest, file))}" }] }`;
@@ -1852,10 +2133,13 @@ const readSettingsForWiring = (file) => readHooksFileForWiring(file, "~/.claude/
 async function readHooksFileForWiring(file, label) {
   if (!existsSync(file)) return { text: null, data: {} };
   const text = (await readSecurityBytes(file)).toString("utf8");
-  const refuse = (why) =>
-    new Error(`Refusing --wire-hooks: ${label} ${why}. Nothing was written; fix it, then re-run.`);
+  const refuse = (why) => new Error(`Refusing --wire-hooks: ${label} ${why}. Nothing was written; fix it, then re-run.`);
   let data;
-  try { data = JSON.parse(readSettingsText(text)); } catch { throw refuse("is not valid JSON"); }
+  try {
+    data = JSON.parse(readSettingsText(text));
+  } catch {
+    throw refuse("is not valid JSON");
+  }
   if (!isObject(data)) throw refuse("is not a JSON object");
   if (data.hooks !== undefined) {
     if (!isObject(data.hooks)) throw refuse('has a "hooks" that is not an object');
@@ -1895,9 +2179,11 @@ function wireSettings(data, command) {
   const canonical = (h) => ({ ...h, type: "command", command });
 
   for (const [event, entries] of Object.entries(hooks)) {
-    entries.forEach((entry, i) => entriesOf(entry).forEach((h, j) => {
-      if (mentionsHook(h) && !isOurHook(h)) wrappers.push(`hooks.${event}[${i}].hooks[${j}]`);
-    }));
+    entries.forEach((entry, i) =>
+      entriesOf(entry).forEach((h, j) => {
+        if (mentionsHook(h) && !isOurHook(h)) wrappers.push(`hooks.${event}[${i}].hooks[${j}]`);
+      }),
+    );
   }
 
   const required = HOOK_EVENTS[HOOK];
@@ -1970,7 +2256,8 @@ function serializeSettings(data, original) {
 async function wireHooks(ctx, dest) {
   const file = settingsPath();
   const { text, data } = await readSettingsForWiring(file);
-  if (ctx.networkSecurityPlan && securityDigest(text === null ? null : Buffer.from(text)) !== securityDigest(ctx.networkSecurityPlan.before)) throw new Error("Concurrent edit of user Claude settings; wiring was preserved");
+  if (ctx.networkSecurityPlan && securityDigest(text === null ? null : Buffer.from(text)) !== securityDigest(ctx.networkSecurityPlan.before))
+    throw new Error("Concurrent edit of user Claude settings; wiring was preserved");
   const command = `node "${slash(path.join(dest, HOOK))}"`;
   const { data: wired, changes, wrappers } = wireSettings(ctx.networkSecurityPlan?.data ?? data, command);
   changes.push(...(ctx.networkSecurityPlan?.changes ?? []).map((key) => `${key}: restrictive user-scope setting applied`));
@@ -2023,7 +2310,9 @@ const readCodexHooksForWiring = (file) => readHooksFileForWiring(file, tilde(fil
 function refuseUnquotableCodexPath() {
   const dir = slash(codexHooksDir());
   if (/["$`]/.test(dir)) {
-    throw new Error(`Refusing --wire-hooks: the Codex hook path ${dir} holds ", $ or a backtick, which the shell Codex runs it through would expand. Nothing was written; set CODEX_HOME to a plain path, then re-run.`);
+    throw new Error(
+      `Refusing --wire-hooks: the Codex hook path ${dir} holds ", $ or a backtick, which the shell Codex runs it through would expand. Nothing was written; set CODEX_HOME to a plain path, then re-run.`,
+    );
   }
 }
 
@@ -2065,11 +2354,16 @@ function wireCodexHooks(data, command) {
       group.matcher = CODEX_MATCHER;
       changes.push(`hooks.PreToolUse[${i}]: matcher set to ${CODEX_MATCHER}`);
     } else {
-      notes.push(`hooks.PreToolUse[${i}]: shared with other hooks, so its matcher is left as is — give ${CODEX_ADAPTER} a group of its own with matcher ${CODEX_MATCHER}`);
+      notes.push(
+        `hooks.PreToolUse[${i}]: shared with other hooks, so its matcher is left as is — give ${CODEX_ADAPTER} a group of its own with matcher ${CODEX_MATCHER}`,
+      );
     }
   }
   for (const [g, h] of mine) {
-    if (g !== i || h !== j) notes.push(`hooks.PreToolUse[${g}].hooks[${h}]: a second ${CODEX_ADAPTER} hook, left in place (removing it would shift the trust of the hooks after it) — remove it yourself`);
+    if (g !== i || h !== j)
+      notes.push(
+        `hooks.PreToolUse[${g}].hooks[${h}]: a second ${CODEX_ADAPTER} hook, left in place (removing it would shift the trust of the hooks after it) — remove it yourself`,
+      );
   }
   return { data: out, changes, notes };
 }
@@ -2136,8 +2430,7 @@ const ruleText = (r) => `${r.action} "${r.resource}" ${r.effect}`;
 // A rule that can decide a shell call: action `shell`, `*`, or a glob matching
 // shell. Its resource is not compared: telling whether `git *` or `npm *`
 // overlaps `git commit *` is pattern against pattern.
-const decidesShell = (e) =>
-  isObject(e) && typeof e.action === "string" && new RegExp(`^${e.action.split("*").map(esc).join(".*")}$`).test("shell");
+const decidesShell = (e) => isObject(e) && typeof e.action === "string" && new RegExp(`^${e.action.split("*").map(esc).join(".*")}$`).test("shell");
 const isDeny = (e) => isObject(e) && e.effect === "deny";
 
 /**
@@ -2203,12 +2496,19 @@ async function readOpencodeConfigForWiring() {
   const label = tilde(file);
   const refuse = (why, fix = "fix it, then re-run") => new Error(`Refusing --wire-hooks: ${why}. Nothing was written; ${fix}.`);
   if (existsSync(jsonc)) {
-    throw refuse(`${tilde(jsonc)} exists, and its comments would not survive a rewrite`, `move its settings into ${label} and re-run, or add these at the end of its "permissions" yourself: ${OPENCODE_ASKS.map((r) => JSON.stringify(r)).join(", ")}`);
+    throw refuse(
+      `${tilde(jsonc)} exists, and its comments would not survive a rewrite`,
+      `move its settings into ${label} and re-run, or add these at the end of its "permissions" yourself: ${OPENCODE_ASKS.map((r) => JSON.stringify(r)).join(", ")}`,
+    );
   }
   if (!existsSync(file)) return { text: null, data: {} };
   const text = await readFile(file, "utf8");
   let data;
-  try { data = JSON.parse(text.replace(/^﻿/, "")); } catch { throw refuse(`${label} is not plain JSON (comments or a trailing comma?)`); }
+  try {
+    data = JSON.parse(text.replace(/^﻿/, ""));
+  } catch {
+    throw refuse(`${label} is not plain JSON (comments or a trailing comma?)`);
+  }
   if (!isObject(data)) throw refuse(`${label} is not a JSON object`);
   if (data.permissions !== undefined) {
     if (!Array.isArray(data.permissions)) throw refuse(`${label} has a "permissions" that is not an array`);
@@ -2221,7 +2521,8 @@ async function readOpencodeConfigForWiring() {
 // run: wiring it there would be a gate that looks installed and is off. A
 // version that cannot be read refuses for the same reason.
 function refuseOpencodeBelow2() {
-  const refuse = (why, fix) => new Error(`Refusing --wire-hooks: ${why}, and the canonkit plugin runs only in OpenCode 2 or later. Nothing was written; ${fix}, then re-run.`);
+  const refuse = (why, fix) =>
+    new Error(`Refusing --wire-hooks: ${why}, and the canonkit plugin runs only in OpenCode 2 or later. Nothing was written; ${fix}, then re-run.`);
   // PATH entries inside the folder install runs from are skipped (npx puts
   // <cwd>/node_modules/.bin first, where a planted binary would sit). Run from
   // home, that would skip %APPDATA%\npm and ~/.local/bin too, so there only
@@ -2234,7 +2535,11 @@ function refuseOpencodeBelow2() {
   const abs = resolveBin("opencode", { cwd: root, windowsRoots });
   if (!abs) {
     const windows = windowsOnlyHits("opencode", { cwd: root, windowsRoots });
-    if (windows.length) throw refuse(`opencode was found only on the Windows side (${plain(windows[0])}) and is not run through WSL interop, so its version cannot be checked`, "run it inside WSL with a Linux-side install of OpenCode 2 or later");
+    if (windows.length)
+      throw refuse(
+        `opencode was found only on the Windows side (${plain(windows[0])}) and is not run through WSL interop, so its version cannot be checked`,
+        "run it inside WSL with a Linux-side install of OpenCode 2 or later",
+      );
     throw refuse("opencode is not on PATH, so its version cannot be checked", "install OpenCode 2 or put it on PATH");
   }
   const version = binVersion(abs, { project: root, windowsRoots });
@@ -2308,27 +2613,46 @@ async function syncClaudeRouting(ctx, { existingOnly = false } = {}) {
       const combined = {};
       let disabled = false;
       for (const file of [settingsPath(), path.join(claudeHome(), "settings.local.json")]) {
-        const bytes = ctx.hookWiringRequested === false && file === settingsPath() && ctx.networkSecurityPlan ? serializeSecurity(ctx.networkSecurityPlan.data) : await optionalBytes(file);
+        const bytes =
+          ctx.hookWiringRequested === false && file === settingsPath() && ctx.networkSecurityPlan
+            ? serializeSecurity(ctx.networkSecurityPlan.data)
+            : await optionalBytes(file);
         if (bytes === null) continue;
         const data = JSON.parse(readSettingsText(bytes));
         disabled ||= data.disableAllHooks === true;
-        for (const [event, groups] of Object.entries(isObject(data.hooks) ? data.hooks : {})) if (Array.isArray(groups)) combined[event] = [...(combined[event] ?? []), ...groups];
+        for (const [event, groups] of Object.entries(isObject(data.hooks) ? data.hooks : {}))
+          if (Array.isArray(groups)) combined[event] = [...(combined[event] ?? []), ...groups];
       }
-      const canonical = Object.fromEntries(Object.entries(combined).map(([event, groups]) => [event,
-        groups.map((group) => ({ ...group, hooks: Array.isArray(group?.hooks) ? group.hooks.filter((hook) => isCanonicalClaudeHook(hook, claudeHome())) : [] }))]));
-      registered = !disabled && wiringGaps(canonical, HOOK).length === 0 && (await optionalBytes(path.join(claudeHome(), "hooks", HOOK)))?.equals(await readFile(path.join(HOOKS_DIR, HOOK)));
-    } catch { registered = false; }
+      const canonical = Object.fromEntries(
+        Object.entries(combined).map(([event, groups]) => [
+          event,
+          groups.map((group) => ({
+            ...group,
+            hooks: Array.isArray(group?.hooks) ? group.hooks.filter((hook) => isCanonicalClaudeHook(hook, claudeHome())) : [],
+          })),
+        ]),
+      );
+      registered =
+        !disabled &&
+        wiringGaps(canonical, HOOK).length === 0 &&
+        (await optionalBytes(path.join(claudeHome(), "hooks", HOOK)))?.equals(await readFile(path.join(HOOKS_DIR, HOOK)));
+    } catch {
+      registered = false;
+    }
   }
   const rendered = renderRoutingBlock(await readOwned(source), registered);
   if (existingOnly) {
     // Retiring stale claims is narrower than reference distribution: preserve
     // every byte outside the existing block, including BOM and mixed EOLs.
     const marked = applyBlock("", rendered, ROUTING).text;
-    const block = removeManagedBlock(Buffer.from(toEol(marked, usesCrlf(existing.toString("utf8")))) , ROUTING).block;
+    const block = removeManagedBlock(Buffer.from(toEol(marked, usesCrlf(existing.toString("utf8")))), ROUTING).block;
     const start = existing.indexOf(Buffer.from(ROUTING[0]));
     const next = Buffer.concat([existing.subarray(0, start), block, existing.subarray(start + existingBlock.length)]);
     if (next.equals(existing)) await ctx.manifest?.observe(claudeMd);
-    else { await ctx.write(claudeMd, next); ctx.log(`Refreshed existing Claude hook claims in ${claudeMd}`); }
+    else {
+      await ctx.write(claudeMd, next);
+      ctx.log(`Refreshed existing Claude hook claims in ${claudeMd}`);
+    }
     return;
   }
   await syncBlock(source, claudeMd, ROUTING, ctx, rendered);
@@ -2427,10 +2751,16 @@ async function installSkills(ctx, targets = DEFAULT_TARGETS) {
 async function refuseEmptyFileAsDirectory(dirs) {
   for (const dir of dirs) {
     let info;
-    try { info = await lstat(dir); } catch { continue; }
+    try {
+      info = await lstat(dir);
+    } catch {
+      continue;
+    }
     const kind = directoryBlocker(info);
-    if (kind === "device") throw new Error(`${plain(dir)} is write-protected by the Claude Code sandbox. Run this command from your own terminal; nothing was written.`);
-    if (kind === "empty") throw new Error(`${plain(dir)} is an empty file, but a directory is needed there. Delete it and run this command again; nothing was written.`);
+    if (kind === "device")
+      throw new Error(`${plain(dir)} is write-protected by the Claude Code sandbox. Run this command from your own terminal; nothing was written.`);
+    if (kind === "empty")
+      throw new Error(`${plain(dir)} is an empty file, but a directory is needed there. Delete it and run this command again; nothing was written.`);
   }
 }
 
@@ -2441,10 +2771,7 @@ async function addSpecialists(ctx, names, options = {}) {
   const project = process.cwd();
 
   if (path.resolve(project) === PACKAGE_ROOT) {
-    throw new Error(
-      "Refusing: this is canonkit itself, the source of truth.\n" +
-        "Run this from the project that should receive the specialists.",
-    );
+    throw new Error("Refusing: this is canonkit itself, the source of truth.\n" + "Run this from the project that should receive the specialists.");
   }
 
   const known = new Map(specialists(agents).map((a) => [a.name, a]));
@@ -2467,7 +2794,9 @@ async function addSpecialists(ctx, names, options = {}) {
   // on top of the user's. "The project" for choices is the repository root,
   // the same one `models show` and the orchestrate skill read.
   const choicesRoot = remove ? null : await projectRoot(project);
-  const layers = remove ? null : { user: await readChoices(userConfigPath()), project: choicesRoot ? await readChoices(projectConfigPath(choicesRoot), { project: true }) : null };
+  const layers = remove
+    ? null
+    : { user: await readChoices(userConfigPath()), project: choicesRoot ? await readChoices(projectConfigPath(choicesRoot), { project: true }) : null };
   const codexRecord = remove ? null : (await readCatalog(catalogPath()).catch(() => null))?.harnesses?.codex;
   const agentsDir = path.join(project, ".claude", "agents");
   const codexDir = path.join(project, ".codex", "agents");
@@ -2536,10 +2865,15 @@ async function changeProject(ctx, names, options = {}) {
   }
   const packs = names.filter((name) => STACK_PACK_IDS.includes(name));
   const selected = names.filter((name) => known.has(name));
-  if (!packs.length) { await addSpecialists(ctx, selected, options); return 0; }
+  if (!packs.length) {
+    await addSpecialists(ctx, selected, options);
+    return 0;
+  }
   return new StackPackStore({ dryRun: ctx.dryRun, log: ctx.log }).change(packs, {
     remove: options.remove,
-    before: async () => { if (selected.length) await addSpecialists(ctx, selected, options); },
+    before: async () => {
+      if (selected.length) await addSpecialists(ctx, selected, options);
+    },
   });
 }
 
@@ -2549,9 +2883,7 @@ async function changeProject(ctx, names, options = {}) {
  */
 async function rebuildProjectBlock(ctx, project, agents, agentsDir, projected = null) {
   const summary = await summaries();
-  const installed = specialists(agents).filter((a) =>
-    projected ? projected.has(a.name) : existsSync(path.join(agentsDir, `${a.name}.md`)),
-  );
+  const installed = specialists(agents).filter((a) => (projected ? projected.has(a.name) : existsSync(path.join(agentsDir, `${a.name}.md`))));
   const target = path.join(project, "AGENTS.md");
   const raw = readProjectAgents(project);
 
@@ -2564,9 +2896,7 @@ async function rebuildProjectBlock(ctx, project, agents, agentsDir, projected = 
   }
 
   const label = { veto: "veto", blocks: "blocks", none: "no veto" };
-  const entries = installed
-    .map((a) => `- **${a.name}** (${label[a.authority]}) — ${summary.get(a.name) ?? "specialist."}`)
-    .join("\n");
+  const entries = installed.map((a) => `- **${a.name}** (${label[a.authority]}) — ${summary.get(a.name) ?? "specialist."}`).join("\n");
   const body = `# Project subagents
 
 Besides the core team (see ~/AGENTS.md), this project installs the specialists below.
@@ -2612,9 +2942,7 @@ function replaceProjectBlock(raw, markers, body) {
   }
 
   const managed = `${start}\n${body.trim()}\n${end}`;
-  const lf = had
-    ? original.replace(inPlace, () => managed)
-    : (original.trim() ? `${original.replace(/\s+$/, "")}\n\n` : "") + managed + "\n";
+  const lf = had ? original.replace(inPlace, () => managed) : (original.trim() ? `${original.replace(/\s+$/, "")}\n\n` : "") + managed + "\n";
   return { text: toEol(lf, crlf), had };
 }
 
@@ -2634,9 +2962,13 @@ async function readInstallCatalog({ project = realpathSync.native(process.cwd())
   const toolExecOptions = toolExec();
   const toolRows = [...tools.values()].map((tool) => {
     const abs = resolveBin(tool.bin, { cwd: project, ...toolExecOptions });
-    const state = !abs ? "not on PATH"
-      : checkToolVersions && !dryRun ? `installed ${binVersion(abs, { project, env: toolEnv(tool), ...toolExecOptions }) ?? "?"}`
-        : dryRun && checkToolVersions ? "not checked" : "installed (version not checked)";
+    const state = !abs
+      ? "not on PATH"
+      : checkToolVersions && !dryRun
+        ? `installed ${binVersion(abs, { project, env: toolEnv(tool), ...toolExecOptions }) ?? "?"}`
+        : dryRun && checkToolVersions
+          ? "not checked"
+          : "installed (version not checked)";
     return { name: tool.name, description: tool.rules[0] ?? "", state, missing: !abs, active: active.has(tool.name), tool };
   });
   const specialistRows = specialists(agents).map((agent) => {
@@ -2697,20 +3029,34 @@ async function list(ctx) {
  * hook module, and the installed hook is only syntax-checked.
  */
 async function securityDiagnosis() {
-  const rows = [], add = (status, check, detail) => rows.push({ status, check, detail, more: [] });
+  const rows = [],
+    add = (status, check, detail) => rows.push({ status, check, detail, more: [] });
   let root = null;
-  try { root = await repositoryRoot(); }
-  catch { add("FAIL", "security project", "unknown: unsafe or invalid project root"); }
+  try {
+    root = await repositoryRoot();
+  } catch {
+    add("FAIL", "security project", "unknown: unsafe or invalid project root");
+  }
   const evidence = await collectEnvironment({ cwd: root ?? process.cwd(), windowsRoots: readWindowsRoots() });
-  add("OK", "security environment", `detected ${evidence.platform}, WSL ${evidence.wsl}, container ${evidence.container}; sandbox capability ${evidence.sandboxCapability}; runtime unknown`);
+  add(
+    "OK",
+    "security environment",
+    `detected ${evidence.platform}, WSL ${evidence.wsl}, container ${evidence.container}; sandbox capability ${evidence.sandboxCapability}; runtime unknown`,
+  );
   const sources = [];
   for (const [label, file] of [
-    ["user", settingsPath()], ["user-local", path.join(claudeHome(), "settings.local.json")],
-    ...(root ? [["project", path.join(root, ".claude", "settings.json")], ["project-local", path.join(root, ".claude", "settings.local.json")]] : []),
+    ["user", settingsPath()],
+    ["user-local", path.join(claudeHome(), "settings.local.json")],
+    ...(root
+      ? [
+          ["project", path.join(root, ".claude", "settings.json")],
+          ["project-local", path.join(root, ".claude", "settings.local.json")],
+        ]
+      : []),
   ]) {
     try {
       // Doctor only: inside the sandbox the placeholder is /dev/null (char device 1:3) over the real 0-byte file.
-      const devNull = label === "project-local" && await isSandboxNullPlaceholder(file);
+      const devNull = label === "project-local" && (await isSandboxNullPlaceholder(file));
       if (!devNull) await safePath(file);
       const bytes = devNull ? Buffer.alloc(0) : await optionalBytes(file);
       // Doctor only: the sandbox's 0-byte placeholder for settings.local.json is not a broken config.
@@ -2720,20 +3066,36 @@ async function securityDiagnosis() {
         continue;
       }
       sources.push({ label, data: bytes === null ? null : parseSecuritySettings(bytes, label) });
+    } catch {
+      sources.push({ label, error: true });
     }
-    catch { sources.push({ label, error: true }); }
   }
-  add("WARN", "security claude version", evidence.versionEvidence === "windows-binary-ignored"
-    ? `unknown; a Windows copy at ${plain(evidence.ignoredWindowsBinary)} was ignored (it reads Windows settings, not these); no authenticated session or boundary test was started`
-    : `${evidence.claudeVersion ?? "unknown"}; ${evidence.versionEvidence}; no authenticated session or boundary test was started`);
+  add(
+    "WARN",
+    "security claude version",
+    evidence.versionEvidence === "windows-binary-ignored"
+      ? `unknown; a Windows copy at ${plain(evidence.ignoredWindowsBinary)} was ignored (it reads Windows settings, not these); no authenticated session or boundary test was started`
+      : `${evidence.claudeVersion ?? "unknown"}; ${evidence.versionEvidence}; no authenticated session or boundary test was started`,
+  );
   // allowRead items canonkit appended (per the user receipt) are not review-worthy exceptions.
   let ownedAllowRead = [];
   try {
-    const receipt = new InstallManifest({ home: os.homedir(), ...await installCatalog(await readAgents()), targets: ["claude"], dryRun: true });
-    if (await receipt.load()) ownedAllowRead = trustedOwnedAllowRead(receipt.data.entries["claude:json:settings.json"]?.securityChanges?.["sandbox.filesystem.allowRead"]?.appendedItems);
-  } catch { /* an unreadable receipt is reported by the tracked-policy check below */ }
-  for (const detail of assessClaude(sources, evidence, { ownedAllowRead })) add(detail.status, `security claude ${detail.control}`, `${detail.coverage}: ${detail.detail}`);
-  const profile = evidence.platform === "win32" ? "native-windows-partial" : evidence.sandboxCapability === "available-unverified" ? "sandbox-configured-runtime-unverified" : "available-file-controls-partial";
+    const receipt = new InstallManifest({ home: os.homedir(), ...(await installCatalog(await readAgents())), targets: ["claude"], dryRun: true });
+    if (await receipt.load())
+      ownedAllowRead = trustedOwnedAllowRead(
+        receipt.data.entries["claude:json:settings.json"]?.securityChanges?.["sandbox.filesystem.allowRead"]?.appendedItems,
+      );
+  } catch {
+    /* an unreadable receipt is reported by the tracked-policy check below */
+  }
+  for (const detail of assessClaude(sources, evidence, { ownedAllowRead }))
+    add(detail.status, `security claude ${detail.control}`, `${detail.coverage}: ${detail.detail}`);
+  const profile =
+    evidence.platform === "win32"
+      ? "native-windows-partial"
+      : evidence.sandboxCapability === "available-unverified"
+        ? "sandbox-configured-runtime-unverified"
+        : "available-file-controls-partial";
   add("WARN", "security claude desired-profile", `partial: ${profile}; configured keys do not establish effective session containment`);
   const user = sources.find((source) => source.label === "user");
   const project = sources.find((source) => source.label === "project");
@@ -2745,13 +3107,30 @@ async function securityDiagnosis() {
       projectLocalSettingsKnown: !projectLocal?.error,
     });
     for (const row of desired.rows.filter((item) => item.current === null && item.marker === "+")) {
-      add("WARN", "security claude desired-controls", `partial: ${row.path} is not set in effective project settings; ${row.reason}. Apply with canonkit install --recommended`);
+      add(
+        "WARN",
+        "security claude desired-controls",
+        `partial: ${row.path} is not set in effective project settings; ${row.reason}. Apply with canonkit install --recommended`,
+      );
     }
-    if (desired.changes.length) add("WARN", "security claude desired-controls", `partial: supported project controls pending: ${desired.changes.join(", ")}; run canonkit install --claude from this project`);
+    if (desired.changes.length)
+      add(
+        "WARN",
+        "security claude desired-controls",
+        `partial: supported project controls pending: ${desired.changes.join(", ")}; run canonkit install --claude from this project`,
+      );
     if (desired.gaps.includes("sandbox-autoapproval-disabled-under-strict-profile")) {
-      const target = projectLocal?.data?.sandbox?.autoAllowBashIfSandboxed === false ? "this project's .claude/settings.local.json"
-        : project?.data?.sandbox?.autoAllowBashIfSandboxed === false ? "this project's .claude/settings.json" : "user Claude settings";
-      add("WARN", "security claude approval-recommendation", `partial: sandbox.autoAllowBashIfSandboxed is explicitly false with the strict sandbox profile; set it to true in ${target} if desired; canonkit install offers this change from a terminal. Doctor did not edit settings`);
+      const target =
+        projectLocal?.data?.sandbox?.autoAllowBashIfSandboxed === false
+          ? "this project's .claude/settings.local.json"
+          : project?.data?.sandbox?.autoAllowBashIfSandboxed === false
+            ? "this project's .claude/settings.json"
+            : "user Claude settings";
+      add(
+        "WARN",
+        "security claude approval-recommendation",
+        `partial: sandbox.autoAllowBashIfSandboxed is explicitly false with the strict sandbox profile; set it to true in ${target} if desired; canonkit install offers this change from a terminal. Doctor did not edit settings`,
+      );
     }
   }
   const userSources = sources.filter((source) => ["user", "user-local"].includes(source.label));
@@ -2759,28 +3138,78 @@ async function securityDiagnosis() {
     // A non-array value stays raw so compileRuntimeReads flags it ambiguous (flatMap would wrap a string into a valid-looking entry).
     const rawReads = userSources.map((source) => source.data?.sandbox?.filesystem?.allowRead).filter((value) => value != null);
     const allowRead = rawReads.find((value) => !Array.isArray(value)) ?? rawReads.flat();
-    const detected = evidence.sandboxCapability === "available-unverified" ? withModelsRead(detectRuntimeRoots({ cwd: root ?? process.cwd(), windowsRoots: readWindowsRoots() })) : undefined;
+    const detected =
+      evidence.sandboxCapability === "available-unverified"
+        ? withModelsRead(detectRuntimeRoots({ cwd: root ?? process.cwd(), windowsRoots: readWindowsRoots() }))
+        : undefined;
     const runtime = compileRuntimeReads({ sandbox: { filesystem: { allowRead } } }, evidence, { detected });
     // This warning is a hint when any loaded scope enables sandboxing; settings precedence is left to the install flow.
-    if (runtime.proposed.some((entry) => entry.item === MODELS_READ_ITEM) && sources.some((source) => source.data?.sandbox?.enabled === true)) add("WARN", "security claude models-file", `partial: ${MODELS_READ_ITEM} is not in sandbox.filesystem.allowRead of user settings; sandboxed canonkit models show would report "inherit" for every agent instead of your choices. Re-run canonkit install from a terminal. Doctor did not edit settings`);
-    for (const item of runtime.proposed.filter((entry) => entry.item !== MODELS_READ_ITEM)) add("WARN", "security claude runtime-reads", `partial: ${item.item} (${item.label}) is not covered by sandbox.filesystem.allowRead in user settings; sandboxed commands may not find it. Add it, e.g. "sandbox": { "filesystem": { "allowRead": ["${item.item}"] } }, or run canonkit install from a terminal. Doctor did not edit settings`);
-    for (const entry of runtime.broad) add("WARN", "security claude runtime-reads", `partial: a sandbox.filesystem.allowRead entry (${entry}) covers the whole home directory, so shell reads of home are reopened and shell read coverage stays partial; replace it with the specific runtime folders`);
+    if (runtime.proposed.some((entry) => entry.item === MODELS_READ_ITEM) && sources.some((source) => source.data?.sandbox?.enabled === true))
+      add(
+        "WARN",
+        "security claude models-file",
+        `partial: ${MODELS_READ_ITEM} is not in sandbox.filesystem.allowRead of user settings; sandboxed canonkit models show would report "inherit" for every agent instead of your choices. Re-run canonkit install from a terminal. Doctor did not edit settings`,
+      );
+    for (const item of runtime.proposed.filter((entry) => entry.item !== MODELS_READ_ITEM))
+      add(
+        "WARN",
+        "security claude runtime-reads",
+        `partial: ${item.item} (${item.label}) is not covered by sandbox.filesystem.allowRead in user settings; sandboxed commands may not find it. Add it, e.g. "sandbox": { "filesystem": { "allowRead": ["${item.item}"] } }, or run canonkit install from a terminal. Doctor did not edit settings`,
+      );
+    for (const entry of runtime.broad)
+      add(
+        "WARN",
+        "security claude runtime-reads",
+        `partial: a sandbox.filesystem.allowRead entry (${entry}) covers the whole home directory, so shell reads of home are reopened and shell read coverage stays partial; replace it with the specific runtime folders`,
+      );
     const uncoveredRuntime = runtime.proposed.filter((entry) => entry.item !== MODELS_READ_ITEM);
-    if (runtime.covered.length && !uncoveredRuntime.length && !runtime.broad.length) add("OK", "security claude runtime-reads", `configured: ${runtime.covered.map((item) => item.item).join(", ")} covered by sandbox.filesystem.allowRead in user settings`);
+    if (runtime.covered.length && !uncoveredRuntime.length && !runtime.broad.length)
+      add(
+        "OK",
+        "security claude runtime-reads",
+        `configured: ${runtime.covered.map((item) => item.item).join(", ")} covered by sandbox.filesystem.allowRead in user settings`,
+      );
     // Informational and always OK: leaving the folder closed is a valid choice. Silent unless the sandbox is on and canonkit is installed for Claude.
-    const claudeInstalled = existsSync(path.join(claudeHome(), "canonkit-dashboard")) || userSources.some((source) =>
-      Object.values(isObject(source.data?.hooks) ? source.data.hooks : {}).flat().some((group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => isCanonicalClaudeHook(hook, claudeHome()))));
+    const claudeInstalled =
+      existsSync(path.join(claudeHome(), "canonkit-dashboard")) ||
+      userSources.some((source) =>
+        Object.values(isObject(source.data?.hooks) ? source.data.hooks : {})
+          .flat()
+          .some((group) => Array.isArray(group?.hooks) && group.hooks.some((hook) => isCanonicalClaudeHook(hook, claudeHome()))),
+      );
     if (claudeInstalled && sources.some((source) => source.data?.sandbox?.enabled === true)) {
-      const telemetry = compileTelemetryRead({ sandbox: { filesystem: { allowRead } } }, evidence, { claudeInstalled, symlinked: await telemetryReadSymlink() });
-      if (telemetry.covered) add("OK", "security claude telemetry-read", `${TELEMETRY_READ_ITEM} is readable by sandboxed commands. The history holds session IDs, project names, agent names and the paths of files that gates flagged (see docs/telemetry.md)`);
-      else if (telemetry.proposed) add("OK", "security claude telemetry-read", `${TELEMETRY_READ_ITEM} is closed to sandboxed commands (opt-in, by choice). ${TELEMETRY_EXPOSURE} The customize review of canonkit install offers it; doctor did not edit settings`);
+      const telemetry = compileTelemetryRead({ sandbox: { filesystem: { allowRead } } }, evidence, {
+        claudeInstalled,
+        symlinked: await telemetryReadSymlink(),
+      });
+      if (telemetry.covered)
+        add(
+          "OK",
+          "security claude telemetry-read",
+          `${TELEMETRY_READ_ITEM} is readable by sandboxed commands. The history holds session IDs, project names, agent names and the paths of files that gates flagged (see docs/telemetry.md)`,
+        );
+      else if (telemetry.proposed)
+        add(
+          "OK",
+          "security claude telemetry-read",
+          `${TELEMETRY_READ_ITEM} is closed to sandboxed commands (opt-in, by choice). ${TELEMETRY_EXPOSURE} The customize review of canonkit install offers it; doctor did not edit settings`,
+        );
     }
   }
-  if (evidence.container === "indicated") add("WARN", "security container", "unknown: exposed mounts, privilege, host sockets and egress have not been verified; a container marker is not containment evidence");
-  add("WARN", "security remediation", "partial: reapply supported native controls with canonkit install --claude from the project; update Claude for newer controls. Optional WSL2 or a validated container can provide a stronger shell boundary after separate preparation and verification; no provisioning or direct-launch interception is performed");
+  if (evidence.container === "indicated")
+    add(
+      "WARN",
+      "security container",
+      "unknown: exposed mounts, privilege, host sockets and egress have not been verified; a container marker is not containment evidence",
+    );
+  add(
+    "WARN",
+    "security remediation",
+    "partial: reapply supported native controls with canonkit install --claude from the project; update Claude for newer controls. Optional WSL2 or a validated container can provide a stronger shell boundary after separate preparation and verification; no provisioning or direct-launch interception is performed",
+  );
   const checkTracked = async (receipt, id, label) => {
     try {
-      if (!await receipt.load()) return;
+      if (!(await receipt.load())) return;
       const entry = receipt.data.entries[id];
       if (!entry?.afterSnapshot || !entry.securityChanges) return;
       receipt.target(entry);
@@ -2800,29 +3229,55 @@ async function securityDiagnosis() {
           continue;
         }
         if (get(installed, keys) !== record.afterValue) throw new Error("Ownership evidence does not match");
-        if (get(source?.data, keys) !== record.afterValue) add("FAIL", "security claude tracked-policy", `partial: tracked ${label} setting ${key} is missing or changed; re-run canonkit install${label === "project" ? " from this project" : ""}`);
+        if (get(source?.data, keys) !== record.afterValue)
+          add(
+            "FAIL",
+            "security claude tracked-policy",
+            `partial: tracked ${label} setting ${key} is missing or changed; re-run canonkit install${label === "project" ? " from this project" : ""}`,
+          );
       }
-    } catch { add("FAIL", "security receipt", `unknown: ${label} receipt or private evidence cannot be validated; no repair performed`); }
+    } catch {
+      add("FAIL", "security receipt", `unknown: ${label} receipt or private evidence cannot be validated; no repair performed`);
+    }
   };
   const globalCatalog = await installCatalog(await readAgents());
   await checkTracked(new InstallManifest({ home: os.homedir(), ...globalCatalog, targets: ["claude"], dryRun: true }), "claude:json:settings.json", "user");
-  if (!root) add("WARN", "security project", "unavailable: not inside a project (Git repository); run canonkit install from the project you want to set up. User settings are checked separately");
+  if (!root)
+    add(
+      "WARN",
+      "security project",
+      "unavailable: not inside a project (Git repository); run canonkit install from the project you want to set up. User settings are checked separately",
+    );
   else {
     // Read provenance without starting/recovering a store or creating locks.
     const receipt = scopedSecurityManifest({ dryRun: true, log: () => {} }, root);
     const hasReceipt = await receipt.load();
     if (!hasReceipt || !receipt.data?.entries["project:json:.claude/settings.json"]) {
-      add("WARN", "security project", `not configured for this project; user settings do not cover it (${root}). Run canonkit install --claude from this project to set it up`);
+      add(
+        "WARN",
+        "security project",
+        `not configured for this project; user settings do not cover it (${root}). Run canonkit install --claude from this project to set it up`,
+      );
     }
     await checkTracked(receipt, "project:json:.claude/settings.json", "project");
   }
-  const readConfig = async (file) => { try { await safePath(file); const bytes = await optionalBytes(file); return bytes?.toString("utf8") ?? null; } catch { return undefined; } };
+  const readConfig = async (file) => {
+    try {
+      await safePath(file);
+      const bytes = await optionalBytes(file);
+      return bytes?.toString("utf8") ?? null;
+    } catch {
+      return undefined;
+    }
+  };
   const codex = await readConfig(path.join(codexHome(), "config.toml"));
   const codexSummary = codex === undefined ? { coverage: "unknown", detail: "configuration inaccessible; no enforcement changed" } : inspectCodex(codex);
   add("WARN", "security codex", `${codexSummary.coverage}: ${codexSummary.detail}`);
   const ocJsonc = path.join(opencodeDir(), "opencode.jsonc");
-  const isJsonc = existsSync(ocJsonc), opencode = await readConfig(isJsonc ? ocJsonc : opencodeConfigPath());
-  const ocSummary = opencode === undefined ? { coverage: "unknown", detail: "configuration inaccessible; no enforcement changed" } : inspectOpencode(opencode, isJsonc);
+  const isJsonc = existsSync(ocJsonc),
+    opencode = await readConfig(isJsonc ? ocJsonc : opencodeConfigPath());
+  const ocSummary =
+    opencode === undefined ? { coverage: "unknown", detail: "configuration inaccessible; no enforcement changed" } : inspectOpencode(opencode, isJsonc);
   add("WARN", "security opencode", `${ocSummary.coverage}: ${ocSummary.detail}`);
   return rows;
 }
@@ -2833,15 +3288,26 @@ async function doctor({ verbose = false } = {}) {
   const results = [];
   // `scope: "project"` marks a row about the current project; no scope means user level.
   const add = (status, check, detail, more = [], scope) => results.push({ status, check, detail, more, ...(scope ? { scope } : {}) });
-  const text = (p) => { try { return toLf(readRegularSync(p).toString("utf8")); } catch { return null; } };
+  const text = (p) => {
+    try {
+      return toLf(readRegularSync(p).toString("utf8"));
+    } catch {
+      return null;
+    }
+  };
 
   // agents: every core agent in ~/.claude/agents, matching what install would
   // write now (this package's agent plus the user's model choices). A choices
   // file doctor cannot read is reported by the models check below.
   const agents = core(await readAgents());
   let userChoices;
-  try { userChoices = await readChoices(userConfigPath(home)); } catch { userChoices = undefined; }
-  const missing = [], stale = [];
+  try {
+    userChoices = await readChoices(userConfigPath(home));
+  } catch {
+    userChoices = undefined;
+  }
+  const missing = [],
+    stale = [];
   for (const a of agents) {
     const x = text(path.join(claudeDir, "agents", `${a.name}.md`));
     if (x === null) missing.push(a.name);
@@ -2859,7 +3325,11 @@ async function doctor({ verbose = false } = {}) {
   // Install removes the byte-identical ones; doctor reports what is left.
   const leftovers = agents.filter((a) => text(path.join(home, ".agents", `${a.name}.md`)) !== null).map((a) => a.name);
   if (leftovers.length) {
-    add("WARN", "agents leftovers", `~/.agents has core-named copies: ${leftovers.join(", ")} — not read by any harness; npx canonkit install removes the byte-identical ones`);
+    add(
+      "WARN",
+      "agents leftovers",
+      `~/.agents has core-named copies: ${leftovers.join(", ")} — not read by any harness; npx canonkit install removes the byte-identical ones`,
+    );
   }
 
   // opencode agents: checked only where OpenCode was installed for, which is
@@ -2888,7 +3358,10 @@ async function doctor({ verbose = false } = {}) {
   }
 
   // reference: the managed blocks the team's rules live in.
-  const blocks = [[path.join(home, "AGENTS.md"), ROSTER], [path.join(claudeDir, "CLAUDE.md"), ROUTING]];
+  const blocks = [
+    [path.join(home, "AGENTS.md"), ROSTER],
+    [path.join(claudeDir, "CLAUDE.md"), ROUTING],
+  ];
   const noBlock = blocks.filter(([f, [start, end]]) => !(text(f)?.includes(start) && text(f)?.includes(end))).map(([f]) => tilde(f));
   if (noBlock.length) add("FAIL", "reference", `no managed block in ${noBlock.join(", ")} — run npx canonkit reference`);
   else add("OK", "reference", "managed blocks in ~/AGENTS.md and ~/.claude/CLAUDE.md");
@@ -2908,7 +3381,18 @@ async function doctor({ verbose = false } = {}) {
     }
     const check = spawnSync(process.execPath, ["--check", hookFile], { encoding: "utf8" });
     if (check.status === 0) add("OK", "hook syntax", "node --check passes");
-    else add("FAIL", "hook syntax", `node --check fails: ${(/^\w*Error\b.*$/m.exec(check.stderr ?? "") ?? [String(check.stderr ?? check.error).trim().split("\n")[0]])[0]}`);
+    else
+      add(
+        "FAIL",
+        "hook syntax",
+        `node --check fails: ${
+          (/^\w*Error\b.*$/m.exec(check.stderr ?? "") ?? [
+            String(check.stderr ?? check.error)
+              .trim()
+              .split("\n")[0],
+          ])[0]
+        }`,
+      );
   }
 
   // hook wiring: registered per event with its matcher. settings.local.json is
@@ -2922,13 +3406,20 @@ async function doctor({ verbose = false } = {}) {
     if (f === "settings.local.json" && raw === "") continue; // empty: a sandbox placeholder, nothing wired
     anySettings = true;
     let parsed;
-    try { parsed = JSON.parse(readSettingsText(raw)); } catch { bad.push(f); continue; }
+    try {
+      parsed = JSON.parse(readSettingsText(raw));
+    } catch {
+      bad.push(f);
+      continue;
+    }
     for (const [event, entries] of Object.entries(isObject(parsed?.hooks) ? parsed.hooks : {})) {
       if (Array.isArray(entries)) hooks[event] = [...(hooks[event] ?? []), ...entries];
     }
   }
   const gaps = wiringGaps(hooks, HOOK);
-  const claudeHooksActive = Object.values(hooks).flat().some((group) => Array.isArray(group?.hooks) && group.hooks.some(mentionsHook));
+  const claudeHooksActive = Object.values(hooks)
+    .flat()
+    .some((group) => Array.isArray(group?.hooks) && group.hooks.some(mentionsHook));
   if (bad.length) {
     add("FAIL", "hook wiring", `${bad.map((f) => `~/.claude/${f}`).join(", ")} is not valid JSON: the runtime cannot read its hooks`);
   } else if (!claudeHooksActive) {
@@ -2945,31 +3436,50 @@ async function doctor({ verbose = false } = {}) {
   // not text: the files are copies, and any difference is not this package's code.
   const codexDir = codexHooksDir();
   if (existsSync(codexDir)) {
-    const bytes = (p) => { try { return readRegularSync(p); } catch { return null; } };
-    const cxMissing = [], cxStale = [];
+    const bytes = (p) => {
+      try {
+        return readRegularSync(p);
+      } catch {
+        return null;
+      }
+    };
+    const cxMissing = [],
+      cxStale = [];
     for (const f of HOOK_FILES.codex) {
       const b = bytes(path.join(codexDir, f));
       if (b === null) cxMissing.push(f);
       else if (!b.equals(readFileSync(path.join(HOOKS_DIR, f)))) cxStale.push(f);
     }
     const where = tilde(codexDir);
-    if (cxMissing.length) add("FAIL", "codex hook files", `missing from ${where}: ${cxMissing.join(", ")} — Codex lets every call through; run npx canonkit install --codex`);
-    else if (cxStale.length) add("FAIL", "codex hook files", `differ from this package's in ${where}: ${cxStale.join(", ")} — run npx canonkit install --codex (a local edit is kept as .local.bak)`);
+    if (cxMissing.length)
+      add("FAIL", "codex hook files", `missing from ${where}: ${cxMissing.join(", ")} — Codex lets every call through; run npx canonkit install --codex`);
+    else if (cxStale.length)
+      add(
+        "FAIL",
+        "codex hook files",
+        `differ from this package's in ${where}: ${cxStale.join(", ")} — run npx canonkit install --codex (a local edit is kept as .local.bak)`,
+      );
     else add("OK", "codex hook files", `${HOOK_FILES.codex.length} files in ${where}, same as this package's`);
 
     const hooksFile = codexHooksPath();
     const fix = "run npx canonkit install --codex --wire-hooks";
     const raw = text(hooksFile);
     let parsed;
-    try { parsed = raw === null ? null : JSON.parse(raw.replace(/^﻿/, "")); } catch { parsed = undefined; }
+    try {
+      parsed = raw === null ? null : JSON.parse(raw.replace(/^﻿/, ""));
+    } catch {
+      parsed = undefined;
+    }
     // Found by the exact command install writes: one naming another copy runs
     // files these rows did not check.
-    const own = (Array.isArray(parsed?.hooks?.PreToolUse) ? parsed.hooks.PreToolUse : [])
-      .filter((g) => isObject(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isObject(h) && h.type === "command" && h.command === codexCommand()));
+    const own = (Array.isArray(parsed?.hooks?.PreToolUse) ? parsed.hooks.PreToolUse : []).filter(
+      (g) => isObject(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isObject(h) && h.type === "command" && h.command === codexCommand()),
+    );
     if (raw === null) add("FAIL", "codex hook wiring", `${tilde(hooksFile)} does not exist: Codex never runs the hook — ${fix}`);
     else if (parsed === undefined) add("FAIL", "codex hook wiring", `${tilde(hooksFile)} is not valid JSON: Codex cannot read its hooks`);
     else if (!own.length) add("FAIL", "codex hook wiring", `no PreToolUse group in ${tilde(hooksFile)} runs ${codexCommand()} — ${fix}`);
-    else if (!own.some((g) => g.matcher === CODEX_MATCHER)) add("FAIL", "codex hook wiring", `its PreToolUse matcher is ${JSON.stringify(own[0].matcher ?? null)}, not ${CODEX_MATCHER} — ${fix}`);
+    else if (!own.some((g) => g.matcher === CODEX_MATCHER))
+      add("FAIL", "codex hook wiring", `its PreToolUse matcher is ${JSON.stringify(own[0].matcher ?? null)}, not ${CODEX_MATCHER} — ${fix}`);
     else add("OK", "codex hook wiring", `registered under PreToolUse with matcher ${CODEX_MATCHER} (whether it is trusted is Codex's: /hooks)`);
   }
 
@@ -2979,20 +3489,37 @@ async function doctor({ verbose = false } = {}) {
   const ocHooks = opencodeHooksDir();
   const ocPlugin = opencodePluginPath();
   if (existsSync(ocHooks) || existsSync(ocPlugin)) {
-    const bytes = (p) => { try { return readRegularSync(p); } catch { return null; } };
+    const bytes = (p) => {
+      try {
+        return readRegularSync(p);
+      } catch {
+        return null;
+      }
+    };
     const files = [
       ...HOOK_FILES.opencode.map((f) => [`canonkit/${f}`, path.join(ocHooks, f), path.join(HOOKS_DIR, f)]),
       [OPENCODE_PLUGIN.to, ocPlugin, path.join(HOOKS_DIR, OPENCODE_PLUGIN.from)],
     ];
-    const ocMissing = [], ocStale = [];
+    const ocMissing = [],
+      ocStale = [];
     for (const [name, at, ours] of files) {
       const b = bytes(at);
       if (b === null) ocMissing.push(name);
       else if (!b.equals(readFileSync(ours))) ocStale.push(name);
     }
     const where = tilde(opencodeDir());
-    if (ocMissing.length) add("FAIL", "opencode hook files", `missing from ${where}: ${ocMissing.join(", ")} — OpenCode lets every call through; run npx canonkit install --opencode`);
-    else if (ocStale.length) add("FAIL", "opencode hook files", `differ from this package's in ${where}: ${ocStale.join(", ")} — run npx canonkit install --opencode (a local edit is kept as .local.bak)`);
+    if (ocMissing.length)
+      add(
+        "FAIL",
+        "opencode hook files",
+        `missing from ${where}: ${ocMissing.join(", ")} — OpenCode lets every call through; run npx canonkit install --opencode`,
+      );
+    else if (ocStale.length)
+      add(
+        "FAIL",
+        "opencode hook files",
+        `differ from this package's in ${where}: ${ocStale.join(", ")} — run npx canonkit install --opencode (a local edit is kept as .local.bak)`,
+      );
     else add("OK", "opencode hook files", `${files.length} files in ${where}, same as this package's (OpenCode 2 only)`);
 
     // The asks are config, not a gate, so a gap is a WARN.
@@ -3001,15 +3528,35 @@ async function doctor({ verbose = false } = {}) {
     const fix = "run npx canonkit install --opencode --wire-hooks";
     const raw = text(cfg);
     let parsed;
-    try { parsed = raw === null ? null : JSON.parse(raw.replace(/^﻿/, "")); } catch { parsed = undefined; }
-    const list = isObject(parsed) ? parsed.permissions ?? [] : null;
-    if (existsSync(jsonc)) add("WARN", "opencode permissions", `${tilde(jsonc)} exists and doctor does not read it: check that its "permissions" end with ${OPENCODE_ASKS.map(ruleText).join(" and ")}`);
+    try {
+      parsed = raw === null ? null : JSON.parse(raw.replace(/^﻿/, ""));
+    } catch {
+      parsed = undefined;
+    }
+    const list = isObject(parsed) ? (parsed.permissions ?? []) : null;
+    if (existsSync(jsonc))
+      add(
+        "WARN",
+        "opencode permissions",
+        `${tilde(jsonc)} exists and doctor does not read it: check that its "permissions" end with ${OPENCODE_ASKS.map(ruleText).join(" and ")}`,
+      );
     else if (raw === null) add("WARN", "opencode permissions", `${tilde(cfg)} does not exist: OpenCode does not ask before git commit/git push — ${fix}`);
-    else if (!Array.isArray(list)) add("WARN", "opencode permissions", `${tilde(cfg)} is not a JSON object with a "permissions" list: cannot check the git commit/push asks`);
+    else if (!Array.isArray(list))
+      add("WARN", "opencode permissions", `${tilde(cfg)} is not a JSON object with a "permissions" list: cannot check the git commit/push asks`);
     else {
       const gaps = asksNotInEffect(list);
-      if (gaps.length && deniesShell(parsed)) add("WARN", "opencode permissions", `${gaps.map(ruleText).join(" and ")} missing from ${tilde(cfg)} or followed by a rule that allows shell calls, and it denies shell calls, so --wire-hooks leaves them to you: ${asksByHand(gaps)}`);
-      else if (gaps.length) add("WARN", "opencode permissions", `${gaps.map(ruleText).join(" and ")} missing from ${tilde(cfg)} or followed by a rule that allows shell calls (the last match wins) — ${fix}`);
+      if (gaps.length && deniesShell(parsed))
+        add(
+          "WARN",
+          "opencode permissions",
+          `${gaps.map(ruleText).join(" and ")} missing from ${tilde(cfg)} or followed by a rule that allows shell calls, and it denies shell calls, so --wire-hooks leaves them to you: ${asksByHand(gaps)}`,
+        );
+      else if (gaps.length)
+        add(
+          "WARN",
+          "opencode permissions",
+          `${gaps.map(ruleText).join(" and ")} missing from ${tilde(cfg)} or followed by a rule that allows shell calls (the last match wins) — ${fix}`,
+        );
       else add("OK", "opencode permissions", `git commit/git push ask, in effect in ${tilde(cfg)} (as typed: pattern-limited)`);
     }
   }
@@ -3021,7 +3568,12 @@ async function doctor({ verbose = false } = {}) {
     const codexMd = path.join(codexHome(), "AGENTS.md");
     const [cStart, cEnd] = CODEX;
     if (text(codexMd)?.includes(cStart) && text(codexMd)?.includes(cEnd)) add("OK", "codex reference", `managed block in ${tilde(codexMd)}`);
-    else add("WARN", "codex reference", `no managed block in ${tilde(codexMd)}: Codex does not read ~/AGENTS.md from a repo below home, so it does not see the team's rules — run npx canonkit reference --codex`);
+    else
+      add(
+        "WARN",
+        "codex reference",
+        `no managed block in ${tilde(codexMd)}: Codex does not read ~/AGENTS.md from a repo below home, so it does not see the team's rules — run npx canonkit reference --codex`,
+      );
   }
 
   // opencode reference: the block says which of OpenCode's rules its plugin
@@ -3030,14 +3582,23 @@ async function doctor({ verbose = false } = {}) {
     const ocMd = path.join(opencodeDir(), "AGENTS.md");
     const [oStart, oEnd] = OPENCODE;
     if (text(ocMd)?.includes(oStart) && text(ocMd)?.includes(oEnd)) add("OK", "opencode reference", `managed block in ${tilde(ocMd)}`);
-    else add("WARN", "opencode reference", `no managed block in ${tilde(ocMd)}: OpenCode does not see which of its rules a plugin enforces — run npx canonkit reference --opencode`);
+    else
+      add(
+        "WARN",
+        "opencode reference",
+        `no managed block in ${tilde(ocMd)}: OpenCode does not see which of its rules a plugin enforces — run npx canonkit reference --opencode`,
+      );
   }
 
   // codex AGENTS.override.md: Codex reads it in place of AGENTS.md in the same
   // folder, so the synced codex block is never loaded while it exists.
   const override = path.join(codexHome(), "AGENTS.override.md");
   if (existsSync(override)) {
-    add("WARN", "codex AGENTS.override.md", `${tilde(override)} exists: Codex reads it instead of ${tilde(path.join(codexHome(), "AGENTS.md"))}, so the codex block is not loaded — move its rules into the override or remove the override`);
+    add(
+      "WARN",
+      "codex AGENTS.override.md",
+      `${tilde(override)} exists: Codex reads it instead of ${tilde(path.join(codexHome(), "AGENTS.md"))}, so the codex block is not loaded — move its rules into the override or remove the override`,
+    );
   }
 
   // log: where every gate and dispatch is recorded; the Stop gate reads it. Checked
@@ -3062,9 +3623,19 @@ async function doctor({ verbose = false } = {}) {
   // settings file it names (running it or unreadable) sits in the project, not in ~/.claude.
   const projectOnly = [...running, ...unreadable].every((f) => pathKey(path.dirname(f)) !== pathKey(claudeDir));
   if (existsSync(forwarder)) {
-    add("WARN", "forwarder", `${tilde(forwarder)} is still on disk${runBy ? `, run by ${runBy}` : ""}${unread}. npx canonkit install --wire-hooks rewires ~/.claude/settings.json; check other projects, then remove the forwarder manually`);
+    add(
+      "WARN",
+      "forwarder",
+      `${tilde(forwarder)} is still on disk${runBy ? `, run by ${runBy}` : ""}${unread}. npx canonkit install --wire-hooks rewires ~/.claude/settings.json; check other projects, then remove the forwarder manually`,
+    );
   } else if (running.length) {
-    add("FAIL", "forwarder", `${runBy} still run ${LEGACY.hook}, which is not on disk: every gate there is off. Point it at ${HOOK}${unread}`, [], projectOnly ? "project" : undefined);
+    add(
+      "FAIL",
+      "forwarder",
+      `${runBy} still run ${LEGACY.hook}, which is not on disk: every gate there is off. Point it at ${HOOK}${unread}`,
+      [],
+      projectOnly ? "project" : undefined,
+    );
   } else if (unreadable.length) {
     add("WARN", "forwarder", `no ${LEGACY.hook} left${unread}`, [], projectOnly ? "project" : undefined);
   } else {
@@ -3090,12 +3661,16 @@ async function doctor({ verbose = false } = {}) {
   for (const row of await modelDiagnosis(await readAgents(), { home, cwd: process.cwd() })) add(row.status, row.check, row.detail, [], row.scope);
 
   const claudeInstalled = agents.some((agent) => existsSync(path.join(claudeDir, "agents", `${agent.name}.md`)));
-  const otherInstalled = agents.some((agent) => existsSync(path.join(codexHome(), "agents", `${agent.name}.toml`)) || existsSync(path.join(opencodeAgentsDir(), `${agent.name}.md`)));
+  const otherInstalled = agents.some(
+    (agent) => existsSync(path.join(codexHome(), "agents", `${agent.name}.toml`)) || existsSync(path.join(opencodeAgentsDir(), `${agent.name}.md`)),
+  );
   const claudeChecks = new Set(["agents", "reference", "hook file", "hook syntax", "hook wiring", "log", "forwarder", "config"]);
   const optionalChecks = new Set(["hook file", "hook syntax", "log"]);
-  const report = results.filter((row) => (claudeInstalled || !otherInstalled || !claudeChecks.has(row.check)) && (claudeHooksActive || !optionalChecks.has(row.check)));
-  report.push(...await securityDiagnosis());
-  report.push(...await sandboxPlaceholderDiagnosis());
+  const report = results.filter(
+    (row) => (claudeInstalled || !otherInstalled || !claudeChecks.has(row.check)) && (claudeHooksActive || !optionalChecks.has(row.check)),
+  );
+  report.push(...(await securityDiagnosis()));
+  report.push(...(await sandboxPlaceholderDiagnosis()));
   if (!verbose) {
     const { lines, failed: bad } = renderDoctorReport(report);
     console.log(lines.join("\n"));
@@ -3123,10 +3698,7 @@ async function doctor({ verbose = false } = {}) {
  * The registry is tools/<name>.md, frontmatter plus the block's rule lines, the
  * same shape as agents/. The pin lives only in the frontmatter.
  */
-const PROJECT_TOOLS = [
-  "<!-- agent-team-config:complements:start -->",
-  "<!-- agent-team-config:complements:end -->",
-];
+const PROJECT_TOOLS = ["<!-- agent-team-config:complements:start -->", "<!-- agent-team-config:complements:end -->"];
 
 const PIN = /^\d+\.\d+\.\d+$/;
 // A setup step may never write a CLAUDE.md (Claude Code would stop reading the
@@ -3300,10 +3872,7 @@ function toolProject() {
   const project = realpathSync.native(process.cwd());
   const same = process.platform === "win32" ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
   if (same(project, realpathSync.native(PACKAGE_ROOT))) {
-    throw new Error(
-      "Refusing: this is canonkit itself, the source of truth.\n" +
-        "Run this from the project that should use the tool.",
-    );
+    throw new Error("Refusing: this is canonkit itself, the source of truth.\n" + "Run this from the project that should use the tool.");
   }
   return project;
 }
@@ -3422,7 +3991,13 @@ async function writeGitignore(ctx, project, tool) {
   const git = sandboxGit(project);
   if (!git) return;
   const r = git(["ls-files", "-c", "-i", "--exclude-standard", "--", ...plan.roots]);
-  const tracked = r.status === 0 ? r.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : [];
+  const tracked =
+    r.status === 0
+      ? r.stdout
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean)
+      : [];
   if (!tracked.length) return;
   const shown = tracked.slice(0, 5).join(", ") + (tracked.length > 5 ? `, … (${tracked.length} in all)` : "");
   ctx.log(`  note:    already committed, so still tracked despite .gitignore: ${shown}`);
@@ -3522,7 +4097,11 @@ function gitHooksPreflight(project, { withGitHooks = false, lstat = lstatSync, g
 
 /** Whether a hook file is a regular file carrying the marker; absent or any other kind (a FIFO) is false. */
 function hookHasMarker(file, marker) {
-  try { return readRegularText(file).includes(marker); } catch { return false; }
+  try {
+    return readRegularText(file).includes(marker);
+  } catch {
+    return false;
+  }
 }
 
 /** A hook's text without graphify's marked block, whitespace folded. */
@@ -3533,7 +4112,11 @@ function outsideBlock(text, marker) {
 
 /** Every hook file (samples aside) with its contents, to compare after setup. */
 function hookSnapshot(dir) {
-  const files = existsSync(dir) ? readdirSync(dir).filter((f) => !f.endsWith(".sample")).sort() : [];
+  const files = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => !f.endsWith(".sample"))
+        .sort()
+    : [];
   return new Map(files.filter((f) => statSync(path.join(dir, f)).isFile()).map((f) => [f, readFileSync(path.join(dir, f), "utf8")]));
 }
 
@@ -3609,7 +4192,10 @@ const harnessName = (key) => HARNESS_MENU[key]?.title ?? key;
  */
 function harnessFlag(tools, tool, given) {
   if (!tool.harness) {
-    const names = [...tools.values()].filter((t) => t.harness).map((t) => t.name).join(", ");
+    const names = [...tools.values()]
+      .filter((t) => t.harness)
+      .map((t) => t.name)
+      .join(", ");
     return { error: `--harness applies to ${names} only; ${tool.name} has no harness choice.` };
   }
   const list = tool.harness.allowed.join(", ");
@@ -3734,12 +4320,23 @@ function printMissing(tool, project, exec) {
   console.error(
     [
       ...(inside ? [`${tool.bin} was found only inside the project (${plain(inside)}); canonkit runs binaries from outside it only.`] : []),
-      ...(windows.length ? [`${tool.bin} was found only on the Windows side (${plain(windows[0])}); canonkit does not run Windows binaries through WSL interop.`] : []),
+      ...(windows.length
+        ? [`${tool.bin} was found only on the Windows side (${plain(windows[0])}); canonkit does not run Windows binaries through WSL interop.`]
+        : []),
       ...(inside || windows.length ? [] : [`${tool.bin} is not on PATH.`]),
       // Fixed wording, no snippet and no folder derived from the target: which folder to allow is the person's call.
-      ...dangling.slice(0, 1).map(({ link, target }) => `${tool.bin} is at ${plain(link)} but its target is not readable (${plain(target)}): the link is broken, or the folder is hidden from this process. Under the Claude Code sandbox, allow that folder in sandbox.filesystem.allowRead of your user settings (~/.claude/settings.json); see docs/tools.md (Claude Code sandbox).`),
+      ...dangling
+        .slice(0, 1)
+        .map(
+          ({ link, target }) =>
+            `${tool.bin} is at ${plain(link)} but its target is not readable (${plain(target)}): the link is broken, or the folder is hidden from this process. Under the Claude Code sandbox, allow that folder in sandbox.filesystem.allowRead of your user settings (~/.claude/settings.json); see docs/tools.md (Claude Code sandbox).`,
+        ),
       // Not on native Windows: ~/.nvm, ~/.local and the bubblewrap/Seatbelt sandbox do not apply there.
-      ...(inside || windows.length || dangling.length || process.platform === "win32" ? [] : ["If it is installed under ~/.nvm or ~/.local and this runs inside the Claude Code sandbox, that folder may be hidden: see docs/tools.md (Claude Code sandbox)."]),
+      ...(inside || windows.length || dangling.length || process.platform === "win32"
+        ? []
+        : [
+            "If it is installed under ~/.nvm or ~/.local and this runs inside the Claude Code sandbox, that folder may be hidden: see docs/tools.md (Claude Code sandbox).",
+          ]),
       "canonkit only integrates tools you installed; it installs nothing.",
       `Install the pinned version (${tool.requires}):`,
       ...tool.install.map((l) => `  ${l}`),
@@ -3757,7 +4354,20 @@ function printMissing(tool, project, exec) {
  * setup fails — an entry for a tool whose setup did not finish teaches agents a
  * workflow the project does not have.
  */
-async function toolAdd(ctx, name, { yes = false, withGitHooks = false, harness: given, prompt, confirmAction, interactive = !!(process.stdin.isTTY && process.stdout.isTTY), dumb = process.env.TERM === "dumb", compactInstall = false } = {}) {
+async function toolAdd(
+  ctx,
+  name,
+  {
+    yes = false,
+    withGitHooks = false,
+    harness: given,
+    prompt,
+    confirmAction,
+    interactive = !!(process.stdin.isTTY && process.stdout.isTTY),
+    dumb = process.env.TERM === "dumb",
+    compactInstall = false,
+  } = {},
+) {
   const { tools, tool } = await getTool(name);
   // Before anything runs, --version included: the flag is checked against the
   // registry's list, and only a registry key ever reaches an argument.
@@ -3831,14 +4441,18 @@ async function toolAdd(ctx, name, { yes = false, withGitHooks = false, harness: 
   else if (!version) {
     warnings.push(`Version could not be checked; canonkit pins ${tool.pin}.`);
     log(`  version: unknown (--version failed); canonkit pins ${tool.pin}`);
-  }
-  else if (version !== tool.pin) {
+  } else if (version !== tool.pin) {
     warnings.push(`Installed version ${version}; canonkit pins ${tool.pin}. Setup will not update the tool binary.`);
     log(`  version: ${version} — canonkit pins ${tool.pin}. Nothing is updated; to match:`);
     for (const l of tool.install) log(`             ${l}`);
   } else log(`  version: ${version} (the pinned one)`);
   if (choice) {
-    const how = { flag: "from --harness", default: "default; choose with --harness", chosen: "chosen above", "no-menu": "default; this terminal cannot show a menu; choose with --harness" }[choice.source];
+    const how = {
+      flag: "from --harness",
+      default: "default; choose with --harness",
+      chosen: "chosen above",
+      "no-menu": "default; this terminal cannot show a menu; choose with --harness",
+    }[choice.source];
     log(`  harness: ${choice.keys.map(harnessName).join(", ")} (${how})`);
   }
   if (tool.preflight === "git-hooks") {
@@ -3853,11 +4467,12 @@ async function toolAdd(ctx, name, { yes = false, withGitHooks = false, harness: 
       if (hooks?.automatic.length) {
         const warning = `Existing Graphify Git automation remains enabled (${hooks.automatic.join(", ")}); it can execute repository code on commit, checkout and merge. Trust every branch. To disable it, review and run graphify hook uninstall.`;
         warnings.push(warning);
-        if (!compactInstall) loud([
-          `Existing graphify Git automation remains enabled: ${hooks.automatic.join(", ")}.`,
-          "It can execute repository code on commit, checkout and merge before review. Trust every branch.",
-          "No migration performed. To disable it, review and run `graphify hook uninstall`, then inspect git config and .gitattributes.",
-        ]);
+        if (!compactInstall)
+          loud([
+            `Existing graphify Git automation remains enabled: ${hooks.automatic.join(", ")}.`,
+            "It can execute repository code on commit, checkout and merge before review. Trust every branch.",
+            "No migration performed. To disable it, review and run `graphify hook uninstall`, then inspect git config and .gitattributes.",
+          ]);
       }
     }
   }
@@ -3891,7 +4506,8 @@ async function toolAdd(ctx, name, { yes = false, withGitHooks = false, harness: 
     const active = activeTools(readProjectAgents(project), tools);
     const ignore = gitignorePlan(project, tool);
     if (ignore?.own) log(".gitignore already has its own rules for them; would leave it as is");
-    else if (ignore) log(ignore.text === ignore.raw ? ".gitignore block already current" : `would ${ignore.had ? "update" : "add"} the ${tool.name} block in .gitignore`);
+    else if (ignore)
+      log(ignore.text === ignore.raw ? ".gitignore block already current" : `would ${ignore.had ? "update" : "add"} the ${tool.name} block in .gitignore`);
     log(active.has(name) ? "tools block in AGENTS.md already lists it" : "would add it to the tools block in AGENTS.md");
     return 0;
   }
@@ -3908,7 +4524,12 @@ async function toolAdd(ctx, name, { yes = false, withGitHooks = false, harness: 
       if (compactInstall && r.stderr) console.error(r.stderr.trimEnd());
       console.error(`${tool.name} ${args.join(" ")} failed (${r.error ?? `exit ${r.status}`}). Stopped; canonkit did not change AGENTS.md.`);
       if (i > 0) {
-        console.error(`Already done: ${setup.slice(0, i).map((a) => `${tool.bin} ${a.join(" ")}`).join(", ")}.`);
+        console.error(
+          `Already done: ${setup
+            .slice(0, i)
+            .map((a) => `${tool.bin} ${a.join(" ")}`)
+            .join(", ")}.`,
+        );
         if (tool.undo.length) console.error(`To undo it: ${tool.undo.join("; ")}`);
       }
       warnNewClaudeMd(project, claudeBefore);
@@ -3946,11 +4567,12 @@ async function toolAdd(ctx, name, { yes = false, withGitHooks = false, harness: 
   if (compactInstall) {
     const graph = /\[graphify watch\] Rebuilt: ([^\r\n]+)/.exec(compactOutput);
     const openspecCounts = /(\d+ skills and \d+ commands in [^\r\n]+)/.exec(compactOutput);
-    const result = name === "graphify" && graph
-      ? `updated code graph: ${graph[1]}`
-      : name === "openspec" && /OpenSpec Setup Complete/.test(compactOutput)
-        ? `configured ${choice?.keys.map(harnessName).join(", ") ?? "the selected harnesses"}${openspecCounts ? `; ${openspecCounts[1]}` : ""}`
-        : "setup completed";
+    const result =
+      name === "graphify" && graph
+        ? `updated code graph: ${graph[1]}`
+        : name === "openspec" && /OpenSpec Setup Complete/.test(compactOutput)
+          ? `configured ${choice?.keys.map(harnessName).join(", ") ?? "the selected harnesses"}${openspecCounts ? `; ${openspecCounts[1]}` : ""}`
+          : "setup completed";
     ctx.log(`TOOL_SETUP_RESULT: ${title} ${result}`);
     if (name === "openspec") {
       if (/Skipped GitHub Copilot cloud files \(opt-in\)/.test(compactOutput)) {
@@ -3988,7 +4610,11 @@ async function toolRemove(ctx, name) {
   }
 
   // The harnesses chosen are not recorded, so every one's files are listed.
-  ctx.log(tool.harness ? `Files ${tool.name} may have written (depending on the harnesses chosen) are left as they are:` : `Files ${tool.name} wrote are left as they are:`);
+  ctx.log(
+    tool.harness
+      ? `Files ${tool.name} may have written (depending on the harnesses chosen) are left as they are:`
+      : `Files ${tool.name} wrote are left as they are:`,
+  );
   for (const t of [...tool.touches, ...(tool.harness ? tool.harness.allowed.map((k) => tool.harness.touches[k]) : [])]) ctx.log(`  ${t}`);
   // The block stays: graphify-out/ is still on disk, and dropping the rules
   // would turn it into a pile of untracked files.
@@ -4030,7 +4656,9 @@ async function toolCommand(ctx, [sub, ...names], flags, { harness, confirmAction
     return 0;
   }
   if ((sub === "add" || sub === "remove") && names.length === 1) {
-    return sub === "add" ? toolAdd(ctx, names[0], { yes: flags.includes("--yes"), withGitHooks: flags.includes("--with-git-hooks"), harness, confirmAction }) : toolRemove(ctx, names[0]);
+    return sub === "add"
+      ? toolAdd(ctx, names[0], { yes: flags.includes("--yes"), withGitHooks: flags.includes("--with-git-hooks"), harness, confirmAction })
+      : toolRemove(ctx, names[0]);
   }
   console.error("Usage: canonkit tool add|remove <name> | canonkit tool list\n");
   console.error(usage());
@@ -4051,13 +4679,26 @@ async function toolCommand(ctx, [sub, ...names], flags, { harness, confirmAction
  */
 const SANDBOX_MARKERS = ["# canonkit:sandbox-placeholders:start", "# canonkit:sandbox-placeholders:end"];
 const SANDBOX_PLACEHOLDERS = [
-  { name: ".bash_profile" }, { name: ".bashrc" }, { name: ".gitconfig" }, { name: ".gitmodules" },
-  { name: ".idea", dir: true }, { name: ".mcp.json" }, { name: ".profile" }, { name: ".ripgreprc" },
-  { name: ".zprofile" }, { name: ".zshrc" },
-  { name: ".claude/agents", dir: true }, { name: ".claude/commands", dir: true }, { name: ".claude/hooks", dir: true },
-  { name: ".claude/launch.json" }, { name: ".claude/loop.md" }, { name: ".claude/output-styles", dir: true },
-  { name: ".claude/routines", dir: true }, { name: ".claude/scheduled_tasks.json" },
-  { name: ".claude/settings.local.json" }, { name: ".claude/workflows", dir: true },
+  { name: ".bash_profile" },
+  { name: ".bashrc" },
+  { name: ".gitconfig" },
+  { name: ".gitmodules" },
+  { name: ".idea", dir: true },
+  { name: ".mcp.json" },
+  { name: ".profile" },
+  { name: ".ripgreprc" },
+  { name: ".zprofile" },
+  { name: ".zshrc" },
+  { name: ".claude/agents", dir: true },
+  { name: ".claude/commands", dir: true },
+  { name: ".claude/hooks", dir: true },
+  { name: ".claude/launch.json" },
+  { name: ".claude/loop.md" },
+  { name: ".claude/output-styles", dir: true },
+  { name: ".claude/routines", dir: true },
+  { name: ".claude/scheduled_tasks.json" },
+  { name: ".claude/settings.local.json" },
+  { name: ".claude/workflows", dir: true },
 ];
 
 /**
@@ -4069,7 +4710,10 @@ const SANDBOX_PLACEHOLDERS = [
  * read the repository's real core.hooksPath (the graphify hooks preflight);
  * fsmonitor stays off and the environment stays filtered.
  */
-function sandboxGit(project, { keepHooksPath = false, windowsRoots = readWindowsRoots(), resolve = resolveBin, run = runBin, env: sourceEnv = process.env } = {}) {
+function sandboxGit(
+  project,
+  { keepHooksPath = false, windowsRoots = readWindowsRoots(), resolve = resolveBin, run = runBin, env: sourceEnv = process.env } = {},
+) {
   const exec = { windowsRoots };
   const git = resolve("git", { cwd: project, ...exec });
   if (!git) return null;
@@ -4091,16 +4735,30 @@ async function sandboxExcludeTarget(project, gitRun) {
   const root = realpathSync.native(path.resolve(top.stdout.trim()));
   if (!same(root, project)) return { skip: `Run this from the repository root (${plain(root)}); nothing was written.` };
   const gp = gitRun(["rev-parse", "--git-path", "info/exclude"]);
-  if (gp.status !== 0 || !gp.stdout.trim()) return { refuse: `git rev-parse --git-path info/exclude failed: ${plain(gp.stderr.trim() || gp.error || "no output")}` };
+  if (gp.status !== 0 || !gp.stdout.trim())
+    return { refuse: `git rev-parse --git-path info/exclude failed: ${plain(gp.stderr.trim() || gp.error || "no output")}` };
   const reported = path.resolve(project, gp.stdout.trim());
-  if (path.basename(reported) !== "exclude" || path.basename(path.dirname(reported)) !== "info") return { refuse: `git reported an unexpected exclude path (${plain(reported)}); nothing was written.` };
+  if (path.basename(reported) !== "exclude" || path.basename(path.dirname(reported)) !== "info")
+    return { refuse: `git reported an unexpected exclude path (${plain(reported)}); nothing was written.` };
   let gitDir;
-  try { gitDir = realpathSync.native(path.dirname(path.dirname(reported))); } catch { return { refuse: `The git directory for ${plain(reported)} is not readable; nothing was written.` }; }
+  try {
+    gitDir = realpathSync.native(path.dirname(path.dirname(reported)));
+  } catch {
+    return { refuse: `The git directory for ${plain(reported)} is not readable; nothing was written.` };
+  }
   const info = path.join(gitDir, "info");
   const file = path.join(info, "exclude");
-  for (const [p, want] of [[info, "directory"], [file, "file"]]) {
+  for (const [p, want] of [
+    [info, "directory"],
+    [file, "file"],
+  ]) {
     let st;
-    try { st = await lstat(p); } catch (err) { if (err.code === "ENOENT") continue; throw err; }
+    try {
+      st = await lstat(p);
+    } catch (err) {
+      if (err.code === "ENOENT") continue;
+      throw err;
+    }
     if (st.isSymbolicLink() || !(want === "directory" ? st.isDirectory() : st.isFile())) {
       return { refuse: `${plain(p)} is a symbolic link or not a regular ${want}; canonkit does not write through it. Nothing was written.` };
     }
@@ -4110,11 +4768,16 @@ async function sandboxExcludeTarget(project, gitRun) {
   let where = "";
   try {
     if (!(await lstat(path.join(project, ".git"))).isDirectory()) {
-      const dirs = gitRun(["rev-parse", "--git-dir", "--git-common-dir"]).stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+      const dirs = gitRun(["rev-parse", "--git-dir", "--git-common-dir"])
+        .stdout.split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
       const [own, common] = dirs.map((d) => realpathSync.native(path.resolve(project, d)));
       where = dirs.length === 2 && own !== common ? "worktree" : "submodule";
     }
-  } catch { /* reported by git already */ }
+  } catch {
+    /* reported by git already */
+  }
   return { file, where };
 }
 
@@ -4131,7 +4794,9 @@ async function observeSandboxPlaceholders(project, gitRun) {
       if (parts.length > 1 && !(await lstat(path.join(project, parts[0]))).isDirectory()) continue;
       const st = await lstat(path.join(project, ...parts));
       if (!st.isFile() || st.size !== 0) continue;
-    } catch { continue; }
+    } catch {
+      continue;
+    }
     const tracked = gitRun(["ls-files", "--", c.name]);
     if (tracked.status !== 0) throw new Error(`git ls-files failed: ${plain(tracked.stderr.trim() || tracked.error || "")}`);
     if (!tracked.stdout.trim()) found.push(c);
@@ -4157,7 +4822,9 @@ function splitSandboxBlock(raw) {
   try {
     const { bytes, block } = removeManagedBlock(Buffer.from(raw ?? ""), SANDBOX_MARKERS);
     return { outside: bytes.toString("utf8"), block: block === null ? null : toLf(block.toString("utf8")) };
-  } catch { return { broken: true }; }
+  } catch {
+    return { broken: true };
+  }
 }
 
 /** Remove exactly the block, its line ending, and the one blank line appending put before it. */
@@ -4172,7 +4839,12 @@ function dropSandboxBlock(raw) {
 }
 
 async function readExclude(file) {
-  try { return await readFile(file, "utf8"); } catch (err) { if (err.code === "ENOENT") return null; throw err; }
+  try {
+    return await readFile(file, "utf8");
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  }
 }
 
 async function gitIgnoreSandboxFiles(ctx, { remove = false } = {}) {
@@ -4180,27 +4852,44 @@ async function gitIgnoreSandboxFiles(ctx, { remove = false } = {}) {
   const gitRun = sandboxGit(project);
   if (!gitRun) {
     const windows = windowsOnlyHits("git", { cwd: project, ...toolExec() });
-    ctx.log(`git is not on PATH${windows.length ? " (a Windows copy is available, but is not run through WSL interop)" : " (or only inside the project)"}; nothing was written.`);
+    ctx.log(
+      `git is not on PATH${windows.length ? " (a Windows copy is available, but is not run through WSL interop)" : " (or only inside the project)"}; nothing was written.`,
+    );
     return 0;
   }
   const target = await sandboxExcludeTarget(project, gitRun);
-  if (target.skip) { ctx.log(target.skip); return 0; }
-  if (target.refuse) { console.error(target.refuse); return 1; }
+  if (target.skip) {
+    ctx.log(target.skip);
+    return 0;
+  }
+  if (target.refuse) {
+    console.error(target.refuse);
+    return 1;
+  }
   const { file, where } = target;
   const raw = await readExclude(file);
   const parts = splitSandboxBlock(raw);
   if (parts.broken) {
-    console.error(`The canonkit sandbox-placeholders markers in ${plain(file)} are missing one end, duplicated or altered; nothing was changed. Fix or delete those marker lines by hand.`);
+    console.error(
+      `The canonkit sandbox-placeholders markers in ${plain(file)} are missing one end, duplicated or altered; nothing was changed. Fix or delete those marker lines by hand.`,
+    );
     return 1;
   }
-  if (!remove && await anyNullPlaceholder(SANDBOX_PLACEHOLDERS.map((c) => path.join(project, ...c.name.split("/"))))) {
-    console.error("Inside the Claude Code sandbox, git-ignore-sandbox-files changed nothing and left any existing block as it is. Run it from your own terminal; --remove still works here.");
+  if (!remove && (await anyNullPlaceholder(SANDBOX_PLACEHOLDERS.map((c) => path.join(project, ...c.name.split("/")))))) {
+    console.error(
+      "Inside the Claude Code sandbox, git-ignore-sandbox-files changed nothing and left any existing block as it is. Run it from your own terminal; --remove still works here.",
+    );
     return 0;
   }
-  ctx.log(`Exclude file: ${plain(file)}${where === "worktree" ? " (shared by the main repository and its worktrees)" : where === "submodule" ? " (this submodule's own exclude file)" : ""}`);
+  ctx.log(
+    `Exclude file: ${plain(file)}${where === "worktree" ? " (shared by the main repository and its worktrees)" : where === "submodule" ? " (this submodule's own exclude file)" : ""}`,
+  );
 
   if (remove) {
-    if (parts.block === null) { ctx.log("No sandbox-placeholders block there; nothing to remove."); return 0; }
+    if (parts.block === null) {
+      ctx.log("No sandbox-placeholders block there; nothing to remove.");
+      return 0;
+    }
     await ctx.writeAtomic(file, dropSandboxBlock(raw));
     ctx.log(`${ctx.dryRun ? "Would remove" : "Removed"} the sandbox-placeholders block (only the lines between its markers).`);
     return 0;
@@ -4213,9 +4902,11 @@ async function gitIgnoreSandboxFiles(ctx, { remove = false } = {}) {
 
   let body = null;
   if (mine.length) {
-    body = ["# 0-byte placeholders left by the Claude Code sandbox; reduces noise in git status.",
+    body = [
+      "# 0-byte placeholders left by the Claude Code sandbox; reduces noise in git status.",
       "# Managed by canonkit git-ignore-sandbox-files (re-run it to reconcile, or use --remove).",
-      ...mine.flatMap(sandboxLines)].join("\n");
+      ...mine.flatMap(sandboxLines),
+    ].join("\n");
   }
   let text;
   if (body === null) text = parts.block === null ? (raw ?? "") : dropSandboxBlock(raw);
@@ -4223,16 +4914,28 @@ async function gitIgnoreSandboxFiles(ctx, { remove = false } = {}) {
 
   if (skipped.length) ctx.log(`Skipped, already addressed by a line outside the block (yours win): ${skipped.join(", ")}`);
   if (mine.length) ctx.log(`Hiding ${mine.length} placeholder${mine.length === 1 ? "" : "s"}: ${mine.map((c) => c.name).join(", ")}`);
-  else if (skipped.length) ctx.log(`All ${skipped.length} placeholder${skipped.length === 1 ? "" : "s"} found ${skipped.length === 1 ? "is" : "are"} already addressed by your own exclude lines; nothing to add.`);
+  else if (skipped.length)
+    ctx.log(
+      `All ${skipped.length} placeholder${skipped.length === 1 ? "" : "s"} found ${skipped.length === 1 ? "is" : "are"} already addressed by your own exclude lines; nothing to add.`,
+    );
   else ctx.log("No 0-byte untracked sandbox placeholders to hide.");
-  if (observed.length) ctx.log("The files stay on disk by design: the sandbox recreates them, so deleting them does not stick. To hide them in your editor too, see \"Sandbox placeholders, per clone\" in canonkit's docs/install.md.");
+  if (observed.length)
+    ctx.log(
+      'The files stay on disk by design: the sandbox recreates them, so deleting them does not stick. To hide them in your editor too, see "Sandbox placeholders, per clone" in canonkit\'s docs/install.md.',
+    );
   if (text === (raw ?? "")) ctx.log("already current: exclude file");
   else {
     await ctx.writeAtomic(file, text);
-    ctx.log(mine.length ? `${ctx.dryRun ? "Would write" : "Wrote"} the sandbox-placeholders block.` : `${ctx.dryRun ? "Would remove" : "Removed"} the sandbox-placeholders block: nothing left to hide.`);
+    ctx.log(
+      mine.length
+        ? `${ctx.dryRun ? "Would write" : "Wrote"} the sandbox-placeholders block.`
+        : `${ctx.dryRun ? "Would remove" : "Removed"} the sandbox-placeholders block: nothing left to hide.`,
+    );
   }
   ctx.log("Note: this only hides these paths from git status, by path; it reduces noise and protects nothing. Files git already tracks stay tracked.");
-  ctx.log("If you later put real content in one of the file names (.mcp.json, .claude/settings.local.json, ...), it stays hidden until you run `canonkit git-ignore-sandbox-files` again (reconcile) or `canonkit git-ignore-sandbox-files --remove`.");
+  ctx.log(
+    "If you later put real content in one of the file names (.mcp.json, .claude/settings.local.json, ...), it stays hidden until you run `canonkit git-ignore-sandbox-files` again (reconcile) or `canonkit git-ignore-sandbox-files --remove`.",
+  );
   return 0;
 }
 
@@ -4251,9 +4954,23 @@ async function sandboxPlaceholderDiagnosis() {
     const observed = await observeSandboxPlaceholders(project, gitRun);
     if (observed.length) {
       const ignored = gitRun(["check-ignore", "--", ...observed.map((c) => c.name)]);
-      const hidden = new Set(ignored.status === 0 ? ignored.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : []);
+      const hidden = new Set(
+        ignored.status === 0
+          ? ignored.stdout
+              .split("\n")
+              .map((l) => l.trim())
+              .filter(Boolean)
+          : [],
+      );
       const open = observed.filter((c) => !hidden.has(c.name)).map((c) => c.name);
-      if (open.length) rows.push({ status: "WARN", check: "sandbox placeholders", detail: `0-byte untracked files the Claude Code sandbox leaves show in git status and can be committed by accident (${open.join(", ")}); to hide them from git status here, run: canonkit git-ignore-sandbox-files`, more: [], scope: "project" });
+      if (open.length)
+        rows.push({
+          status: "WARN",
+          check: "sandbox placeholders",
+          detail: `0-byte untracked files the Claude Code sandbox leaves show in git status and can be committed by accident (${open.join(", ")}); to hide them from git status here, run: canonkit git-ignore-sandbox-files`,
+          more: [],
+          scope: "project",
+        });
     }
     const { block } = splitSandboxBlock(await readExclude(target.file));
     if (block) {
@@ -4261,16 +4978,29 @@ async function sandboxPlaceholderDiagnosis() {
       const withContent = [];
       for (const c of SANDBOX_PLACEHOLDERS.filter((x) => listed.has(x.name))) {
         let st;
-        try { st = await lstat(path.join(project, ...c.name.split("/"))); } catch { continue; }
+        try {
+          st = await lstat(path.join(project, ...c.name.split("/")));
+        } catch {
+          continue;
+        }
         // Inside the sandbox the file reads as /dev/null (1:3): still a placeholder, not content.
         if (isNullDeviceStat(st)) continue;
         // Still a placeholder only as a 0-byte regular file (or, for the names that can be one, a real directory).
         const placeholder = (st.isFile() && st.size === 0) || (c.dir && st.isDirectory());
         if (st.isSymbolicLink() || !placeholder) withContent.push(c.name);
       }
-      if (withContent.length) rows.push({ status: "WARN", check: "sandbox placeholders", detail: `hidden from git status by canonkit's block in ${plain(target.file)} but now have content or are no longer an empty file: ${withContent.join(", ")}; re-run canonkit git-ignore-sandbox-files to reconcile, or canonkit git-ignore-sandbox-files --remove`, more: [], scope: "project" });
+      if (withContent.length)
+        rows.push({
+          status: "WARN",
+          check: "sandbox placeholders",
+          detail: `hidden from git status by canonkit's block in ${plain(target.file)} but now have content or are no longer an empty file: ${withContent.join(", ")}; re-run canonkit git-ignore-sandbox-files to reconcile, or canonkit git-ignore-sandbox-files --remove`,
+          more: [],
+          scope: "project",
+        });
     }
-  } catch { /* a read-only check never fails doctor */ }
+  } catch {
+    /* a read-only check never fails doctor */
+  }
   return rows;
 }
 
@@ -4285,12 +5015,24 @@ const RETIRED_GLOBAL_ARTIFACTS = [
   // Pre-build dashboard versions installed dashboard/index.html. Keep its
   // descriptor so existing manifests remain valid; the running server now
   // serves the compiled dist/index.html, and this legacy copy is left intact.
-  { id: "claude:file:canonkit-dashboard/index.html", root: "claude", relative: "canonkit-dashboard/index.html", kind: "file", owners: ["claude"], public: true },
+  {
+    id: "claude:file:canonkit-dashboard/index.html",
+    root: "claude",
+    relative: "canonkit-dashboard/index.html",
+    kind: "file",
+    owners: ["claude"],
+    public: true,
+  },
 ];
 async function installCatalog(agents) {
-  const roots = { home: path.resolve(os.homedir()), claude: claudeHome(),
-    codex: codexHome(), opencode: path.resolve(opencodeDir()), copilot: copilotHome(),
-    skills: path.join(os.homedir(), ".agents", "skills") };
+  const roots = {
+    home: path.resolve(os.homedir()),
+    claude: claudeHome(),
+    codex: codexHome(),
+    opencode: path.resolve(opencodeDir()),
+    copilot: copilotHome(),
+    skills: path.join(os.homedir(), ".agents", "skills"),
+  };
   const catalog = [];
   const add = (root, relative, kind, owners, extra = {}) => {
     relative = relative.split(path.sep).join("/");
@@ -4313,10 +5055,17 @@ async function installCatalog(agents) {
     }
   }
   add("home", "AGENTS.md", "block", TARGETS, { markers: ROSTER });
-  for (const [harness, file, markers] of [["claude", "CLAUDE.md", ROUTING], ["codex", "AGENTS.md", CODEX], ["opencode", "AGENTS.md", OPENCODE]]) {
+  for (const [harness, file, markers] of [
+    ["claude", "CLAUDE.md", ROUTING],
+    ["codex", "AGENTS.md", CODEX],
+    ["opencode", "AGENTS.md", OPENCODE],
+  ]) {
     add(harness, file, "block", [harness], { markers });
   }
-  add("claude", "settings.json", "json", ["claude"], { securityOwnership: networkSecurityOwnership, undo: (before, after, current, entry) => undoNetworkSecurity(before, after, unwireTrackedHooks(before, after, current, "claude"), entry) });
+  add("claude", "settings.json", "json", ["claude"], {
+    securityOwnership: networkSecurityOwnership,
+    undo: (before, after, current, entry) => undoNetworkSecurity(before, after, unwireTrackedHooks(before, after, current, "claude"), entry),
+  });
   add("codex", "hooks.json", "json", ["codex"], { undo: (before, after, current) => unwireTrackedHooks(before, after, current, "codex") });
   add("opencode", "opencode.json", "json", ["opencode"], { undo: unwireTrackedPermissions });
   for (const entry of RETIRED_GLOBAL_ARTIFACTS) {
@@ -4329,13 +5078,19 @@ const equalJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function configuration(bytes) {
   if (bytes === null) return {};
   let value;
-  try { value = JSON.parse(readSettingsText(bytes)); } catch { throw new Error("Configuration is not valid JSON; runtime retained"); }
+  try {
+    value = JSON.parse(readSettingsText(bytes));
+  } catch {
+    throw new Error("Configuration is not valid JSON; runtime retained");
+  }
   if (!isObject(value)) throw new Error("Configuration is not a JSON object; runtime retained");
   return value;
 }
 
 function unwireTrackedHooks(beforeBytes, afterBytes, currentBytes, harness) {
-  const before = configuration(beforeBytes), after = configuration(afterBytes), current = configuration(currentBytes);
+  const before = configuration(beforeBytes),
+    after = configuration(afterBytes),
+    current = configuration(currentBytes);
   const ours = harness === "claude" ? isOurHook : isOurCodexHook;
   const handlers = (data) => {
     if (data.hooks !== undefined && !isObject(data.hooks)) throw new Error("Invalid hooks object; runtime retained");
@@ -4343,7 +5098,10 @@ function unwireTrackedHooks(beforeBytes, afterBytes, currentBytes, harness) {
     for (const [event, groups] of Object.entries(data.hooks ?? {})) {
       if (!Array.isArray(groups)) throw new Error("Invalid hook event; runtime retained");
       groups.forEach((group, gi) => {
-        if (Array.isArray(group?.hooks)) group.hooks.forEach((hook, hi) => { if (ours(hook)) out.push({ event, gi, hi, hook }); });
+        if (Array.isArray(group?.hooks))
+          group.hooks.forEach((hook, hi) => {
+            if (ours(hook)) out.push({ event, gi, hi, hook });
+          });
       });
     }
     return out;
@@ -4356,11 +5114,15 @@ function unwireTrackedHooks(beforeBytes, afterBytes, currentBytes, harness) {
   const baseline = harness === "claude" ? migrateClaudeHooks(before, claudeHome()).data : before;
   if (handlers(baseline).length) throw new Error("Hook wiring predates its recorded change; restore it manually before uninstalling this runtime");
   for (const entry of present) {
-    if (!installed.some((record) => record.event === entry.event && equalJson(record.hook, entry.hook))) throw new Error("Hook wiring was edited; runtime retained");
+    if (!installed.some((record) => record.event === entry.event && equalJson(record.hook, entry.hook)))
+      throw new Error("Hook wiring was edited; runtime retained");
   }
   for (const record of installed) {
-    if (present.filter((entry) => entry.event === record.event && equalJson(entry.hook, record.hook)).length >
-        installed.filter((entry) => entry.event === record.event && equalJson(entry.hook, record.hook)).length) throw new Error("Duplicate hook ownership is ambiguous; runtime retained");
+    if (
+      present.filter((entry) => entry.event === record.event && equalJson(entry.hook, record.hook)).length >
+      installed.filter((entry) => entry.event === record.event && equalJson(entry.hook, record.hook)).length
+    )
+      throw new Error("Duplicate hook ownership is ambiguous; runtime retained");
   }
   const removed = new Set(present.map(({ event, gi, hi }) => `${event}:${gi}:${hi}`));
   if (harness === "codex") {
@@ -4369,9 +5131,12 @@ function unwireTrackedHooks(beforeBytes, afterBytes, currentBytes, harness) {
         const hooks = Array.isArray(group?.hooks) ? group.hooks : [];
         const mine = hooks.map((_, hi) => removed.has(`${event}:${gi}:${hi}`));
         if (!mine.some(Boolean)) return;
-        if (hooks.some((_, hi) => !mine[hi] && mine.slice(0, hi).some(Boolean))) throw new Error("Removing this Codex handler would shift another hook's trust index; remove it manually and review /hooks");
-        if (mine.every(Boolean) && groups.slice(gi + 1).some((g, offset) =>
-          Array.isArray(g?.hooks) && g.hooks.some((_, hi) => !removed.has(`${event}:${gi + offset + 1}:${hi}`)))) {
+        if (hooks.some((_, hi) => !mine[hi] && mine.slice(0, hi).some(Boolean)))
+          throw new Error("Removing this Codex handler would shift another hook's trust index; remove it manually and review /hooks");
+        if (
+          mine.every(Boolean) &&
+          groups.slice(gi + 1).some((g, offset) => Array.isArray(g?.hooks) && g.hooks.some((_, hi) => !removed.has(`${event}:${gi + offset + 1}:${hi}`)))
+        ) {
           throw new Error("Removing this Codex group would shift another hook's trust index; remove it manually and review /hooks");
         }
       });
@@ -4396,12 +5161,17 @@ function unwireTrackedHooks(beforeBytes, afterBytes, currentBytes, harness) {
 }
 
 function unwireTrackedPermissions(beforeBytes, afterBytes, currentBytes) {
-  const before = configuration(beforeBytes), after = configuration(afterBytes), current = configuration(currentBytes);
+  const before = configuration(beforeBytes),
+    after = configuration(afterBytes),
+    current = configuration(currentBytes);
   for (const data of [before, after, current]) {
     if (data.permissions !== undefined && !Array.isArray(data.permissions)) throw new Error("Invalid OpenCode permissions; runtime retained");
   }
-  const old = before.permissions ?? [], installed = after.permissions ?? [], list = current.permissions ?? [];
-  if (!equalJson(installed.slice(0, old.length), old)) throw new Error("OpenCode moved preexisting permission rules; restore their order manually before uninstalling");
+  const old = before.permissions ?? [],
+    installed = after.permissions ?? [],
+    list = current.permissions ?? [];
+  if (!equalJson(installed.slice(0, old.length), old))
+    throw new Error("OpenCode moved preexisting permission rules; restore their order manually before uninstalling");
   const added = installed.slice(old.length);
   if (added.some((rule) => !OPENCODE_ASKS.some((ask) => equalJson(ask, rule)) || old.some((ruleBefore) => sameRule(ruleBefore, rule)))) {
     throw new Error("OpenCode permission provenance is ambiguous; runtime retained");
@@ -4415,7 +5185,14 @@ function unwireTrackedPermissions(beforeBytes, afterBytes, currentBytes) {
 }
 
 async function globalManifest(ctx, targets) {
-  return new InstallManifest({ home: os.homedir(), ...(await installCatalog(await readAgents())), targets, dryRun: ctx.dryRun, log: ctx.log, onChange: ctx.onChange });
+  return new InstallManifest({
+    home: os.homedir(),
+    ...(await installCatalog(await readAgents())),
+    targets,
+    dryRun: ctx.dryRun,
+    log: ctx.log,
+    onChange: ctx.onChange,
+  });
 }
 
 async function trackedGlobal(ctx, targets, action) {
@@ -4423,7 +5200,9 @@ async function trackedGlobal(ctx, targets, action) {
   try {
     await manifest.load();
     return await action(manifest.wrap(ctx));
-  } finally { await manifest.close(); }
+  } finally {
+    await manifest.close();
+  }
 }
 
 async function uninstallGlobal(ctx, flags) {
@@ -4431,49 +5210,91 @@ async function uninstallGlobal(ctx, flags) {
   const exists = await manifest.load();
   const selected = TARGETS.filter((target) => flags.includes(`--${target}`));
   manifest.targets = selected.length ? selected : [...new Set(Object.values(manifest.data.entries).flatMap((entry) => entry.owners))];
-  const harnessNames = manifest.targets.map((target) => ({ claude: "Claude Code", codex: "Codex", opencode: "OpenCode", copilot: "GitHub Copilot" })[target] ?? target);
+  const harnessNames = manifest.targets.map(
+    (target) => ({ claude: "Claude Code", codex: "Codex", opencode: "OpenCode", copilot: "GitHub Copilot" })[target] ?? target,
+  );
   // Header only when a manifest exists; uninstall() reports the missing case itself.
   if (exists) ctx.log(`User level: ${ctx.dryRun ? "would remove" : "removing"} tracked entries${harnessNames.length ? ` for ${harnessNames.join(", ")}` : ""}`);
   const referenceFiles = {
-    claude: [settingsPath(), path.join(claudeHome(), "settings.local.json"),
-      path.join(process.cwd(), ".claude", "settings.json"), path.join(process.cwd(), ".claude", "settings.local.json"),
-      ...[process.env.CLAUDE_PROJECT_DIR].filter(Boolean).flatMap((dir) => [path.join(dir, ".claude", "settings.json"), path.join(dir, ".claude", "settings.local.json")])],
-    codex: [codexHooksPath(), path.join(codexHome(), "config.toml"), path.join(process.cwd(), ".codex", "hooks.json"), path.join(process.cwd(), ".codex", "config.toml")],
-    opencode: [opencodeConfigPath(), path.join(opencodeDir(), "opencode.jsonc"), path.join(process.cwd(), "opencode.json"), path.join(process.cwd(), "opencode.jsonc")],
+    claude: [
+      settingsPath(),
+      path.join(claudeHome(), "settings.local.json"),
+      path.join(process.cwd(), ".claude", "settings.json"),
+      path.join(process.cwd(), ".claude", "settings.local.json"),
+      ...[process.env.CLAUDE_PROJECT_DIR]
+        .filter(Boolean)
+        .flatMap((dir) => [path.join(dir, ".claude", "settings.json"), path.join(dir, ".claude", "settings.local.json")]),
+    ],
+    codex: [
+      codexHooksPath(),
+      path.join(codexHome(), "config.toml"),
+      path.join(process.cwd(), ".codex", "hooks.json"),
+      path.join(process.cwd(), ".codex", "config.toml"),
+    ],
+    opencode: [
+      opencodeConfigPath(),
+      path.join(opencodeDir(), "opencode.jsonc"),
+      path.join(process.cwd(), "opencode.json"),
+      path.join(process.cwd(), "opencode.jsonc"),
+    ],
   };
   try {
-    return await manifest.uninstall({ references: async (harness, projected) => {
-      const residual = [];
-      for (const file of new Set(referenceFiles[harness])) {
-        let text;
-        if (projected.has(file) && projected.get(file) === null) continue;
-        try { text = projected.has(file) ? projected.get(file).toString("utf8") : await readFile(file, "utf8"); }
-        catch (err) { if (err.code === "ENOENT") continue; throw new Error(`Cannot inspect reference file ${file}`); }
-        if (harness === "opencode" && file.endsWith(".jsonc")) { residual.push(file); continue; }
-        if (text === "" && path.basename(file) === "settings.local.json") continue; // empty: a sandbox placeholder, no reference
-        // Refuse invalid user-scope JSON even when it no longer contains a
-        // recognizable command. Its intended references cannot be established.
-        if (file.endsWith(".json")) configuration(Buffer.from(text));
-        const names = harness === "codex" ? /canonkit-(?:codex|hook)\.js/ : harness === "opencode" ? /canonkit-(?:opencode|hook)\.js|plugins[\\/]canonkit\.js/ : /(?:canonkit|meu-time)-hook\.js/;
-        if (names.test(text)) residual.push(file);
-      }
-      if (harness === "claude" && existsSync(path.join(claudeHome(), "hooks", LEGACY.hook))) residual.push("legacy meu-time forwarder (other projects may use it)");
-      if (harness === "opencode") {
-        const plugins = path.join(opencodeDir(), "plugins");
-        let files;
-        try { files = await readdir(plugins, { withFileTypes: true }); }
-        catch (err) { if (err.code !== "ENOENT") throw new Error(`Cannot inspect ${plugins}`); files = []; }
-        for (const entry of files) {
-          if (entry.name === "canonkit.js") continue;
-          if (!entry.isFile()) { residual.push(path.join(plugins, entry.name)); continue; }
-          const file = path.join(plugins, entry.name);
-          const text = await readFile(file, "utf8");
-          if (/canonkit-(?:opencode|hook)\.js|\.\.[\\/]canonkit[\\/]/.test(text)) residual.push(file);
+    return await manifest.uninstall({
+      references: async (harness, projected) => {
+        const residual = [];
+        for (const file of new Set(referenceFiles[harness])) {
+          let text;
+          if (projected.has(file) && projected.get(file) === null) continue;
+          try {
+            text = projected.has(file) ? projected.get(file).toString("utf8") : await readFile(file, "utf8");
+          } catch (err) {
+            if (err.code === "ENOENT") continue;
+            throw new Error(`Cannot inspect reference file ${file}`);
+          }
+          if (harness === "opencode" && file.endsWith(".jsonc")) {
+            residual.push(file);
+            continue;
+          }
+          if (text === "" && path.basename(file) === "settings.local.json") continue; // empty: a sandbox placeholder, no reference
+          // Refuse invalid user-scope JSON even when it no longer contains a
+          // recognizable command. Its intended references cannot be established.
+          if (file.endsWith(".json")) configuration(Buffer.from(text));
+          const names =
+            harness === "codex"
+              ? /canonkit-(?:codex|hook)\.js/
+              : harness === "opencode"
+                ? /canonkit-(?:opencode|hook)\.js|plugins[\\/]canonkit\.js/
+                : /(?:canonkit|meu-time)-hook\.js/;
+          if (names.test(text)) residual.push(file);
         }
-      }
-      return residual;
-    } });
-  } finally { await manifest.close(); }
+        if (harness === "claude" && existsSync(path.join(claudeHome(), "hooks", LEGACY.hook)))
+          residual.push("legacy meu-time forwarder (other projects may use it)");
+        if (harness === "opencode") {
+          const plugins = path.join(opencodeDir(), "plugins");
+          let files;
+          try {
+            files = await readdir(plugins, { withFileTypes: true });
+          } catch (err) {
+            if (err.code !== "ENOENT") throw new Error(`Cannot inspect ${plugins}`);
+            files = [];
+          }
+          for (const entry of files) {
+            if (entry.name === "canonkit.js") continue;
+            if (!entry.isFile()) {
+              residual.push(path.join(plugins, entry.name));
+              continue;
+            }
+            const file = path.join(plugins, entry.name);
+            const text = await readFile(file, "utf8");
+            if (/canonkit-(?:opencode|hook)\.js|\.\.[\\/]canonkit[\\/]/.test(text)) residual.push(file);
+          }
+        }
+        return residual;
+      },
+    });
+  } finally {
+    await manifest.close();
+  }
 }
 
 async function uninstallProject(ctx) {
@@ -4484,12 +5305,15 @@ async function uninstallProject(ctx) {
   const manifest = scopedSecurityManifest(ctx, root);
   try {
     if (await manifest.load()) ctx.log(`Project (${root}): reversing tracked project security and Codex core shadows`);
-    return await manifest.uninstall({ messages: {
-      missing: "No project install manifest for this project: nothing was removed.",
-      kept: "Kept: backups and everything at user level (canonkit uninstall removes it).",
-    } });
+    return await manifest.uninstall({
+      messages: {
+        missing: "No project install manifest for this project: nothing was removed.",
+        kept: "Kept: backups and everything at user level (canonkit uninstall removes it).",
+      },
+    });
+  } finally {
+    await manifest.close();
   }
-  finally { await manifest.close(); }
 }
 
 function usage() {
@@ -4591,7 +5415,11 @@ function context(dryRun) {
       // The new file keeps the old one's mode: a settings.json kept at 0600
       // must not come back 0644. The temp file is private until then.
       let mode = null;
-      try { mode = statSync(p).mode & 0o7777; } catch { /* a new file: default mode */ }
+      try {
+        mode = statSync(p).mode & 0o7777;
+      } catch {
+        /* a new file: default mode */
+      }
       try {
         await writeFile(tmp, text, mode === null ? undefined : { mode: 0o600 });
         // Best effort: where chmod is refused the file stays 0600, tighter, not looser.
@@ -4644,7 +5472,28 @@ process.stdout.on("error", (err) => {
 });
 
 const PROJECT_SELECTION_FLAGS = ["--specialist", "--stack", "--tool"];
-const KNOWN_FLAGS = ["--dry-run", "--no-reference", "--remove", "--yes", "--with-git-hooks", "--wire-hooks", "--project", "--no-project", "--recommended", "--json", "--verbose", "--claude", "--codex", "--opencode", "--copilot", ...PROJECT_SELECTION_FLAGS, "-h", "--help", "-v", "--version"];
+const KNOWN_FLAGS = [
+  "--dry-run",
+  "--no-reference",
+  "--remove",
+  "--yes",
+  "--with-git-hooks",
+  "--wire-hooks",
+  "--project",
+  "--no-project",
+  "--recommended",
+  "--json",
+  "--verbose",
+  "--claude",
+  "--codex",
+  "--opencode",
+  "--copilot",
+  ...PROJECT_SELECTION_FLAGS,
+  "-h",
+  "--help",
+  "-v",
+  "--version",
+];
 
 // `--harness` is the one option with a value, so it is lifted out before the
 // split on a leading dash: otherwise `--harness a,b` leaves `a,b` as a
@@ -4694,22 +5543,26 @@ function validateProjectSelections(selected, catalog) {
   for (const [key, names, label] of categories) {
     for (const name of selected[key]) {
       if (name == null || name === "") return `${key === "tools" ? "--tool" : key === "stacks" ? "--stack" : "--specialist"} needs a value.`;
-      if (!names.includes(name)) return `Unknown ${key === "tools" ? "tool" : key === "stacks" ? "stack pack" : "specialist"}: ${name}\n${label}: ${names.join(" ")}`;
+      if (!names.includes(name))
+        return `Unknown ${key === "tools" ? "tool" : key === "stacks" ? "stack pack" : "specialist"}: ${name}\n${label}: ${names.join(" ")}`;
     }
   }
   return null;
 }
 
-async function main(rawArgv, {
-  interactive = !!(process.stdin.isTTY && process.stdout.isTTY),
-  prompt,
-  securityAnswer: givenSecurityAnswer,
-  confirmAction,
-  choose,
-  readLine,
-  resolveProjectTarget = resolveInstallProjectTarget,
-  catalogReader = readInstallCatalog,
-} = {}) {
+async function main(
+  rawArgv,
+  {
+    interactive = !!(process.stdin.isTTY && process.stdout.isTTY),
+    prompt,
+    securityAnswer: givenSecurityAnswer,
+    confirmAction,
+    choose,
+    readLine,
+    resolveProjectTarget = resolveInstallProjectTarget,
+    catalogReader = readInstallCatalog,
+  } = {},
+) {
   const { kept: afterHarness, harness } = liftHarness(rawArgv);
   const { kept: argv, selected, present: projectSelectionFlags } = liftProjectSelections(afterHarness);
   const flags = argv.filter((a) => a.startsWith("-"));
@@ -4739,7 +5592,11 @@ async function main(rawArgv, {
     return 1;
   }
   const modelsSetup = command === "models" && rest[0] === "setup";
-  if (flags.includes("--project") && !modelsSetup && (command !== "uninstall" || rest.length || flags.some((flag) => !["--project", "--dry-run"].includes(flag)))) {
+  if (
+    flags.includes("--project") &&
+    !modelsSetup &&
+    (command !== "uninstall" || rest.length || flags.some((flag) => !["--project", "--dry-run"].includes(flag)))
+  ) {
     console.error("--project is only valid for: canonkit uninstall --project [--dry-run], canonkit models setup --project");
     return 1;
   }
@@ -4781,9 +5638,7 @@ async function main(rawArgv, {
         console.error("Project selections require a Git project outside canonkit and HOME. Run install from the project that should receive them.");
         return 1;
       }
-      const catalog = projectTarget
-        ? await catalogReader({ project: projectTarget })
-        : { tools: [], specialists: [], stacks: [] };
+      const catalog = projectTarget ? await catalogReader({ project: projectTarget }) : { tools: [], specialists: [], stacks: [] };
       const invalid = validateProjectSelections(selected, catalog);
       if (invalid) {
         console.error(invalid);
@@ -4792,7 +5647,9 @@ async function main(rawArgv, {
       const targets = await chooseTargets(flags, { interactive, prompt });
       if (!targets) return 1;
       const projectInScope = await chooseProjectScope(projectTarget, {
-        interactive, noProject: flags.includes("--no-project"), prompt,
+        interactive,
+        noProject: flags.includes("--no-project"),
+        prompt,
       });
       if (projectInScope === null) return 1;
       let projectItems = { tools: [], specialists: [], stacks: [], toolHarnesses: {} };
@@ -4807,7 +5664,11 @@ async function main(rawArgv, {
           return 1;
         }
       } else if (menu) {
-        console.log(wrapText("Project items skipped: from a Git project outside canonkit, run npx canonkit add <specialist-or-stack> or npx canonkit tool add <tool>; see npx canonkit list."));
+        console.log(
+          wrapText(
+            "Project items skipped: from a Git project outside canonkit, run npx canonkit add <specialist-or-stack> or npx canonkit tool add <tool>; see npx canonkit list.",
+          ),
+        );
       }
       // Default output is a short grouped summary; --verbose prints every step as it happens.
       const verbose = flags.includes("--verbose");
@@ -4816,7 +5677,9 @@ async function main(rawArgv, {
       const changed = new Set();
       if (!verbose) {
         const tag = ctx.dryRun ? "[dry-run] " : "";
-        ctx.log = (m) => { lines.push(m ? tag + m : ""); };
+        ctx.log = (m) => {
+          lines.push(m ? tag + m : "");
+        };
         ctx.onChange = (file) => changed.add(file);
       }
       let failed = true;
@@ -4828,24 +5691,23 @@ async function main(rawArgv, {
           // progress is buffered for the compact report.
           const preview = interactive ? { ...tracked, log: previewLog } : tracked;
           const options = {
-            reference: !flags.includes("--no-reference"), wireHooks: flags.includes("--wire-hooks"),
-            targets, projectInScope, showProjectHint: !menu && projectSelectionFlags.size === 0,
+            reference: !flags.includes("--no-reference"),
+            wireHooks: flags.includes("--wire-hooks"),
+            targets,
+            projectInScope,
+            showProjectHint: !menu && projectSelectionFlags.size === 0,
           };
           const plan = await planInstall(tracked, options);
           try {
             const modelHarnesses = targets.filter((h) => h === "claude" || h === "codex");
             const recommendedFlag = flags.includes("--recommended");
             const showSetupQuestion = interactive && !recommendedFlag && !givenSecurityAnswer && modelHarnesses.length > 0;
-            const modelPlan = modelHarnesses.length && (showSetupQuestion || recommendedFlag)
-              ? await prepareRecommendedModels(modelHarnesses, { dryRun: ctx.dryRun })
-              : null;
-            const inScopeSecurityRows = [
-              ...(plan.security?.global?.rows ?? []),
-              ...(projectInScope ? plan.security?.project?.rows ?? [] : []),
-            ];
+            const modelPlan =
+              modelHarnesses.length && (showSetupQuestion || recommendedFlag) ? await prepareRecommendedModels(modelHarnesses, { dryRun: ctx.dryRun }) : null;
+            const inScopeSecurityRows = [...(plan.security?.global?.rows ?? []), ...(projectInScope ? (plan.security?.project?.rows ?? []) : [])];
             const hasSecurityChanges = inScopeSecurityRows.some((row) => row.marker !== "=");
             let customModelPlan = null;
-            let setupAnswer = recommendedFlag ? "recommended" : givenSecurityAnswer ?? "default";
+            let setupAnswer = recommendedFlag ? "recommended" : (givenSecurityAnswer ?? "default");
             if (showSetupQuestion) {
               printRecommendedSetup(preview, modelPlan, plan.security, projectInScope);
               const choices = [
@@ -4854,16 +5716,27 @@ async function main(rawArgv, {
                 { title: "No, customize", value: "customize" },
               ];
               const answer = await askInstallChoice(prompt, {
-                type: "select", name: "recommended-setup", message: "Use the recommended setup?",
-                choices, initial: 0, hint: "Enter accepts the recommended setup",
+                type: "select",
+                name: "recommended-setup",
+                message: "Use the recommended setup?",
+                choices,
+                initial: 0,
+                hint: "Enter accepts the recommended setup",
               });
-              if (answer.cancelled) { guidedCancelled = true; return; }
+              if (answer.cancelled) {
+                guidedCancelled = true;
+                return;
+              }
               setupAnswer = answer.value;
             }
             if (setupAnswer === "customize" && modelHarnesses.length) {
               try {
                 customModelPlan = await setupModels(preview, await readAgents(), {
-                  harnesses: modelHarnesses, ask: prompt, isTTY: interactive, fromInstall: true, deferWrite: true,
+                  harnesses: modelHarnesses,
+                  ask: prompt,
+                  isTTY: interactive,
+                  fromInstall: true,
+                  deferWrite: true,
                 });
               } catch (err) {
                 if (/cancelled; nothing was written/.test(err.message)) {
@@ -4873,30 +5746,47 @@ async function main(rawArgv, {
                 }
                 throw err;
               }
-              if (customModelPlan?.cancelled) { guidedCancelled = true; return; }
+              if (customModelPlan?.cancelled) {
+                guidedCancelled = true;
+                return;
+              }
             }
             const securityDecision = plan.security
               ? setupAnswer === "default"
-                ? await reviewSecurity(preview, plan.security, { interactive: interactive && !flags.includes("--yes") && !ctx.dryRun, securityAnswer: givenSecurityAnswer, prompt })
+                ? await reviewSecurity(preview, plan.security, {
+                    interactive: interactive && !flags.includes("--yes") && !ctx.dryRun,
+                    securityAnswer: givenSecurityAnswer,
+                    prompt,
+                  })
                 : setupAnswer === "recommended"
                   ? await reviewSecurity(preview, plan.security, { interactive: false, securityAnswer: "recommended", prompt })
-                : setupAnswer === "keep"
-                  ? await reviewSecurity(preview, plan.security, { interactive: false, securityAnswer: "keep", prompt })
-                : setupAnswer === "customize"
-                  ? await reviewSecurity(preview, plan.security, { interactive: true, securityAnswer: "customize", prompt })
-                  : { securityAnswer: setupAnswer, selectedRows: [] }
+                  : setupAnswer === "keep"
+                    ? await reviewSecurity(preview, plan.security, { interactive: false, securityAnswer: "keep", prompt })
+                    : setupAnswer === "customize"
+                      ? await reviewSecurity(preview, plan.security, { interactive: true, securityAnswer: "customize", prompt })
+                      : { securityAnswer: setupAnswer, selectedRows: [] }
               : { securityAnswer: "default", selectedRows: [] };
             if (interactive && !ctx.dryRun) {
               printInstallSummary(preview, {
-                targets, projectItems, projectInScope, modelPlan, customModelPlan,
-                setupAnswer, security: plan.security, securityDecision,
+                targets,
+                projectItems,
+                projectInScope,
+                modelPlan,
+                customModelPlan,
+                setupAnswer,
+                security: plan.security,
+                securityDecision,
               });
               const confirmation = await askInstallChoice(prompt, {
-                type: "select", name: "install-confirmation", message: "Write these changes?",
+                type: "select",
+                name: "install-confirmation",
+                message: "Write these changes?",
                 choices: [
                   { title: "Yes, install", value: true },
                   { title: "No, cancel (nothing is written)", value: false },
-                ], initial: 0, hint: "Enter writes the changes listed above.",
+                ],
+                initial: 0,
+                hint: "Enter writes the changes listed above.",
               });
               if (confirmation.cancelled || !confirmation.value) {
                 if (!confirmation.cancelled) console.log("Cancelled: nothing was installed.");
@@ -4905,7 +5795,9 @@ async function main(rawArgv, {
               }
             }
             if (modelPlan && setupAnswer === "recommended") {
-              for (const row of modelPlan.rows) if (row.marker !== "=") tracked.log(fitMenuLine(`${ctx.dryRun ? "would apply" : "Applying"} user model choice: ${rowText(row, { padded: false })}`));
+              for (const row of modelPlan.rows)
+                if (row.marker !== "=")
+                  tracked.log(fitMenuLine(`${ctx.dryRun ? "would apply" : "Applying"} user model choice: ${rowText(row, { padded: false })}`));
             }
             await plan.apply(securityDecision, {
               userModelChoices: modelPlan && setupAnswer === "recommended" ? modelPlan.document : customModelPlan?.userChoices,
@@ -4913,7 +5805,9 @@ async function main(rawArgv, {
             });
             if (modelPlan && setupAnswer === "recommended" && !ctx.dryRun) await modelPlan.apply();
             if (customModelPlan?.apply) await customModelPlan.apply();
-          } finally { await plan.close(); }
+          } finally {
+            await plan.close();
+          }
         });
         if (guidedCancelled) return 1;
         failed = false;
@@ -4953,7 +5847,11 @@ async function main(rawArgv, {
       } finally {
         if (!verbose) {
           const pkg = JSON.parse(await readFile(path.join(PACKAGE_ROOT, "package.json"), "utf8"));
-          console.log(renderInstallReport(lines, { dryRun: ctx.dryRun, version: pkg.version, changed, failed, remaining, interactive, cancelled: guidedCancelled }).join("\n"));
+          console.log(
+            renderInstallReport(lines, { dryRun: ctx.dryRun, version: pkg.version, changed, failed, remaining, interactive, cancelled: guidedCancelled }).join(
+              "\n",
+            ),
+          );
         } else if (interactive) {
           const title = guidedCancelled ? "Installation cancelled" : failed ? "Installation incomplete" : ctx.dryRun ? "Dry run" : "Installation complete";
           console.log("");
@@ -4964,7 +5862,8 @@ async function main(rawArgv, {
     }
     case "uninstall":
       if (flags.includes("--project")) return uninstallProject(ctx);
-      if (rest.length || flags.some((flag) => !["--dry-run", "--claude", "--codex", "--opencode", "--copilot"].includes(flag))) throw new Error("uninstall accepts only --dry-run and harness selection flags");
+      if (rest.length || flags.some((flag) => !["--dry-run", "--claude", "--codex", "--opencode", "--copilot"].includes(flag)))
+        throw new Error("uninstall accepts only --dry-run and harness selection flags");
       return uninstallGlobal(ctx, flags);
     case "doctor":
       return doctor({ verbose: flags.includes("--verbose") });
@@ -5019,10 +5918,17 @@ async function main(rawArgv, {
 // Only run when invoked as the CLI. The tests import applyBlock directly, and
 // an unguarded call here would install the team as a side effect of importing.
 const invokedDirectly =
-  process.argv[1] && (() => {
+  process.argv[1] &&
+  (() => {
     // npx and global installs launch through a link or shim: compare real paths,
     // or the CLI exits silently without running.
-    const real = (p) => { try { return realpathSync(p); } catch { return path.resolve(p); } };
+    const real = (p) => {
+      try {
+        return realpathSync(p);
+      } catch {
+        return path.resolve(p);
+      }
+    };
     return real(process.argv[1]) === real(fileURLToPath(import.meta.url));
   })();
 

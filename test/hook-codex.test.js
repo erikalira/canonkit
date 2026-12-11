@@ -101,7 +101,7 @@ const silent = (r) => {
 };
 
 describe("codex adapter: the installed layout", () => {
-  test("the install folder holds exactly HOOK_FILES.codex, under a \"type\": \"module\" parent", () => {
+  test('the install folder holds exactly HOOK_FILES.codex, under a "type": "module" parent', () => {
     assert.deepEqual(fs.readdirSync(INSTALL).sort(), [...HOOK_FILES.codex].sort());
     assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).type, "module");
     assert.equal(JSON.parse(fs.readFileSync(path.join(INSTALL, "package.json"), "utf8")).type, "commonjs");
@@ -173,19 +173,27 @@ describe("codex adapter: stdout and exit code", () => {
   });
 
   test("apply_patch: the secret in the second file of three is denied", () => {
-    const r = spawnAdapter(patch(
-      "*** Add File: src/a.ts", "+export const a = 1;",
-      "*** Update File: src/b.ts", "@@ export const b", "-export const b = 1;", `+export const b = "${FAKE_AWS_KEY}";`,
-      "*** Add File: src/c.ts", "+export const c = 3;",
-    ));
+    const r = spawnAdapter(
+      patch(
+        "*** Add File: src/a.ts",
+        "+export const a = 1;",
+        "*** Update File: src/b.ts",
+        "@@ export const b",
+        "-export const b = 1;",
+        `+export const b = "${FAKE_AWS_KEY}";`,
+        "*** Add File: src/c.ts",
+        "+export const c = 3;",
+      ),
+    );
     denied(r, /high-confidence secret/);
   });
 
   test("apply_patch: the same patch without the secret prints nothing, HIGH-risk path included", () => {
-    silent(spawnAdapter(patch(
-      "*** Add File: src/auth/session.ts", "+export const a = 1;",
-      "*** Update File: src/b.ts", "@@", "-export const b = 1;", "+export const b = 2;",
-    )));
+    silent(
+      spawnAdapter(
+        patch("*** Add File: src/auth/session.ts", "+export const a = 1;", "*** Update File: src/b.ts", "@@", "-export const b = 1;", "+export const b = 2;"),
+      ),
+    );
   });
 
   test("apply_patch: a removed secret is not a written one", () => {
@@ -209,9 +217,15 @@ describe("codex adapter: stdout and exit code", () => {
 
   // A path with U+2028 or CR inside is a header to Codex's parser; it must be
   // one to the gate too, or the + lines under it are never scanned.
-  for (const [label, sep] of [["U+2028", "\u2028"], ["CR", "\r"]]) {
+  for (const [label, sep] of [
+    ["U+2028", "\u2028"],
+    ["CR", "\r"],
+  ]) {
     test(`apply_patch: a private key under a first header with ${label} in its path is denied`, () => {
-      denied(spawnAdapter(patch(`*** Add File: k${sep}.pem`, `+${FAKE_PEM}`, "+MIIEow", "*** Add File: ok.ts", "+export const a = 1;")), /high-confidence secret/);
+      denied(
+        spawnAdapter(patch(`*** Add File: k${sep}.pem`, `+${FAKE_PEM}`, "+MIIEow", "*** Add File: ok.ts", "+export const a = 1;")),
+        /high-confidence secret/,
+      );
     });
   }
 
@@ -228,7 +242,12 @@ describe("codex adapter: stdout and exit code", () => {
     silent(spawnAdapter({ ...bash("git commit --no-verify -m x"), hook_event_name: "PostToolUse" }));
   });
 
-  for (const [label, stdin] of [["empty", ""], ["not JSON", "{ not json"], ["a JSON array", "[]"], ["JSON null", "null"]]) {
+  for (const [label, stdin] of [
+    ["empty", ""],
+    ["not JSON", "{ not json"],
+    ["a JSON array", "[]"],
+    ["JSON null", "null"],
+  ]) {
     test(`malformed stdin (${label}) prints nothing, exit 0`, () => {
       const r = spawnAdapter(stdin);
       silent(r);
@@ -249,12 +268,13 @@ describe("codex adapter: stdout and exit code", () => {
 // Real Codex stdin, scrubbed (slice 7). <CWD> and <FAKE_AWS_KEY> are filled in
 // here, so the key is never spelled out in the repository.
 const FIXTURES_DIR = path.join(REPO, "test", "fixtures", "codex");
-const FIXTURES = fs.readdirSync(FIXTURES_DIR).filter((f) => f.endsWith(".json")).sort();
+const FIXTURES = fs
+  .readdirSync(FIXTURES_DIR)
+  .filter((f) => f.endsWith(".json"))
+  .sort();
 const fixtureInput = (file) => {
   const { input } = JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, file), "utf8"));
-  const text = JSON.stringify(input)
-    .split("<CWD>").join(JSON.stringify(PROJ).slice(1, -1))
-    .split("<FAKE_AWS_KEY>").join(FAKE_AWS_KEY);
+  const text = JSON.stringify(input).split("<CWD>").join(JSON.stringify(PROJ).slice(1, -1)).split("<FAKE_AWS_KEY>").join(FAKE_AWS_KEY);
   return JSON.parse(text);
 };
 
@@ -289,10 +309,19 @@ describe("normalizeCodex: one Codex call into evaluate()'s events", () => {
 
   test("a canonical Bash call uses the native dialect and keeps the session's fields", () => {
     const evts = normalizeCodex(bash("git status"), "/fallback");
-    assert.deepEqual(evts, [{
-      event: "PreToolUse", tool: process.platform === "win32" ? "PowerShell" : "Bash", toolInput: { command: "git status" }, cwd: PROJ, session: "S-CODEX",
-      toolUseId: "call-1", agentId: undefined, agentType: undefined, transcriptPath: null,
-    }]);
+    assert.deepEqual(evts, [
+      {
+        event: "PreToolUse",
+        tool: process.platform === "win32" ? "PowerShell" : "Bash",
+        toolInput: { command: "git status" },
+        cwd: PROJ,
+        session: "S-CODEX",
+        toolUseId: "call-1",
+        agentId: undefined,
+        agentType: undefined,
+        transcriptPath: null,
+      },
+    ]);
   });
 
   test("native fallback, explicit wrappers and malformed hints choose one grammar", () => {
@@ -313,7 +342,10 @@ describe("normalizeCodex: one Codex call into evaluate()'s events", () => {
     const [explicit] = normalizeCodex(codexInput("PowerShell", { command: absolute }), "/f", { platform: "linux" });
     assert.equal(explicit.tool, "PowerShell");
     assert.equal(evaluate(explicit, { logDir: null, home: ROOT }).decision, "deny");
-    for (const argv of [["echo", "-c", "git commit --no-verify"], ["not-bash", "-lc", "git commit --no-verify"]]) {
+    for (const argv of [
+      ["echo", "-c", "git commit --no-verify"],
+      ["not-bash", "-lc", "git commit --no-verify"],
+    ]) {
       const [evt] = normalizeCodex(codexInput("Bash", { command: argv }), "/f", { platform: "linux" });
       assert.equal(evt.toolInput.command, argv.join(" "));
       const result = evaluate(evt, { logDir: null, home: ROOT });
@@ -323,12 +355,25 @@ describe("normalizeCodex: one Codex call into evaluate()'s events", () => {
   });
 
   test("an apply_patch call is one Write event per file, + lines as content", () => {
-    const evts = normalizeCodex(patch(
-      "*** Add File: a.ts", "+one", "+two",
-      "*** Update File: b.ts", "@@ ctx", " keep", "-gone", "+new", "*** End of File",
-      "*** Update File: c.ts", "*** Move to: d/c.ts", "@@", "+moved",
-      "*** Delete File: e.ts",
-    ), "/fallback");
+    const evts = normalizeCodex(
+      patch(
+        "*** Add File: a.ts",
+        "+one",
+        "+two",
+        "*** Update File: b.ts",
+        "@@ ctx",
+        " keep",
+        "-gone",
+        "+new",
+        "*** End of File",
+        "*** Update File: c.ts",
+        "*** Move to: d/c.ts",
+        "@@",
+        "+moved",
+        "*** Delete File: e.ts",
+      ),
+      "/fallback",
+    );
     assert.deepEqual(files(evts), [
       ["Write", "a.ts", "one\ntwo"],
       ["Write", "b.ts", "new"],
@@ -341,16 +386,25 @@ describe("normalizeCodex: one Codex call into evaluate()'s events", () => {
   test("a Move to destination is gated as its own path", () => {
     const evts = normalizeCodex(patch("*** Update File: src/old.ts", "*** Move to: src/auth/session.ts", "@@", "+x"), "/fallback");
     const results = evts.map((e) => evaluate(e, { logDir: null, home: ROOT }));
-    assert.deepEqual(results.map((r) => r.kind), [null, "high-risk-surface"]);
+    assert.deepEqual(
+      results.map((r) => r.kind),
+      [null, "high-risk-surface"],
+    );
   });
 
   // Codex trims a header with Rust's str::trim, which strips U+0085 (JS trim()
   // does not): the path under it is the file Codex writes, and the one gated.
   test("a header with U+0085 before it is gated by its own path", () => {
     const evts = normalizeCodex(patch("*** Add File: a.ts", "+a", "\u0085*** Add File: src/auth/session.ts", "+b"), "/fallback");
-    assert.deepEqual(files(evts), [["Write", "a.ts", "a"], ["Write", "src/auth/session.ts", "b"]]);
+    assert.deepEqual(files(evts), [
+      ["Write", "a.ts", "a"],
+      ["Write", "src/auth/session.ts", "b"],
+    ]);
     const results = evts.map((e) => evaluate(e, { logDir: null, home: ROOT }));
-    assert.deepEqual(results.map((r) => r.kind), [null, "high-risk-surface"]);
+    assert.deepEqual(
+      results.map((r) => r.kind),
+      [null, "high-risk-surface"],
+    );
   });
 
   test("a Delete File is gated by its path, with no content", () => {
@@ -368,7 +422,12 @@ describe("normalizeCodex: one Codex call into evaluate()'s events", () => {
     assert.equal(cmdOf({ cmd: "ls" }, "exec_command"), "ls");
     assert.equal(cmdOf("ls", "shell"), "ls");
     const p = ["*** Begin Patch", "*** Add File: a.ts", "+x", "*** End Patch"].join("\n");
-    for (const [tool, ti] of [["Edit", { command: p }], ["Write", { input: p }], ["apply_patch", { patch: p }], ["apply_patch", p]]) {
+    for (const [tool, ti] of [
+      ["Edit", { command: p }],
+      ["Write", { input: p }],
+      ["apply_patch", { patch: p }],
+      ["apply_patch", p],
+    ]) {
       assert.deepEqual(files(normalizeCodex(codexInput(tool, ti), "/f")), [["Write", "a.ts", "x"]], tool);
     }
     assert.deepEqual(files(normalizeCodex(codexInput("Write", { file_path: "a.ts", content: "x" }), "/f")), [["Write", "a.ts", "x"]]);
@@ -413,7 +472,10 @@ describe("codexOutput never asks", () => {
       for (const decision of ["allow", "ask", "deny", "block"]) {
         const out = codexOutput({ decision, kind, reason: "r" });
         const enforced = decision === "deny" && CODEX_GATE_MODES[kind] === "enforce";
-        if (!enforced) { assert.equal(out, null, `${decision}/${kind}`); continue; }
+        if (!enforced) {
+          assert.equal(out, null, `${decision}/${kind}`);
+          continue;
+        }
         assert.deepEqual(out, { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "r" } });
       }
     }

@@ -6,7 +6,19 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 
-import { ADAPTERS, discover, parseClaudeHelp, parseCodexModels, readCatalog, writeCatalog, refreshCatalog, systemRunner, trustedRunner, claudeModelPolicy, applyClaudePolicy } from "../bin/model-discovery.js";
+import {
+  ADAPTERS,
+  discover,
+  parseClaudeHelp,
+  parseCodexModels,
+  readCatalog,
+  writeCatalog,
+  refreshCatalog,
+  systemRunner,
+  trustedRunner,
+  claudeModelPolicy,
+  applyClaudePolicy,
+} from "../bin/model-discovery.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HELP = readFileSync(path.join(REPO, "test", "fixtures", "claude", "help-2.1.322.txt"), "utf8");
@@ -24,11 +36,19 @@ function stub(answers) {
 
 const ok = (stdout) => ({ status: 0, stdout, stderr: "", error: null });
 const claudeOk = () => stub({ "claude --version": ok("2.1.322 (Claude Code)\n"), "claude --help": ok(HELP) });
-const CODEX = JSON.stringify({ models: [
-  { slug: "gpt-6-luna", visibility: "list", default_reasoning_level: "medium", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }], model_messages: "PRIVATE LONG TEXT" },
-  { slug: "gpt-6-astra", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }] },
-  { slug: "legacy-hidden", visibility: "hide", supported_reasoning_levels: [{ effort: "high" }] },
-] });
+const CODEX = JSON.stringify({
+  models: [
+    {
+      slug: "gpt-6-luna",
+      visibility: "list",
+      default_reasoning_level: "medium",
+      supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }],
+      model_messages: "PRIVATE LONG TEXT",
+    },
+    { slug: "gpt-6-astra", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }] },
+    { slug: "legacy-hidden", visibility: "hide", supported_reasoning_levels: [{ effort: "high" }] },
+  ],
+});
 const codexOk = () => stub({ "codex --version": ok("codex-cli 0.166.0\n"), "codex debug models": ok(CODEX) });
 
 async function tempDir() {
@@ -70,7 +90,10 @@ describe("claude adapter", () => {
 
   test("strings that are not plain tokens are not recorded as models", () => {
     const text = HELP.replace(/'fable', 'opus', or 'sonnet'/, "'opus', 'a b', or '$(rm -rf)'");
-    assert.deepEqual(parseClaudeHelp(text).models.map((m) => m.id), ["opus"]);
+    assert.deepEqual(
+      parseClaudeHelp(text).models.map((m) => m.id),
+      ["opus"],
+    );
   });
 
   test("timeout, non-zero exit and missing binary each end at unknown with the reason", () => {
@@ -86,22 +109,36 @@ describe("codex adapter", () => {
   test("keeps only visible model IDs and their own efforts, never model messages", () => {
     const { run, calls } = codexOk();
     const result = ADAPTERS.codex.discover(run);
-    assert.deepEqual(result, { status: "discovered", models: [
-      { id: "gpt-6-luna", efforts: ["low", "medium"] },
-      { id: "gpt-6-astra", efforts: ["low", "ultra"] },
-    ], source: "codex debug models", confidence: "experimental-debug", accountAvailability: "unconfirmed", harnessVersion: "0.166.0" });
+    assert.deepEqual(result, {
+      status: "discovered",
+      models: [
+        { id: "gpt-6-luna", efforts: ["low", "medium"] },
+        { id: "gpt-6-astra", efforts: ["low", "ultra"] },
+      ],
+      source: "codex debug models",
+      confidence: "experimental-debug",
+      accountAvailability: "unconfirmed",
+      harnessVersion: "0.166.0",
+    });
     assert.ok(!JSON.stringify(result).includes("PRIVATE LONG TEXT"));
     assert.deepEqual(calls, ["codex --version", "codex debug models"]);
   });
   test("malformed, missing and failed catalogs become unknown without leaking output", () => {
-    for (const raw of ["not JSON PRIVATE", "{}", JSON.stringify({ models: [{ slug: "ok", visibility: "list", supported_reasoning_levels: [{ effort: "bad effort" }] }] })]) {
+    for (const raw of [
+      "not JSON PRIVATE",
+      "{}",
+      JSON.stringify({ models: [{ slug: "ok", visibility: "list", supported_reasoning_levels: [{ effort: "bad effort" }] }] }),
+    ]) {
       const result = parseCodexModels(raw);
       assert.equal(result.status, "unknown");
       assert.ok(!JSON.stringify(result).includes("PRIVATE"));
     }
     const failed = stub({ "codex --version": ok("codex-cli 0.166.0"), "codex debug models": { status: 2, stdout: "SECRET", stderr: "SECRET", error: null } });
     assert.deepEqual(ADAPTERS.codex.discover(failed.run), { status: "unknown", reason: "codex debug models exited with status 2" });
-    const timeout = stub({ "codex --version": ok("codex-cli 0.166.0"), "codex debug models": { status: null, stdout: "", stderr: "", error: "timed out after 30s" } });
+    const timeout = stub({
+      "codex --version": ok("codex-cli 0.166.0"),
+      "codex debug models": { status: null, stdout: "", stderr: "", error: "timed out after 30s" },
+    });
     assert.match(ADAPTERS.codex.discover(timeout.run).reason, /timed out/);
     assert.match(ADAPTERS.codex.discover(stub({}).run).reason, /not found/);
   });
@@ -126,7 +163,12 @@ describe("discover and the catalog", () => {
     assert.equal(out.codex.status, "unknown");
     assert.match(out.codex.reason, /not found/);
     assert.equal(out.nonesuch.reason, "no adapter");
-    const thrown = discover(["claude"], { run: () => { throw new Error("spawn EPERM"); }, now: NOW });
+    const thrown = discover(["claude"], {
+      run: () => {
+        throw new Error("spawn EPERM");
+      },
+      now: NOW,
+    });
     assert.deepEqual(thrown.claude, { status: "unknown", reason: "discovery failed: spawn EPERM", discoveredAt: NOW.toISOString() });
   });
 
@@ -196,7 +238,10 @@ describe("system runner", () => {
   async function fakeClaude(bin, marker) {
     await mkdir(bin, { recursive: true });
     const js = path.join(bin, "claude-fake.cjs");
-    await writeFile(js, `require("fs").writeFileSync(${JSON.stringify(marker)}, String(process.env.NODE_OPTIONS ?? "unset"));\nprocess.stdout.write(process.argv[2] === "--version" ? "2.1.322\\n" : ${JSON.stringify(HELP)});\n`);
+    await writeFile(
+      js,
+      `require("fs").writeFileSync(${JSON.stringify(marker)}, String(process.env.NODE_OPTIONS ?? "unset"));\nprocess.stdout.write(process.argv[2] === "--version" ? "2.1.322\\n" : ${JSON.stringify(HELP)});\n`,
+    );
     if (process.platform === "win32") await writeFile(path.join(bin, "claude.cmd"), `@"${process.execPath}" "${js}" %*\r\n`);
     else {
       await writeFile(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`);
@@ -278,7 +323,12 @@ describe("system runner", () => {
       await fakeClaude(path.join(win, "npm"), marker);
       const env = onlyPath([path.join(win, "npm")]);
       const run = systemRunner({ env, root: REPO, windowsRoots: [win] });
-      assert.deepEqual(run("claude", ["--help"]), { status: null, stdout: "", stderr: "", error: "claude found only on the Windows side; not run through WSL interop" });
+      assert.deepEqual(run("claude", ["--help"]), {
+        status: null,
+        stdout: "",
+        stderr: "",
+        error: "claude found only on the Windows side; not run through WSL interop",
+      });
       const via = await trustedRunner(REPO, { env, windowsRoots: [win] });
       const result = ADAPTERS.claude.discover(via);
       assert.equal(result.status, "unknown");
@@ -292,34 +342,44 @@ describe("system runner", () => {
     }
   });
 
-  test("the child's PATH loses the Windows directory: a Linux claude cannot reach a Windows helper by name", { skip: process.platform === "win32" && "POSIX stub" }, async () => {
-    const dir = await tempDir();
-    try {
-      const win = path.join(dir, "mnt", "c");
-      const winBin = path.join(win, "npm");
-      const lin = path.join(dir, "lin");
-      const marker = path.join(dir, "HELPER_RAN");
-      await mkdir(winBin, { recursive: true });
-      await mkdir(lin);
-      await writeFile(path.join(winBin, "helper"), `#!/bin/sh\necho ran >> ${JSON.stringify(marker)}\n`, { mode: 0o755 });
-      await writeFile(path.join(lin, "claude"), `#!/bin/sh\nhelper >/dev/null 2>&1\necho 2.1.322\n`, { mode: 0o755 });
-      const env = onlyPath([lin, winBin]);
-      const result = systemRunner({ env, root: REPO, windowsRoots: [win] })("claude", ["--version"]);
-      assert.equal(result.status, 0, JSON.stringify(result));
-      assert.equal(existsSync(marker), false, "the Windows helper ran from the claude child");
-      // Control: without roots (non-WSL) the child keeps the full PATH.
-      assert.equal(systemRunner({ env, root: REPO })("claude", ["--version"]).status, 0);
-      assert.equal(existsSync(marker), true);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
+  test(
+    "the child's PATH loses the Windows directory: a Linux claude cannot reach a Windows helper by name",
+    { skip: process.platform === "win32" && "POSIX stub" },
+    async () => {
+      const dir = await tempDir();
+      try {
+        const win = path.join(dir, "mnt", "c");
+        const winBin = path.join(win, "npm");
+        const lin = path.join(dir, "lin");
+        const marker = path.join(dir, "HELPER_RAN");
+        await mkdir(winBin, { recursive: true });
+        await mkdir(lin);
+        await writeFile(path.join(winBin, "helper"), `#!/bin/sh\necho ran >> ${JSON.stringify(marker)}\n`, { mode: 0o755 });
+        await writeFile(path.join(lin, "claude"), `#!/bin/sh\nhelper >/dev/null 2>&1\necho 2.1.322\n`, { mode: 0o755 });
+        const env = onlyPath([lin, winBin]);
+        const result = systemRunner({ env, root: REPO, windowsRoots: [win] })("claude", ["--version"]);
+        assert.equal(result.status, 0, JSON.stringify(result));
+        assert.equal(existsSync(marker), false, "the Windows helper ran from the claude child");
+        // Control: without roots (non-WSL) the child keeps the full PATH.
+        assert.equal(systemRunner({ env, root: REPO })("claude", ["--version"]).status, 0);
+        assert.equal(existsSync(marker), true);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("an injected run is used instead of the system runner", async () => {
     const dir = await tempDir();
     try {
       const seen = [];
-      const result = await refreshCatalog(["claude"], { run: (name, args) => { seen.push([name, ...args]); return { status: 1, stdout: "", stderr: "" }; }, file: path.join(dir, "catalog.json") });
+      const result = await refreshCatalog(["claude"], {
+        run: (name, args) => {
+          seen.push([name, ...args]);
+          return { status: 1, stdout: "", stderr: "" };
+        },
+        file: path.join(dir, "catalog.json"),
+      });
       assert.equal(result.harnesses.claude.status, "unknown");
       assert.ok(seen.length > 0);
     } finally {
@@ -345,7 +405,10 @@ describe("claude availableModels", () => {
     try {
       const home = path.join(root, "home");
       const managed = path.join(root, "managed");
-      const put = async (file, data) => { await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, typeof data === "string" ? data : JSON.stringify(data)); };
+      const put = async (file, data) => {
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, typeof data === "string" ? data : JSON.stringify(data));
+      };
       assert.equal(claudeModelPolicy({ home, managed, configDir: null }), null);
       await put(path.join(home, ".claude", "settings.json"), { env: { SECRET: "x" }, availableModels: ["sonnet", "bad name!"] });
       // Only valid names are kept, and nothing else from the file.
@@ -366,7 +429,10 @@ describe("claude availableModels", () => {
       const home = path.join(root, "home");
       const configDir = path.join(root, "claude-config");
       const managed = path.join(root, "managed");
-      const put = async (file, data) => { await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, JSON.stringify(data)); };
+      const put = async (file, data) => {
+        await mkdir(path.dirname(file), { recursive: true });
+        await writeFile(file, JSON.stringify(data));
+      };
       await put(path.join(home, ".claude", "settings.json"), { availableModels: ["opus"] });
       await put(path.join(configDir, "settings.json"), { availableModels: ["sonnet"] });
 
@@ -391,7 +457,8 @@ describe("claude availableModels", () => {
     assert.deepEqual(ids(narrowed.models), ["sonnet"]);
     assert.match(narrowed.source, /narrowed by availableModels \(user settings\)/);
     assert.deepEqual(ADAPTERS.claude.discover(run, { policy: () => ({ models: [], source: "managed settings" }) }), {
-      status: "unknown", reason: "availableModels in managed settings permits none of the known aliases",
+      status: "unknown",
+      reason: "availableModels in managed settings permits none of the known aliases",
     });
   });
 });

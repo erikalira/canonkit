@@ -84,7 +84,9 @@ function checkEntry(file, where, entry) {
 function validate(file, data) {
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file}: not a JSON object`);
   if (data.version !== CONFIG_VERSION) {
-    throw new Error(`${file}: version ${JSON.stringify(data.version)} is not supported by this canonkit (expected ${CONFIG_VERSION}); refusing to read or overwrite it`);
+    throw new Error(
+      `${file}: version ${JSON.stringify(data.version)} is not supported by this canonkit (expected ${CONFIG_VERSION}); refusing to read or overwrite it`,
+    );
   }
   const harnesses = data.harnesses ?? {};
   if (typeof harnesses !== "object" || harnesses === null || Array.isArray(harnesses)) throw new Error(`${file}: harnesses must be an object`);
@@ -138,7 +140,7 @@ async function readChoices(file, { project = false } = {}) {
   if (!info.isFile()) throw new Error(`${file}: not a regular file`);
   if (info.size > MAX_BYTES) throw new Error(`${file}: larger than ${MAX_BYTES} bytes; not a model choices file`);
   let text = await readFile(file, "utf8");
-  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   if (text.trim() === "") return empty();
   let data;
   try {
@@ -224,4 +226,18 @@ function resolve(agent, harness, { user = empty(), project = null } = {}) {
   return out;
 }
 
-export { CONFIG_VERSION, HONORED_FIELDS, APPLIED, SOURCES, userConfigPath, projectConfigPath, projectRoot, readChoices, writeChoices, setChoice, resolve, validate, VALUE };
+export {
+  CONFIG_VERSION,
+  HONORED_FIELDS,
+  APPLIED,
+  SOURCES,
+  userConfigPath,
+  projectConfigPath,
+  projectRoot,
+  readChoices,
+  writeChoices,
+  setChoice,
+  resolve,
+  validate,
+  VALUE,
+};

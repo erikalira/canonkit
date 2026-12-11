@@ -19,7 +19,6 @@ import { readAgents, readTools, parseTool, chooseHarness, toolAdd, sandboxGit } 
 import { resolveBin } from "../../bin/exec.js";
 import { modelDiagnosis } from "../../bin/models-command.js";
 
-
 /* ------------------------------------------------------------------- tools */
 
 describe("tool registry", () => {
@@ -28,7 +27,10 @@ describe("tool registry", () => {
     assert.deepEqual([...tools.keys()], ["graphify", "openspec"]);
     for (const t of tools.values()) {
       assert.match(t.pin, /^\d+\.\d+\.\d+$/);
-      assert.ok(t.install.some((l) => l.includes(t.pin)), `${t.name}: install does not carry the pin`);
+      assert.ok(
+        t.install.some((l) => l.includes(t.pin)),
+        `${t.name}: install does not carry the pin`,
+      );
       assert.ok(t.rules.length >= 1 && t.rules.length <= 3);
       // Never an unpinned or ephemeral runner.
       for (const l of t.install) assert.doesNotMatch(l, /@latest|\buvx\b|\bpipx run\b|\buv\b/);
@@ -111,7 +113,6 @@ describe("tool registry", () => {
   });
 });
 
-
 const WSL_NPM_LINE = /Run it inside WSL with a Linux-side npm: `which -a npm` must list a path outside \/mnt\/ first\./;
 
 describe("tool add/remove", () => {
@@ -183,7 +184,13 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       return runCli(["tool", ...args], { home, cwd: project, env: env(extra, PATH) });
     };
     const calls = async () =>
-      existsSync(log) ? (await read(log)).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+      existsSync(log)
+        ? (await read(log))
+            .trim()
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => JSON.parse(l))
+        : [];
     return { root, home, project, bin, tool, calls, env };
   }
 
@@ -191,7 +198,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     const { project, tool, calls } = await setup("openspec-args");
     const r = tool(["add", "openspec", "--yes"], { STUB_VERSION: PINS.openspec });
     assert.equal(r.status, 0, r.out);
-    assert.deepEqual(await calls(), [["openspec", "--version"], ["openspec", "init", "--tools", "claude,codex"]]);
+    assert.deepEqual(await calls(), [
+      ["openspec", "--version"],
+      ["openspec", "init", "--tools", "claude,codex"],
+    ]);
     assert.equal(existsSync(path.join(project, "CLAUDE.md")), false);
     assert.equal(existsSync(path.join(project, ".claude", "CLAUDE.md")), false);
     const agentsMd = await read(path.join(project, "AGENTS.md"));
@@ -215,7 +225,8 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     "github-copilot": ".github/skills/openspec-*, .github/prompts/opsx-*.prompt.md",
   };
   const SHARED = "openspec/ (config.yaml, specs/, changes/archive/)";
-  const USER_CONFIG = /openspec's own user config \(\$XDG_CONFIG_HOME\/openspec\/config\.json; %APPDATA% on Windows\): not written by a first init; a re-run in an already initialized project writes it/;
+  const USER_CONFIG =
+    /openspec's own user config \(\$XDG_CONFIG_HOME\/openspec\/config\.json; %APPDATA% on Windows\): not written by a first init; a re-run in an already initialized project writes it/;
   const ADDITIVE = "adds to the harnesses configured earlier; removes none";
 
   describe("--harness", () => {
@@ -223,7 +234,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       const { tool, calls } = await setup("h-eq");
       const r = tool(["add", "openspec", "--harness=opencode", "--yes"], { STUB_VERSION: PINS.openspec });
       assert.equal(r.status, 0, r.out);
-      assert.deepEqual(await calls(), [["openspec", "--version"], ["openspec", "init", "--tools", "opencode"]]);
+      assert.deepEqual(await calls(), [
+        ["openspec", "--version"],
+        ["openspec", "init", "--tools", "opencode"],
+      ]);
       assert.match(r.out, /harness: OpenCode \(from --harness\)/);
       assert.match(r.out, /runs: +.*openspec\S* init --tools opencode\n/);
       assert.ok(r.out.includes(SHARED));
@@ -233,7 +247,12 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       assert.ok(r.out.includes(ADDITIVE));
     });
 
-    for (const [key, name] of [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["github-copilot", "GitHub Copilot"]]) {
+    for (const [key, name] of [
+      ["claude", "Claude Code"],
+      ["codex", "Codex"],
+      ["opencode", "OpenCode"],
+      ["github-copilot", "GitHub Copilot"],
+    ]) {
       test(`--harness ${key} (space form) touches ${key} only`, async () => {
         const { tool, calls } = await setup(`h-${key}`);
         const r = tool(["add", "openspec", "--harness", key, "--yes"]);
@@ -316,7 +335,11 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
 
     test("it is a usage error on remove, list and other commands", async () => {
       const { home, project, tool, calls, env } = await setup("h-elsewhere");
-      for (const args of [["remove", "openspec", "--harness=claude"], ["list", "--harness=claude"], ["remove", "openspec", "--harness", "claude"]]) {
+      for (const args of [
+        ["remove", "openspec", "--harness=claude"],
+        ["list", "--harness=claude"],
+        ["remove", "openspec", "--harness", "claude"],
+      ]) {
         const r = tool(args);
         assert.equal(r.status, 1, r.out);
         assert.match(r.stderr, /--harness is only valid for: canonkit tool add <tool>/);
@@ -364,7 +387,13 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     });
 
     test("a symlinked or non-directory write root is refused with nothing run", { skip: WIN }, async () => {
-      for (const [harness, dir] of [["github-copilot", ".github"], ["claude", ".claude"], ["codex", ".agents"], ["opencode", ".opencode"], ["claude", "openspec"]]) {
+      for (const [harness, dir] of [
+        ["github-copilot", ".github"],
+        ["claude", ".claude"],
+        ["codex", ".agents"],
+        ["opencode", ".opencode"],
+        ["claude", "openspec"],
+      ]) {
         const { root, project, tool, calls } = await setup(`h-link-${dir.slice(1)}`);
         await mkdir(path.join(root, "elsewhere"));
         await symlink(path.join(root, "elsewhere"), path.join(project, dir));
@@ -390,7 +419,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       const { root, tool } = await setup("h-env");
       assert.equal(tool(["add", "openspec", "--harness=codex", "--yes"]).status, 0);
       assert.equal(tool(["add", "openspec", "--yes"]).status, 0);
-      const runs = (await read(path.join(root, "argv.log.telemetry"))).trim().split("\n").map((l) => JSON.parse(l));
+      const runs = (await read(path.join(root, "argv.log.telemetry")))
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
       assert.equal(runs.length, 4);
       for (const [bin, , telemetry, dnt] of runs) {
         assert.equal(bin, "openspec");
@@ -458,7 +490,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       assert.ok(r.out.includes(SHARED));
       assert.match(r.out, USER_CONFIG);
       for (const p of Object.values(PATHS)) assert.ok(r.out.includes(p), p);
-      assert.match(r.out, /canonkit cannot remove the integrations openspec wrote, and openspec init --tools none removes nothing: delete the openspec-\* skills and opsx commands under \.claude\/, \.agents\/, \.opencode\/, \.github\/ yourself/);
+      assert.match(
+        r.out,
+        /canonkit cannot remove the integrations openspec wrote, and openspec init --tools none removes nothing: delete the openspec-\* skills and opsx commands under \.claude\/, \.agents\/, \.opencode\/, \.github\/ yourself/,
+      );
     });
   });
 
@@ -489,9 +524,15 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       assert.equal(config.min, 1);
       assert.equal(config.instructions, false);
       assert.equal(config.hint, "space toggles, enter confirms");
-      assert.deepEqual(config.choices.map((c) => [c.title, c.value, c.selected]), [
-        ["Claude Code", "claude", true], ["Codex", "codex", true], ["OpenCode", "opencode", false], ["GitHub Copilot", "github-copilot", false],
-      ]);
+      assert.deepEqual(
+        config.choices.map((c) => [c.title, c.value, c.selected]),
+        [
+          ["Claude Code", "claude", true],
+          ["Codex", "codex", true],
+          ["OpenCode", "opencode", false],
+          ["GitHub Copilot", "github-copilot", false],
+        ],
+      );
       assert.equal(config.choices[3].description, ".github/skills, .github/prompts (usually committed, shared with the team)");
     });
 
@@ -507,7 +548,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     const { root, project, bin, tool } = await setup("version-cwd");
     assert.equal(tool(["add", "openspec", "--yes"], { STUB_VERSION: PINS.openspec }).status, 0);
     assert.equal(tool(["list"]).status, 0);
-    const runs = (await read(path.join(root, "argv.log.cwd"))).trim().split("\n").map((l) => JSON.parse(l));
+    const runs = (await read(path.join(root, "argv.log.cwd")))
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     // realpath on both sides: macOS tmpdir is /var but cwd is /private/var, and
     // Windows may hand back a short (8.3) or differently cased path.
     const real = (p) => realpathSync.native(p);
@@ -577,7 +621,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.match(agentsMd, /^# p\ntool line\n\n<!-- agent-team-config:complements:start -->/);
   });
 
-  for (const [label, eol] of [["LF", "\n"], ["CRLF", "\r\n"]]) {
+  for (const [label, eol] of [
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+  ]) {
     test(`add and remove twice leave a ${label} AGENTS.md byte-identical, specialists intact`, { skip: !gitDir }, async () => {
       const { home, project, tool } = await setup(`idem-${label}`, { git: true });
       const target = path.join(project, "AGENTS.md");
@@ -616,7 +663,11 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     const { project, tool, calls } = await setup("graphify-ok", { git: true });
     const r = tool(["add", "graphify", "--with-git-hooks", "--yes"], { STUB_VERSION: PINS.graphify });
     assert.equal(r.status, 0, r.out);
-    assert.deepEqual(await calls(), [["graphify", "--version"], ["graphify", "hook", "install"], ["graphify", "update", "."]]);
+    assert.deepEqual(await calls(), [
+      ["graphify", "--version"],
+      ["graphify", "hook", "install"],
+      ["graphify", "update", "."],
+    ]);
     assert.doesNotMatch(r.out, /!!/);
     const agentsMd = await read(path.join(project, "AGENTS.md"));
     assert.match(agentsMd, /\*\*graphify\*\* — /);
@@ -640,8 +691,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       assert.doesNotMatch(r.out, /hook install/);
     }
     assert.deepEqual(await calls(), [
-      ["graphify", "--version"], ["graphify", "update", "."],
-      ["graphify", "--version"], ["graphify", "update", "."],
+      ["graphify", "--version"],
+      ["graphify", "update", "."],
+      ["graphify", "--version"],
+      ["graphify", "update", "."],
     ]);
     assert.deepEqual(await readdir(hooksDir), beforeHooks);
     assert.equal(await read(config), beforeConfig);
@@ -659,7 +712,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
 
     assert.equal(tool(["add", "graphify", "--yes"]).status, 0);
     const once = await read(target);
-    assert.match(once, /^node_modules\/\n\n# agent-team-config:gitignore:graphify:start\n[\s\S]*graphify-out\/\*\n!graphify-out\/GRAPH_REPORT\.md\n# agent-team-config:gitignore:graphify:end\n$/);
+    assert.match(
+      once,
+      /^node_modules\/\n\n# agent-team-config:gitignore:graphify:start\n[\s\S]*graphify-out\/\*\n!graphify-out\/GRAPH_REPORT\.md\n# agent-team-config:gitignore:graphify:end\n$/,
+    );
     const again = tool(["add", "graphify", "--yes"]);
     assert.match(again.out, /already current: \.gitignore/);
     assert.equal(await read(target), once);
@@ -715,7 +771,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       const files = [path.join(project, ".git/config"), path.join(project, ".gitattributes")];
       await writeFile(files[1], "graphify-out/graph.json merge=graphify\n");
       if (mode === "driver") {
-        assert.equal(spawnSync("git", ["-C", project, "config", "merge.graphify.driver", "python -m graphify merge-driver %O %A %B"], { env: env() }).status, 0);
+        assert.equal(
+          spawnSync("git", ["-C", project, "config", "merge.graphify.driver", "python -m graphify merge-driver %O %A %B"], { env: env() }).status,
+          0,
+        );
       } else {
         const hook = path.join(hooksDir, "post-commit");
         await writeFile(hook, "#!/bin/sh\necho mine\n# graphify-hook-start\nold\n# graphify-hook-end\n");
@@ -730,7 +789,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       assert.match(r.stderr, /Existing graphify Git automation remains enabled/);
       assert.match(r.stderr, /No migration performed[\s\S]*graphify hook uninstall/);
       assert.deepEqual(await Promise.all(files.map(read)), before);
-      assert.deepEqual(await calls(), [["graphify", "--version"], ["graphify", "update", "."]]);
+      assert.deepEqual(await calls(), [
+        ["graphify", "--version"],
+        ["graphify", "update", "."],
+      ]);
     }
   });
 
@@ -802,10 +864,16 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.equal(tool(["add", "graphify", "--yes"]).status, 0);
     assert.equal(tool(["add", "graphify", "--with-git-hooks", "--yes"]).status, 0);
     assert.equal(tool(["list"]).status, 0);
-    const runs = (await read(path.join(root, "argv.log.env"))).trim().split("\n").map((l) => JSON.parse(l));
+    const runs = (await read(path.join(root, "argv.log.env")))
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     const graphify = runs.filter(([b]) => b === "graphify");
     assert.equal(graphify.length, 6); // manual add, hook opt-in add, list's --version
-    assert.ok(graphify.every(([, v]) => v === "1"), JSON.stringify(graphify));
+    assert.ok(
+      graphify.every(([, v]) => v === "1"),
+      JSON.stringify(graphify),
+    );
     // A registry value, not a global one: openspec's runs do not get it.
     assert.ok(runs.filter(([b]) => b === "openspec").every(([, v]) => v === null));
   });
@@ -862,7 +930,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.match(r.out, /canonkit did not change AGENTS\.md/);
     assert.doesNotMatch(r.out, /Already done:|To undo it:/);
     assert.equal(await read(file), "# project rules\n");
-    assert.deepEqual(await calls(), [["graphify", "--version"], ["graphify", "update", "."]]);
+    assert.deepEqual(await calls(), [
+      ["graphify", "--version"],
+      ["graphify", "update", "."],
+    ]);
     assert.equal(existsSync(path.join(project, ".git/hooks/post-commit")), false);
   });
 
@@ -893,7 +964,12 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       assert.equal(r.status, 1, r.out);
       const link = path.join(dir, "openspec");
       const target = path.join(root, "hidden", "openspec");
-      assert.ok(r.stderr.includes(`openspec is at ${link} but its target is not readable (${target}): the link is broken, or the folder is hidden from this process. Under the Claude Code sandbox, allow that folder in sandbox.filesystem.allowRead of your user settings (~/.claude/settings.json); see docs/tools.md (Claude Code sandbox).`), r.stderr);
+      assert.ok(
+        r.stderr.includes(
+          `openspec is at ${link} but its target is not readable (${target}): the link is broken, or the folder is hidden from this process. Under the Claude Code sandbox, allow that folder in sandbox.filesystem.allowRead of your user settings (~/.claude/settings.json); see docs/tools.md (Claude Code sandbox).`,
+        ),
+        r.stderr,
+      );
       assert.doesNotMatch(r.stderr, HINT);
       assert.equal(r.stdout, "");
       assert.deepEqual(await readdir(project), []);
@@ -988,8 +1064,12 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
   test("a dangling AGENTS.md symlink is refused and preserved", { skip: WIN }, async (t) => {
     const { project, tool } = await setup("dangling-agents");
     const target = path.join(project, "AGENTS.md");
-    try { await symlink("missing.md", target, "file"); }
-    catch { t.skip("this machine cannot create file symlinks"); return; }
+    try {
+      await symlink("missing.md", target, "file");
+    } catch {
+      t.skip("this machine cannot create file symlinks");
+      return;
+    }
     const r = tool(["add", "openspec", "--yes"]);
     assert.equal(r.status, 1, r.out);
     assert.match(r.stderr, /AGENTS\.md is a dangling symlink; canonkit did not touch it\./);
@@ -1031,8 +1111,22 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
   });
 
   // A FIFO read with readFileSync blocks forever: the child gets a timeout so a regression fails instead of hanging the suite.
-  const timedTool = (s, args, extra) => spawnSync(process.execPath, [CLI, "tool", ...args], { cwd: s.project, encoding: "utf8", timeout: 30000, killSignal: "SIGKILL", env: isolatedEnv(s.home, s.env(extra)) });
-  const timedCli = (s, args, extra) => spawnSync(process.execPath, [CLI, ...args], { cwd: s.project, encoding: "utf8", timeout: 30000, killSignal: "SIGKILL", env: isolatedEnv(s.home, s.env(extra)) });
+  const timedTool = (s, args, extra) =>
+    spawnSync(process.execPath, [CLI, "tool", ...args], {
+      cwd: s.project,
+      encoding: "utf8",
+      timeout: 30000,
+      killSignal: "SIGKILL",
+      env: isolatedEnv(s.home, s.env(extra)),
+    });
+  const timedCli = (s, args, extra) =>
+    spawnSync(process.execPath, [CLI, ...args], {
+      cwd: s.project,
+      encoding: "utf8",
+      timeout: 30000,
+      killSignal: "SIGKILL",
+      env: isolatedEnv(s.home, s.env(extra)),
+    });
   const mkfifo = (file) => spawnSync("mkfifo", [file]).status === 0;
 
   test("a repository-local core.fsmonitor never runs during tool add graphify", { skip: WIN || !gitDir, timeout: 60000 }, async () => {
@@ -1065,7 +1159,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
   });
 
   test("a FIFO .gitignore is refused without hanging, and nothing runs", { skip: WIN || !gitDir, timeout: 60000 }, async (t) => {
-    for (const args of [["add", "graphify", "--yes"], ["add", "graphify", "--dry-run"]]) {
+    for (const args of [
+      ["add", "graphify", "--yes"],
+      ["add", "graphify", "--dry-run"],
+    ]) {
       const s = await setup(`graphify-fifo-ignore${args.at(-1).slice(2)}`, { git: true });
       if (!mkfifo(path.join(s.project, ".gitignore"))) return t.skip("mkfifo is not available");
       const r = timedTool(s, args);
@@ -1095,17 +1192,21 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     assert.equal(r.status, 0, r.stdout + r.stderr);
   });
 
-  test("a symlinked .gitattributes is refused with --with-git-hooks, nothing runs, and the target is untouched", { skip: WIN || !gitDir, timeout: 60000 }, async () => {
-    const s = await setup("graphify-link-attrs", { git: true });
-    const target = path.join(s.project, "real-attrs");
-    await writeFile(target, "* text=auto\n");
-    await symlink("real-attrs", path.join(s.project, ".gitattributes"));
-    const r = timedTool(s, ["add", "graphify", "--with-git-hooks", "--yes"]);
-    assert.equal(r.status, 1, r.stdout + r.stderr);
-    assert.match(r.stdout + r.stderr, /\.gitattributes in this project is a symlink or not a regular file/);
-    assert.deepEqual(await s.calls(), [["graphify", "--version"]], "only the version probe ran, no install");
-    assert.equal(readFileSync(target, "utf8"), "* text=auto\n");
-  });
+  test(
+    "a symlinked .gitattributes is refused with --with-git-hooks, nothing runs, and the target is untouched",
+    { skip: WIN || !gitDir, timeout: 60000 },
+    async () => {
+      const s = await setup("graphify-link-attrs", { git: true });
+      const target = path.join(s.project, "real-attrs");
+      await writeFile(target, "* text=auto\n");
+      await symlink("real-attrs", path.join(s.project, ".gitattributes"));
+      const r = timedTool(s, ["add", "graphify", "--with-git-hooks", "--yes"]);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stdout + r.stderr, /\.gitattributes in this project is a symlink or not a regular file/);
+      assert.deepEqual(await s.calls(), [["graphify", "--version"]], "only the version probe ran, no install");
+      assert.equal(readFileSync(target, "utf8"), "* text=auto\n");
+    },
+  );
 
   test("a symlinked .gitattributes does not block graphify without --with-git-hooks", { skip: WIN || !gitDir, timeout: 60000 }, async () => {
     const s = await setup("graphify-link-attrs-nohooks", { git: true });
@@ -1126,8 +1227,11 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
 
   test("a dangling .gitattributes symlink is refused with --with-git-hooks", { skip: WIN || !gitDir, timeout: 60000 }, async (t) => {
     const s = await setup("graphify-dangling-attrs", { git: true });
-    try { await symlink("missing-attrs", path.join(s.project, ".gitattributes")); }
-    catch { return t.skip("this machine cannot create symlinks"); }
+    try {
+      await symlink("missing-attrs", path.join(s.project, ".gitattributes"));
+    } catch {
+      return t.skip("this machine cannot create symlinks");
+    }
     const r = timedTool(s, ["add", "graphify", "--with-git-hooks", "--yes"]);
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stdout + r.stderr, /\.gitattributes in this project is a symlink or not a regular file/);
@@ -1147,7 +1251,11 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
   });
 
   test("a FIFO AGENTS.md is refused without hanging by tool add, add --dry-run and remove", { skip: WIN || !gitDir, timeout: 90000 }, async (t) => {
-    for (const args of [["add", "graphify", "--yes"], ["add", "graphify", "--dry-run"], ["remove", "graphify"]]) {
+    for (const args of [
+      ["add", "graphify", "--yes"],
+      ["add", "graphify", "--dry-run"],
+      ["remove", "graphify"],
+    ]) {
       const s = await setup(`fifo-agents-${args.join("-").replace(/\W+/g, "")}`, { git: true });
       const agents = path.join(s.project, "AGENTS.md");
       if (!mkfifo(agents)) return t.skip("mkfifo is not available");
@@ -1164,7 +1272,10 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
   });
 
   test("a FIFO AGENTS.md is refused without hanging by specialist add and tool list", { skip: WIN || !gitDir, timeout: 90000 }, async (t) => {
-    for (const [name, args] of [["specialist", ["add", "maya"]], ["tool-list", ["tool", "list"]]]) {
+    for (const [name, args] of [
+      ["specialist", ["add", "maya"]],
+      ["tool-list", ["tool", "list"]],
+    ]) {
       const s = await setup(`fifo-agents-${name}`, { git: true });
       const agents = path.join(s.project, "AGENTS.md");
       if (!mkfifo(agents)) return t.skip("mkfifo is not available");
@@ -1245,7 +1356,13 @@ if (process.argv[2] === "openspec" && process.argv[3] === "init") fs.mkdirSync("
       const mounts = `C:\\134 ${win} drvfs rw,noatime 0 0\n`;
       const wtool = (args, PATH, extra = {}) =>
         runCli(["tool", ...args], { home: s.home, cwd: s.project, preload: [FAKE_MOUNTS], env: s.env({ CANONKIT_TEST_MOUNTS: mounts, ...extra }, PATH) });
-      const paths = async () => (existsSync(`${path.join(s.root, "argv.log")}.path`) ? (await read(`${path.join(s.root, "argv.log")}.path`)).trim().split("\n").map((l) => JSON.parse(l)) : []);
+      const paths = async () =>
+        existsSync(`${path.join(s.root, "argv.log")}.path`)
+          ? (await read(`${path.join(s.root, "argv.log")}.path`))
+              .trim()
+              .split("\n")
+              .map((l) => JSON.parse(l))
+          : [];
       return { ...s, win, npm, wtool, paths };
     }
 
@@ -1266,7 +1383,9 @@ if (process.argv[2] === "openspec" && process.argv[3] === "init") fs.mkdirSync("
       await shim(npm, "git", path.join(root, "stub.cjs"));
       const mounts = `C:\\134 ${win} drvfs rw,noatime 0 0\n`;
       const r = runCli(["git-ignore-sandbox-files"], {
-        home, cwd: project, preload: [FAKE_MOUNTS],
+        home,
+        cwd: project,
+        preload: [FAKE_MOUNTS],
         env: { CANONKIT_TEST_MOUNTS: mounts, PATH: npm },
       });
       assert.equal(r.status, 0, r.out);
@@ -1279,7 +1398,12 @@ if (process.argv[2] === "openspec" && process.argv[3] === "init") fs.mkdirSync("
       await shim(npm, "openspec", path.join(root, "stub.cjs"));
       const r = wtool(["add", "openspec", "--yes"], npm);
       assert.equal(r.status, 1, r.out);
-      assert.match(r.stderr, new RegExp(`openspec was found only on the Windows side \\(${re(path.join(npm, "openspec"))}\\); canonkit does not run Windows binaries through WSL interop`));
+      assert.match(
+        r.stderr,
+        new RegExp(
+          `openspec was found only on the Windows side \\(${re(path.join(npm, "openspec"))}\\); canonkit does not run Windows binaries through WSL interop`,
+        ),
+      );
       assert.match(r.stderr, /Install the pinned version/);
       assert.match(r.stderr, WSL_NPM_LINE);
       assert.deepEqual(await readdir(project), []);
@@ -1313,7 +1437,10 @@ if (process.argv[2] === "openspec" && process.argv[3] === "init") fs.mkdirSync("
       const r = wtool(["add", "openspec", "--yes"], [bin, npm, gitDir].filter(Boolean).join(SEP));
       assert.equal(r.status, 0, r.out);
       const seen = await paths();
-      assert.deepEqual(seen.map(([a]) => a), ["--version", "init"]);
+      assert.deepEqual(
+        seen.map(([a]) => a),
+        ["--version", "init"],
+      );
       for (const [, p] of seen) {
         assert.ok(p && p.includes(bin), p);
         assert.ok(!p.includes(win), p);
@@ -1423,7 +1550,6 @@ if (process.argv[2] === "openspec" && process.argv[3] === "init") fs.mkdirSync("
   });
 });
 
-
 /* ---------------------------------------------------------- model choices */
 
 describe("model choices", () => {
@@ -1442,7 +1568,10 @@ describe("model choices", () => {
     const log = path.join(root, "claude-starts.log");
     await mkdir(bin, { recursive: true });
     const js = path.join(bin, "claude-fake.cjs");
-    await writeFile(js, `require("fs").appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stdout.write(process.argv[2] === "--version" ? "2.1.322 (Claude Code)\\n" : ${JSON.stringify(HELP)});\n`);
+    await writeFile(
+      js,
+      `require("fs").appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stdout.write(process.argv[2] === "--version" ? "2.1.322 (Claude Code)\\n" : ${JSON.stringify(HELP)});\n`,
+    );
     if (process.platform === "win32") await writeFile(path.join(bin, "claude.cmd"), `@"${process.execPath}" "${js}" %*\r\n`);
     else {
       await writeFile(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`);
@@ -1456,10 +1585,12 @@ describe("model choices", () => {
     const bin = path.join(root, "codex-bin");
     await mkdir(bin, { recursive: true });
     const js = path.join(bin, "codex-fake.cjs");
-    const catalog = { models: [
-      { slug: "gpt-6-luna", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
-      { slug: "gpt-6-astra", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }] },
-    ] };
+    const catalog = {
+      models: [
+        { slug: "gpt-6-luna", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
+        { slug: "gpt-6-astra", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }] },
+      ],
+    };
     await writeFile(js, `process.stdout.write(process.argv[2] === "--version" ? "codex-cli 0.166.0\\n" : ${JSON.stringify(JSON.stringify(catalog))});\n`);
     if (process.platform === "win32") await writeFile(path.join(bin, "codex.cmd"), `@"${process.execPath}" "${js}" %*\r\n`);
     else {
@@ -1471,7 +1602,7 @@ describe("model choices", () => {
 
   test("Codex install writes, updates, clears and rejects incompatible model pairs", async () => {
     const { root, home } = await scratch("codex-model-choice-applied");
-    const env = { ...await recordingCodex(root) };
+    const env = { ...(await recordingCodex(root)) };
     const file = path.join(home, ".codex", "agents", "archie.toml");
     const config = (model, effort) => ({ version: 1, harnesses: { codex: { levels: { deep: { model, effort } } } } });
     await writeJson(userModels(home), config("gpt-6-luna", "low"));
@@ -1519,7 +1650,7 @@ describe("model choices", () => {
     assert.match(await read(globalFile), /^model = "gpt-6-luna"$/m);
     assert.match(await read(shadow), /^model = "gpt-6-astra"$/m);
     assert.match(await read(shadow), /^model_reasoning_effort = "ultra"$/m);
-    const revisedAgents = (await readAgents()).map((agent) => agent.name === "archie" ? { ...agent, body: `${agent.body}\nUPDATED_SOURCE` } : agent);
+    const revisedAgents = (await readAgents()).map((agent) => (agent.name === "archie" ? { ...agent, body: `${agent.body}\nUPDATED_SOURCE` } : agent));
     assert.ok((await modelDiagnosis(revisedAgents, { home, cwd: project })).some((row) => /Codex project agent archie: project file stale/.test(row.detail)));
     await writeJson(projectConfig, { version: 1, harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "low" } } } } });
     assert.equal(shadowState(), "stale");
@@ -1539,7 +1670,7 @@ describe("model choices", () => {
     assert.equal(result.status, 0, result.out);
     assert.equal(existsSync(shadow), false);
 
-    await writeFile(shadow, "name = \"archie\"\n# personal agent\n");
+    await writeFile(shadow, 'name = "archie"\n# personal agent\n');
     await writeJson(projectConfig, override);
     result = run(["install", "--codex", "--no-reference"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
@@ -1580,7 +1711,10 @@ describe("model choices", () => {
     await mkdir(path.join(project, ".git"));
     await writeFile(path.join(project, ".git", "HEAD"), "ref: refs/heads/main\n");
     await writeJson(userModels(home), { version: 1, harnesses: { codex: { levels: { deep: { model: "gpt-6-luna", effort: "ultra" } } } } });
-    await writeJson(path.join(project, ".canonkit", "models.json"), { version: 1, harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "medium" } } } } });
+    await writeJson(path.join(project, ".canonkit", "models.json"), {
+      version: 1,
+      harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "medium" } } } },
+    });
     const result = run(["install", "--codex", "--no-reference"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
     assert.equal(existsSync(path.join(project, ".codex", "agents", "archie.toml")), false);
@@ -1634,7 +1768,10 @@ describe("model choices", () => {
   test("configured choices land in the frontmatter, the body is untouched, and removal clears them", async () => {
     const { root, home } = await scratch("models-configured");
     const { env } = await recordingClaude(root);
-    await writeJson(userModels(home), { version: 1, harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } }, agents: { quinn: { effort: "xhigh" } } } } });
+    await writeJson(userModels(home), {
+      version: 1,
+      harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } }, agents: { quinn: { effort: "xhigh" } } } },
+    });
     assert.equal(run(["install", "--claude", "--no-reference"], { home, env }).status, 0);
     const archie = await read(path.join(home, ".claude", "agents", "archie.md"));
     assert.match(archie, /^need: deep\naccess: read\ntools: [^\n]+\nmodel: "opus"\neffort: "high"\n---$/m);
@@ -1671,7 +1808,10 @@ describe("model choices", () => {
     const { root, home, project } = await scratch("models-project");
     const { env } = await recordingClaude(root);
     await writeJson(userModels(home), { version: 1, harnesses: { claude: { levels: { standard: { model: "sonnet" } } } } });
-    await writeJson(path.join(project, ".canonkit", "models.json"), { version: 1, harnesses: { claude: { levels: { standard: { model: "fable", effort: "low" } } } } });
+    await writeJson(path.join(project, ".canonkit", "models.json"), {
+      version: 1,
+      harnesses: { claude: { levels: { standard: { model: "fable", effort: "low" } } } },
+    });
     assert.equal(run(["install", "--claude", "--no-reference"], { home, cwd: project, env }).status, 0);
     const bob = await read(path.join(home, ".claude", "agents", "bob.md"));
     assert.match(bob, /^model: "sonnet"$/m);
@@ -1705,7 +1845,10 @@ describe("model choices", () => {
     const startsBefore = starts().length;
     const after = run(["doctor"], { home, env });
     assert.equal(after.status, before.status, after.out);
-    assert.match(after.out, /^WARN models: Claude Code user level deep: model 'gone-model' is not in the latest discovery \(fable, opus, sonnet, haiku\) — affects agents archie, iris; if Claude Code rejects it they fall back to inherit$/m);
+    assert.match(
+      after.out,
+      /^WARN models: Claude Code user level deep: model 'gone-model' is not in the latest discovery \(fable, opus, sonnet, haiku\) — affects agents archie, iris; if Claude Code rejects it they fall back to inherit$/m,
+    );
     // doctor's security check may ask `claude --version`; discovery's `--help` must not run.
     assert.ok(!starts().slice(startsBefore).includes("--help"), starts().slice(startsBefore).join(","));
   });

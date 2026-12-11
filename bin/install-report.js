@@ -61,9 +61,15 @@ export function renderRemainingItems(remaining) {
  * @param {{dryRun?: boolean, version?: string, changed?: Set<string>, home?: string, failed?: boolean}} opts
  * @returns {string[]} the lines to print
  */
-export function renderInstallReport(lines, { dryRun = false, version = "", changed = new Set(), home = os.homedir(), failed = false, remaining = null, interactive = false, cancelled = false } = {}) {
+export function renderInstallReport(
+  lines,
+  { dryRun = false, version = "", changed = new Set(), home = os.homedir(), failed = false, remaining = null, interactive = false, cancelled = false } = {},
+) {
   const rows = new Map(); // harness -> { items: [], touched: bool }
-  const row = (h) => { if (!rows.has(h)) rows.set(h, { items: [], touched: false }); return rows.get(h); };
+  const row = (h) => {
+    if (!rows.has(h)) rows.set(h, { items: [], touched: false });
+    return rows.get(h);
+  };
   const touchedUnder = (dir) => {
     const root = norm(dir);
     return [...changed].some((f) => norm(f).startsWith(`${root}/`) || norm(f) === root);
@@ -87,19 +93,38 @@ export function renderInstallReport(lines, { dryRun = false, version = "", chang
     let m;
     if ((m = /^Installed (\d+) agents -> (.+)$/.exec(line))) {
       const h = harnessOfDir(m[2] + "/", home);
-      if (h) { const r = row(h); r.items.push(plural(+m[1], "agent")); r.touched ||= touchedUnder(m[2]); }
+      if (h) {
+        const r = row(h);
+        r.items.push(plural(+m[1], "agent"));
+        r.touched ||= touchedUnder(m[2]);
+      }
     } else if ((m = /^Installed (\d+) hooks? -> (.+)$/.exec(line))) {
-      hookCount = +m[1]; const r = row("claude"); r.items.push(plural(hookCount, "hook")); r.touched ||= touchedUnder(m[2]);
+      hookCount = +m[1];
+      const r = row("claude");
+      r.items.push(plural(hookCount, "hook"));
+      r.touched ||= touchedUnder(m[2]);
     } else if ((m = /^Installed (\d+) Codex hook files? -> (.+)$/.exec(line))) {
-      const r = row("codex"); r.items.push("hook"); r.touched ||= touchedUnder(m[2]);
+      const r = row("codex");
+      r.items.push("hook");
+      r.touched ||= touchedUnder(m[2]);
     } else if ((m = /^Installed (\d+) OpenCode hook files? -> (.+)$/.exec(line)) || (m = /^Installed the OpenCode plugin -> (.+?) \(/.exec(line))) {
-      const r = row("opencode"); if (!r.items.includes("plugin")) r.items.push("plugin"); r.touched ||= touchedUnder(path.dirname(m[2] ?? m[1]));
+      const r = row("opencode");
+      if (!r.items.includes("plugin")) r.items.push("plugin");
+      r.touched ||= touchedUnder(path.dirname(m[2] ?? m[1]));
     } else if ((m = /^Installed dashboard -> (.+?)(\s{2}\(run: .*)?$/.exec(line))) {
-      dashboard = true; const r = row("claude"); r.items.push("dashboard"); r.touched ||= touchedUnder(m[1]);
+      dashboard = true;
+      const r = row("claude");
+      r.items.push("dashboard");
+      r.touched ||= touchedUnder(m[1]);
     } else if ((m = /^Installed (\d+) skills? \(.*\) -> (.+)$/.exec(line))) {
       const h = harnessOfDir(m[2] + "/", home);
       const targetsFor = h === "agents" ? ["codex", "opencode"].filter((k) => rows.has(k)) : [h];
-      for (const k of targetsFor.length ? targetsFor : [h]) if (k) { const r = row(k); r.items.push(plural(+m[1], "skill")); r.touched ||= touchedUnder(m[2]); }
+      for (const k of targetsFor.length ? targetsFor : [h])
+        if (k) {
+          const r = row(k);
+          r.items.push(plural(+m[1], "skill"));
+          r.touched ||= touchedUnder(m[2]);
+        }
     } else if ((m = /^already current: (.+)$/.exec(line))) {
       blocks.current++;
     } else if ((m = /^(appended managed block to|updated managed block in|replaced managed block in|created) (.+)$/.exec(line))) {
@@ -108,7 +133,11 @@ export function renderInstallReport(lines, { dryRun = false, version = "", chang
       models.push(line);
     } else if (/^Catalog: /.test(line)) {
       // shown by `canonkit models show`
-    } else if (/is not referenced by .*settings\.json|^These hooks are optional|^To opt in explicitly|npx canonkit install --wire-hooks$|^or add under "hooks"|^If an entry already exists|^"(PreToolUse|PostToolUse|SubagentStop|UserPromptSubmit|Stop|SessionStart|PreCompact)":|^\{ .*"hooks":/.test(line.trim())) {
+    } else if (
+      /is not referenced by .*settings\.json|^These hooks are optional|^To opt in explicitly|npx canonkit install --wire-hooks$|^or add under "hooks"|^If an entry already exists|^"(PreToolUse|PostToolUse|SubagentStop|UserPromptSubmit|Stop|SessionStart|PreCompact)":|^\{ .*"hooks":/.test(
+        line.trim(),
+      )
+    ) {
       hookHint = true;
     } else if (/^Core installed\.|^Project items: run npx canonkit list|^cd <project>|^Check the install|^Check native permissions/.test(line.trim())) {
       // replaced by the closing "Next" lines
@@ -127,7 +156,9 @@ export function renderInstallReport(lines, { dryRun = false, version = "", chang
       toolResults.push(m[1]);
     } else if ((m = /^TOOL_SETUP_WOULD: (.+)$/.exec(line))) {
       toolResults.push(`would set up ${m[1]}`);
-    } else if (/^Installed (?!\d+ agents?\b|\d+ hooks?\b|\d+ skills?\b|dashboard\b|the OpenCode plugin\b|\d+ Codex hook files?\b|\d+ OpenCode hook files?\b)/.test(line)) {
+    } else if (
+      /^Installed (?!\d+ agents?\b|\d+ hooks?\b|\d+ skills?\b|dashboard\b|the OpenCode plugin\b|\d+ Codex hook files?\b|\d+ OpenCode hook files?\b)/.test(line)
+    ) {
       addNote(line, "success");
     } else if (/^Stack packs already current:/.test(line)) {
       addNote(line, "success");
@@ -141,7 +172,9 @@ export function renderInstallReport(lines, { dryRun = false, version = "", chang
       stale = { count: names.length, suffix: suffixes.size === 1 ? [...suffixes][0] : null };
     } else if (stale && (m = /^(Codex|OpenCode) (.+?) — remove them yourself once you have checked.?$/.exec(line.trim()))) {
       const what = stale.count === 1 ? "1 old copy" : `${stale.count} old copies`;
-      addNote(`${m[1]}: ${what}${stale.suffix ? ` (*${stale.suffix})` : ""} of its agents in the agents folder; ${m[2].replace(/^does not load these$/, "Codex ignores them").replace(/^loads any .md here as an agent$/, "OpenCode loads .md files there as extra agents")}. Delete once checked (names: --verbose)`);
+      addNote(
+        `${m[1]}: ${what}${stale.suffix ? ` (*${stale.suffix})` : ""} of its agents in the agents folder; ${m[2].replace(/^does not load these$/, "Codex ignores them").replace(/^loads any .md here as an agent$/, "OpenCode loads .md files there as extra agents")}. Delete once checked (names: --verbose)`,
+      );
       stale = null;
     } else if (/OpenCode now reads .* instead of ~\/\.claude\/CLAUDE\.md|copy any rule of your own from there/.test(line.trim())) {
       opencodeAgentsMd = true;
@@ -172,7 +205,7 @@ export function renderInstallReport(lines, { dryRun = false, version = "", chang
     const status = dryRun ? "" : r.touched ? "updated" : "up to date";
     if (r.touched) anyChange = true;
     const mark = failed ? "•" : "✓";
-    out.push(`  ${mark} ${(HARNESS[k]).padEnd(width)}  ${r.items.join(" · ")}${status ? `   ${status}` : ""}`);
+    out.push(`  ${mark} ${HARNESS[k].padEnd(width)}  ${r.items.join(" · ")}${status ? `   ${status}` : ""}`);
   }
   if (blocks.current + blocks.changed) {
     const total = blocks.current + blocks.changed;
@@ -203,7 +236,8 @@ export function renderInstallReport(lines, { dryRun = false, version = "", chang
     if (security.notes.length) bits.push(plural(security.notes.length, "note"));
     infoRows.push(["Security", `${bits.join(" · ")}   (check: npx canonkit doctor)`]);
   }
-  if (opencodeAgentsMd) infoRows.push(["OpenCode", "now reads ~/.config/opencode/AGENTS.md; copy any rule of your own from ~/.claude/CLAUDE.md outside the markers"]);
+  if (opencodeAgentsMd)
+    infoRows.push(["OpenCode", "now reads ~/.config/opencode/AGENTS.md; copy any rule of your own from ~/.claude/CLAUDE.md outside the markers"]);
   if (infoRows.length) {
     out.push("");
     const w = Math.max(...infoRows.map(([k]) => k.length));

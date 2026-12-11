@@ -70,7 +70,14 @@ function windowsMountRoots(mountsText) {
     const [, rawPoint, fstype, opts] = f;
     const windows = fstype === "drvfs" || (fstype === "9p" && opts.split(",").some((o) => /^aname=drvfs(;|$)/.test(o)));
     if (!windows) continue;
-    const point = rawPoint.replace(/(?:\\[0-7]{3})+/g, (m) => Buffer.from(m.slice(1).split("\\").map((o) => parseInt(o, 8))).toString("utf8"));
+    const point = rawPoint.replace(/(?:\\[0-7]{3})+/g, (m) =>
+      Buffer.from(
+        m
+          .slice(1)
+          .split("\\")
+          .map((o) => parseInt(o, 8)),
+      ).toString("utf8"),
+    );
     if (!path.posix.isAbsolute(point) || point === "/" || point.includes("\0")) continue;
     if (!roots.includes(point)) roots.push(point);
   }
@@ -115,7 +122,7 @@ function safePathDirs({ env = process.env, platform = process.platform, cwd = pr
   const P = pathFor(platform);
   const winRoots = rootSet(windowsRoots, platform);
   const root = real(cwd, platform) ?? P.resolve(cwd);
-  const pathVar = platform === "win32" ? env.Path ?? env.PATH ?? "" : env.PATH ?? "";
+  const pathVar = platform === "win32" ? (env.Path ?? env.PATH ?? "") : (env.PATH ?? "");
   const out = [];
   for (const raw of pathVar.split(platform === "win32" ? ";" : ":")) {
     const d = raw.trim().replace(/^"(.*)"$/, "$1");
@@ -154,7 +161,7 @@ function isExecutable(p) {
 function projectOnlyHit(name, { env = process.env, platform = process.platform, cwd = process.cwd() } = {}) {
   const P = pathFor(platform);
   const root = real(cwd, platform) ?? P.resolve(cwd);
-  const pathVar = platform === "win32" ? env.Path ?? env.PATH ?? "" : env.PATH ?? "";
+  const pathVar = platform === "win32" ? (env.Path ?? env.PATH ?? "") : (env.PATH ?? "");
   const exts = platform === "win32" ? [".exe", ".cmd", ".bat", ".com"] : [""];
   for (const raw of pathVar.split(platform === "win32" ? ";" : ":")) {
     const d = raw.trim().replace(/^"(.*)"$/, "$1");
@@ -177,7 +184,7 @@ function windowsOnlyHits(name, { env = process.env, platform = process.platform,
   if (!winRoots.length) return [];
   const P = pathFor(platform);
   const root = real(cwd, platform) ?? P.resolve(cwd);
-  const pathVar = platform === "win32" ? env.Path ?? env.PATH ?? "" : env.PATH ?? "";
+  const pathVar = platform === "win32" ? (env.Path ?? env.PATH ?? "") : (env.PATH ?? "");
   const hits = [];
   for (const raw of pathVar.split(platform === "win32" ? ";" : ":")) {
     const d = raw.trim().replace(/^"(.*)"$/, "$1");
@@ -305,7 +312,11 @@ const display = (abs, args) => [abs.includes(" ") ? `"${abs}"` : abs, ...args].j
  * `project` is what the child's PATH is filtered against; it defaults to cwd,
  * and differs only when a probe runs somewhere else (binVersion).
  */
-function runBin(abs, args, { cwd, project = cwd, timeout = DEFAULT_TIMEOUT, capture = false, maxBuffer, env = process.env, platform = process.platform, windowsRoots = [] } = {}) {
+function runBin(
+  abs,
+  args,
+  { cwd, project = cwd, timeout = DEFAULT_TIMEOUT, capture = false, maxBuffer, env = process.env, platform = process.platform, windowsRoots = [] } = {},
+) {
   if (!cwd || !path.isAbsolute(cwd)) throw new Error("runBin: cwd must be an absolute, validated project root");
   const cmd = commandFor(abs, args, { env, platform });
   const result = spawnSync(cmd.file, cmd.args, {
@@ -346,4 +357,18 @@ function binVersion(abs, { project, env, platform, windowsRoots } = {}) {
   return m ? m[1] : null;
 }
 
-export { resolveBin, safePathDirs, projectOnlyHit, windowsOnlyHits, danglingHits, windowsMountRoots, childEnv, readWindowsRoots, commandFor, runBin, binVersion, display, SAFE_ARG };
+export {
+  resolveBin,
+  safePathDirs,
+  projectOnlyHit,
+  windowsOnlyHits,
+  danglingHits,
+  windowsMountRoots,
+  childEnv,
+  readWindowsRoots,
+  commandFor,
+  runBin,
+  binVersion,
+  display,
+  SAFE_ARG,
+};

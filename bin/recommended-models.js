@@ -51,9 +51,12 @@ function resolveRecommended(catalog, harness) {
     const preset = PRESETS[harness][need];
     const model = harness === "codex" ? tiers[preset.tier] : byId.get(preset.model);
     if (!model) {
-      const reason = record?.status === "discovered"
-        ? harness === "codex" ? `no discovered model matches tier ${preset.tier}` : `recommended model ${preset.model} was not discovered`
-        : `model discovery is ${record?.status ?? "unknown"}${record?.reason ? `: ${record.reason}` : ""}`;
+      const reason =
+        record?.status === "discovered"
+          ? harness === "codex"
+            ? `no discovered model matches tier ${preset.tier}`
+            : `recommended model ${preset.model} was not discovered`
+          : `model discovery is ${record?.status ?? "unknown"}${record?.reason ? `: ${record.reason}` : ""}`;
       unset.push({ level: need, reason });
       continue;
     }

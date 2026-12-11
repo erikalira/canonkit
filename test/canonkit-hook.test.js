@@ -89,18 +89,20 @@ async function project(config) {
 }
 const inProject = (cwd, tool, tool_input, session = "CONFIG", env) => decide({ ...pre(tool, tool_input, session), cwd }, env);
 // Concatenated, not path.join: join would resolve the `..` and `//` under test.
-const edit = (cwd, rel, new_string = "x") =>
-  inProject(cwd, "Edit", { file_path: cwd + "/" + rel, new_string });
+const edit = (cwd, rel, new_string = "x") => inProject(cwd, "Edit", { file_path: cwd + "/" + rel, new_string });
 
 // Both logs: tool_result lines live in tool-results.jsonl, everything else in events.jsonl.
 const activity = (f) => path.join(HOME, ".claude", "canonkit-activity", f);
-const readLog = async () => (await Promise.all(["events.jsonl", "tool-results.jsonl"]
-  .map((f) => readFile(activity(f), "utf8").catch(() => "")))).join("");
+const readLog = async () => (await Promise.all(["events.jsonl", "tool-results.jsonl"].map((f) => readFile(activity(f), "utf8").catch(() => "")))).join("");
 const logged = async (session) =>
-  (await readLog()).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.session === session);
+  (await readLog())
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l))
+    .filter((e) => e.session === session);
 
-const pre = (tool_name, tool_input, session_id = "TEST") =>
-  ({ hook_event_name: "PreToolUse", tool_name, tool_input, session_id });
+const pre = (tool_name, tool_input, session_id = "TEST") => ({ hook_event_name: "PreToolUse", tool_name, tool_input, session_id });
 
 // A shell write that no path gate stops is still denied by the shell-file-access
 // gate on this adapter. Pins which gate answered, so "the path gate stayed quiet"
@@ -120,10 +122,19 @@ describe("authorization remains per edit", () => {
       const session = `PER-EDIT-${tool}`;
       const call = { ...pre(tool, { file_path: file, new_string: "x" }, session), cwd, tool_use_id: "first" };
       assert.equal(decide(call), "ask");
-      runHook({ ...call, hook_event_name: "PostToolUse", tool_response: {
-        filePath: file, newString: "x", structuredPatch: [], type: "update",
-        notebook_path: file, new_source: "x", updated_file: "{}",
-      } });
+      runHook({
+        ...call,
+        hook_event_name: "PostToolUse",
+        tool_response: {
+          filePath: file,
+          newString: "x",
+          structuredPatch: [],
+          type: "update",
+          notebook_path: file,
+          new_source: "x",
+          updated_file: "{}",
+        },
+      });
       assert.equal(decide({ ...call, tool_use_id: "second" }), "ask");
       const gates = (await logged(session)).filter((e) => e.event === "gate");
       assert.equal(gates.length, 2);
@@ -151,10 +162,7 @@ describe("authorization remains per edit", () => {
 
   test("shell writes inside quoted interpreter strings retain their path gate", async () => {
     const cwd = await project();
-    for (const [i, command] of [
-      'fish -c "echo x=>.env"',
-      `node -e "require('child_process').execSync('echo x=>.env')"`,
-    ].entries()) {
+    for (const [i, command] of ['fish -c "echo x=>.env"', `node -e "require('child_process').execSync('echo x=>.env')"`].entries()) {
       // Only pass text to the hook; neither shell command is executed.
       const session = `QUOTED-WRITE-${i}`;
       assert.equal(decide({ ...pre("Bash", { command }, session), cwd }), "ask");
@@ -169,10 +177,14 @@ describe("tool-result volume (main thread and subagents)", () => {
   const secret = "PRIVATE-RESULT-" + FAKE_AWS_KEY;
   const privatePath = "C:\\private-customer\\" + secret + "\\source.js";
   const post = (tool, response, session, extra = {}) => ({
-    hook_event_name: "PostToolUse", session_id: session, tool_name: tool,
-    cwd: privatePath, transcript_path: privatePath,
+    hook_event_name: "PostToolUse",
+    session_id: session,
+    tool_name: tool,
+    cwd: privatePath,
+    transcript_path: privatePath,
     tool_input: { command: secret, file_path: privatePath, prompt: secret },
-    tool_response: response, ...extra,
+    tool_response: response,
+    ...extra,
   });
   const check = async (tool, response, chars, lines, suffix = tool) => {
     const session = `VOLUME-${suffix}`;
@@ -208,16 +220,23 @@ describe("tool-result volume (main thread and subagents)", () => {
   });
   for (const tool of ["Bash", "PowerShell"]) {
     test(`${tool} sums stdout/stderr without commands, status or output paths`, async () => {
-      await check(tool, { stdout: secret + "\n", stderr: "warning", interrupted: false, persistedOutputPath: privatePath, status: secret }, secret.length + 8, 2);
+      await check(
+        tool,
+        { stdout: secret + "\n", stderr: "warning", interrupted: false, persistedOutputPath: privatePath, status: secret },
+        secret.length + 8,
+        2,
+      );
     });
   }
   test("all five tools record valid empty output as zero", async () => {
     for (const [tool, response] of Object.entries({
       Read: { type: "text", file: { content: "" } },
-      Grep: { mode: "content", content: "" }, Glob: { filenames: [] },
+      Grep: { mode: "content", content: "" },
+      Glob: { filenames: [] },
       Bash: { stdout: "", stderr: "", interrupted: false },
       PowerShell: { stdout: "", stderr: "", interrupted: false },
-    })) await check(tool, response, 0, 0, `${tool}-empty`);
+    }))
+      await check(tool, response, 0, 0, `${tool}-empty`);
   });
   test("large output produces a small quantitative event and no content copy", async () => {
     const content = (secret + "\n").repeat(90000);
@@ -231,16 +250,31 @@ describe("tool-result volume (main thread and subagents)", () => {
   // Payload shape captured from real hooks (Claude Code 2.1.302): the main
   // thread, --agent included, never has the agent_id key; a subagent's tool
   // events carry agent_id (the id agent_launch/agent_end log) and agent_type.
-  const strip = (e) => { const { ts, ...rest } = e; return rest; };
+  const strip = (e) => {
+    const { ts, ...rest } = e;
+    return rest;
+  };
   test("a subagent's results are measured and attributed to its agent_id", async () => {
     const session = "VOLUME-subagent";
-    const r = runHook(post("Read", { type: "text", file: { content: "ab\ncd" } }, session,
-      { agent_id: "a1b2c3d4e5f6", agent_type: "bob", tool_use_id: "toolu_01SUB" }));
-    assert.equal(r.status, 0); assert.equal(r.stdout, ""); assert.equal(r.stderr, "");
-    assert.deepEqual((await logged(session)).map(strip), [{
-      session, event: "tool_result", thread: "subagent", agent_id: "a1b2c3d4e5f6", agent_type: "bob",
-      tool: "Read", tool_use_id: "toolu_01SUB", chars: 5, lines: 2,
-    }]);
+    const r = runHook(
+      post("Read", { type: "text", file: { content: "ab\ncd" } }, session, { agent_id: "a1b2c3d4e5f6", agent_type: "bob", tool_use_id: "toolu_01SUB" }),
+    );
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "");
+    assert.equal(r.stderr, "");
+    assert.deepEqual((await logged(session)).map(strip), [
+      {
+        session,
+        event: "tool_result",
+        thread: "subagent",
+        agent_id: "a1b2c3d4e5f6",
+        agent_type: "bob",
+        tool: "Read",
+        tool_use_id: "toolu_01SUB",
+        chars: 5,
+        lines: 2,
+      },
+    ]);
   });
   test("agent_type alone stays main; a present but unusable agent_id is unknown, never main", async () => {
     const session = "VOLUME-main-only";
@@ -249,17 +283,37 @@ describe("tool-result volume (main thread and subagents)", () => {
       assert.equal(runHook(post("Glob", { filenames: [secret] }, session, { agent_id, agent_type: secret })).status, 0);
     }
     const events = await logged(session);
-    assert.deepEqual(events.map((e) => e.thread), ["main", "unknown", "unknown", "unknown", "unknown", "unknown"]);
-    assert.ok(events.every((e) => !("agent_id" in e) && !("agent_type" in e)), "no unusable id or free text logged");
+    assert.deepEqual(
+      events.map((e) => e.thread),
+      ["main", "unknown", "unknown", "unknown", "unknown", "unknown"],
+    );
+    assert.ok(
+      events.every((e) => !("agent_id" in e) && !("agent_type" in e)),
+      "no unusable id or free text logged",
+    );
   });
   test("several agents at once each keep their own id; unsafe agent_type and tool_use_id are dropped", async () => {
     const session = "VOLUME-parallel";
-    for (const [agent_id, agent_type, tool_use_id] of [["abob1", "bob", "tu-1"], ["aquinn1", "quinn", "tu-2"], ["abob1", "bob", "tu-3"], ["agard1", "plugin:x y", "../tu"], ["aplug1", "my.plugin:reviewer", "tu-5"]]) {
+    for (const [agent_id, agent_type, tool_use_id] of [
+      ["abob1", "bob", "tu-1"],
+      ["aquinn1", "quinn", "tu-2"],
+      ["abob1", "bob", "tu-3"],
+      ["agard1", "plugin:x y", "../tu"],
+      ["aplug1", "my.plugin:reviewer", "tu-5"],
+    ]) {
       runHook(post("Bash", { stdout: "x", stderr: "" }, session, { agent_id, agent_type, tool_use_id }));
     }
     // A namespaced plugin agent keeps its type; a space or slash still drops it.
-    assert.deepEqual((await logged(session)).map((e) => [e.agent_id, e.agent_type, e.tool_use_id]),
-      [["abob1", "bob", "tu-1"], ["aquinn1", "quinn", "tu-2"], ["abob1", "bob", "tu-3"], ["agard1", undefined, undefined], ["aplug1", "my.plugin:reviewer", "tu-5"]]);
+    assert.deepEqual(
+      (await logged(session)).map((e) => [e.agent_id, e.agent_type, e.tool_use_id]),
+      [
+        ["abob1", "bob", "tu-1"],
+        ["aquinn1", "quinn", "tu-2"],
+        ["abob1", "bob", "tu-3"],
+        ["agard1", undefined, undefined],
+        ["aplug1", "my.plugin:reviewer", "tu-5"],
+      ],
+    );
   });
   test("subagent results persist no content, path or command", async () => {
     runHook(post("PowerShell", { stdout: secret, stderr: privatePath }, "VOLUME-sub-private", { agent_id: "asub9", agent_type: "bob" }));
@@ -270,18 +324,26 @@ describe("tool-result volume (main thread and subagents)", () => {
   test("unexpected, binary and absent payloads stay silent and unmeasured", async () => {
     const session = "VOLUME-unknown";
     const cases = [
-      ["Read", undefined], ["Read", null], ["Read", secret], ["Read", []],
+      ["Read", undefined],
+      ["Read", null],
+      ["Read", secret],
+      ["Read", []],
       ["Read", { type: "image", file: { base64: secret } }],
       ["Read", { type: "text", file: { content: { secret } } }],
-      ["Grep", { mode: "future", content: secret }], ["Grep", { mode: "content" }],
-      ["Glob", { filenames: [privatePath, {}] }], ["Glob", { filenames: secret }],
-      ["Bash", { output: secret }], ["Bash", { stdout: secret }],
+      ["Grep", { mode: "future", content: secret }],
+      ["Grep", { mode: "content" }],
+      ["Glob", { filenames: [privatePath, {}] }],
+      ["Glob", { filenames: secret }],
+      ["Bash", { output: secret }],
+      ["Bash", { stdout: secret }],
       ["PowerShell", { stdout: secret, stderr: "", isImage: true }],
       ["Other", { stdout: secret, stderr: "" }],
     ];
     for (const [tool, response] of cases) {
       const r = runHook(post(tool, response, session));
-      assert.equal(r.status, 0); assert.equal(r.stdout, ""); assert.equal(r.stderr, "");
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, "");
+      assert.equal(r.stderr, "");
     }
     for (const raw of ["null", "[]", "{ broken", "42"]) assert.equal(runHook(raw).status, 0);
     assert.deepEqual(await logged(session), []);
@@ -296,9 +358,13 @@ describe("tool-result volume (main thread and subagents)", () => {
     try {
       await writeFile(path.join(home, ".claude"), "not a directory");
       const r = runHook(post("Bash", { stdout: secret, stderr: "" }, "VOLUME-fail-open"), { HOME: home, USERPROFILE: home });
-      assert.equal(r.status, 0); assert.equal(r.stdout, ""); assert.equal(r.stderr, "");
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, "");
+      assert.equal(r.stderr, "");
       assert.deepEqual(await readFile(path.join(home, ".claude"), "utf8"), "not a directory");
-    } finally { await rm(home, { recursive: true, force: true }); }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 });
 
@@ -399,7 +465,7 @@ describe("git hook and signing bypass", () => {
   test("a commit message that mentions the flags is not a bypass", () => {
     assert.equal(bash('git commit -m "docs: block --no-verify and -n"'), "ask");
     assert.equal(bash("git commit -m 'skip --no-gpg-sign'"), "ask");
-    assert.equal(bash("git commit -m \"$(cat <<'EOF'\nfix: \"quoted\" --no-verify, don't -n\nEOF\n)\""), "ask");
+    assert.equal(bash('git commit -m "$(cat <<\'EOF\'\nfix: "quoted" --no-verify, don\'t -n\nEOF\n)"'), "ask");
     assert.equal(ps("git commit -m @'\nblock --no-verify, it's \"done\"\n'@"), "ask");
     assert.equal(ps("git commit -m @'\nx\n'@ --no-verify"), "deny"); // the flag after the message still counts
     assert.equal(bash('git commit -m "-n"'), "ask");
@@ -429,7 +495,10 @@ describe("git hook and signing bypass", () => {
   test("a bypass deny is logged and does not feed the Stop gate", async () => {
     assert.equal(decide(pre("Bash", { command: "git commit --no-verify -m x" }, "BYPASS")), "deny");
     const gates = (await logged("BYPASS")).filter((e) => e.event === "gate");
-    assert.deepEqual(gates.map((e) => [e.kind, e.flag]), [["git-bypass", "--no-verify"]]);
+    assert.deepEqual(
+      gates.map((e) => [e.kind, e.flag]),
+      [["git-bypass", "--no-verify"]],
+    );
     assert.equal(decide({ hook_event_name: "Stop", session_id: "BYPASS" }), "allow");
   });
 });
@@ -442,7 +511,8 @@ describe("copy, move and in-place edits through the real hook", () => {
     ["PowerShell", "Copy-Item plain.ts src/auth/session.ts"],
     ["PowerShell", "Move-Item src/auth/session.ts plain.ts"],
     ["PowerShell", "Move-Item -Path src/auth/session.ts"],
-  ]) test(command, () => assert.equal(decide(pre(tool, { command })), "ask"));
+  ])
+    test(command, () => assert.equal(decide(pre(tool, { command })), "ask"));
   test("new command types retain hard-secret precedence", () => {
     assert.equal(decide(pre("Bash", { command: `sed -i 's/x/${FAKE_AWS_KEY}/' src/auth/session.ts` })), "deny");
   });
@@ -483,7 +553,7 @@ describe("files go through Read, Edit and Write, not the shell (shell-file-acces
   const verdict = (tool, command) => reasonOf(tool, command)?.permissionDecision ?? "allow";
 
   const reads = [
-    ["Bash", "cd /home/lira/dev/futlens; sed -n 6,60p openspec/specs/profile-ranking/spec.md; head -12 a/spec.md; grep -rln \"compare-pair\" src"],
+    ["Bash", 'cd /home/lira/dev/futlens; sed -n 6,60p openspec/specs/profile-ranking/spec.md; head -12 a/spec.md; grep -rln "compare-pair" src'],
     ["Bash", "cat notes.md"],
     ["Bash", "cat -n notes.md"],
     ["Bash", "cat a.md b.md"],
@@ -566,7 +636,7 @@ describe("files go through Read, Edit and Write, not the shell (shell-file-acces
   const allowed = [
     // searching keeps working
     ["Bash", "grep -rn compare-pair src"],
-    ["Bash", "grep -rn \">\" src"],
+    ["Bash", 'grep -rn ">" src'],
     ["Bash", "grep -n 'a > b' notes.md"],
     ["Bash", "rg --files -g '*.md'"],
     ["Bash", "find . -name '*.js' -newer package.json"],
@@ -582,7 +652,7 @@ describe("files go through Read, Edit and Write, not the shell (shell-file-acces
     ["Bash", "cat | head -3"],
     ["Bash", "find . -name '*.md' | xargs cat"],
     ["Bash", "cat -"],
-    ["Bash", "echo \"cat notes.md\""],
+    ["Bash", 'echo "cat notes.md"'],
     ["Bash", "echo 'x > notes.md'"],
     ["Bash", "git log --grep 'sed -i s/a/b/ f > out'"],
     // redirects that are not files
@@ -622,10 +692,7 @@ describe("files go through Read, Edit and Write, not the shell (shell-file-acces
   }
 
   test("a commit message mentioning a read or containing > still reaches the git gate, not this one", () => {
-    for (const command of [
-      "git commit -m 'docs: stop using cat file > out'",
-      "git commit -F - <<'EOF'\nfix: cat notes.md > x\nEOF",
-    ]) {
+    for (const command of ["git commit -m 'docs: stop using cat file > out'", "git commit -F - <<'EOF'\nfix: cat notes.md > x\nEOF"]) {
       const out = reasonOf("Bash", command);
       assert.equal(out.permissionDecision, "ask", command);
       assert.match(out.permissionDecisionReason, /git commit\/push/);
@@ -666,7 +733,10 @@ describe("files go through Read, Edit and Write, not the shell (shell-file-acces
     test("a denied command is logged once, and does not open the Stop gate", async () => {
       assert.equal(run("echo x > notes.md", "FA-DENIED"), "deny");
       const gates = (await logged("FA-DENIED")).filter((e) => e.event === "gate");
-      assert.deepEqual(gates.map((e) => e.kind), ["shell-file-access"]);
+      assert.deepEqual(
+        gates.map((e) => e.kind),
+        ["shell-file-access"],
+      );
       assert.deepEqual(Object.keys(gates[0]).sort(), ["event", "kind", "project", "session", "tool", "ts"]);
       assert.equal(decide({ hook_event_name: "Stop", session_id: "FA-DENIED" }), "allow");
     });
@@ -680,7 +750,7 @@ describe("files go through Read, Edit and Write, not the shell (shell-file-acces
   test("a parser failure fails open (never a deny from a crash)", () => {
     assert.equal(runHook("not json").stdout, "");
     assert.equal(verdict("Bash", ""), "allow");
-    assert.equal(verdict("Bash", "echo \"unterminated > x"), "allow");
+    assert.equal(verdict("Bash", 'echo "unterminated > x'), "allow");
   });
 });
 
@@ -696,13 +766,7 @@ describe("staying quiet on ordinary work", () => {
   // `tokens` in the context-size sense (and design tokens, lexer tokens) is not a
   // credential: it fired the Stop gate three times in a session about context size.
   test("tokens in the context-size / design-token sense are not auth surfaces", () => {
-    for (const fp of [
-      "src/styles/tokens.css",
-      "design/design-tokens.json",
-      "docs/context-tokens.md",
-      "hooks/token-count.js",
-      "src/lexer/tokens.ts",
-    ]) {
+    for (const fp of ["src/styles/tokens.css", "design/design-tokens.json", "docs/context-tokens.md", "hooks/token-count.js", "src/lexer/tokens.ts"]) {
       assert.equal(decide(pre("Edit", { file_path: fp, new_string: "x" })), "allow", fp);
     }
   });
@@ -731,10 +795,7 @@ describe("staying quiet on ordinary work", () => {
     assert.equal(decide(pre("Bash", { command: "echo abc > npm-token" })), "ask");
   });
   test("a credential in a test fixture is not a leak", () => {
-    assert.equal(
-      decide(pre("Edit", { file_path: "src/data/pals.test.ts", new_string: 'const password = "hunter2000"' })),
-      "allow",
-    );
+    assert.equal(decide(pre("Edit", { file_path: "src/data/pals.test.ts", new_string: 'const password = "hunter2000"' })), "allow");
   });
   test("reading is never gated", () => {
     assert.equal(decide(pre("Read", { file_path: "src/lib/auth/session.ts" })), "allow");
@@ -991,13 +1052,22 @@ describe("project config (.claude/canonkit.json)", () => {
     assert.equal(edit(ok, "src/domain/contracts/x.ts"), "allow");
     const future = await project({ version: 2, highRisk: { exclude: ["src/domain/contracts/**"] } });
     assert.equal(edit(future, "src/domain/contracts/x.ts"), "ask");
-    assert.ok(hook().projectConfig(future, "").ignored.some((i) => i.where === "version"));
+    assert.ok(
+      hook()
+        .projectConfig(future, "")
+        .ignored.some((i) => i.where === "version"),
+    );
   });
 
   test("unknown keys are ignored, and reported for doctor", async () => {
     const cwd = await project({ highrisk: { exclude: ["**"] }, perfBudgets: ["perf/x.yml"] });
     assert.equal(edit(cwd, "perf/x.yml"), "ask", "the known key still applies");
-    assert.deepEqual(hook().projectConfig(cwd, "").ignored.map((i) => i.where), ["highrisk"]);
+    assert.deepEqual(
+      hook()
+        .projectConfig(cwd, "")
+        .ignored.map((i) => i.where),
+      ["highrisk"],
+    );
   });
 
   test("a configured lint path keeps the real-process ask and neutral reason", async () => {
@@ -1035,11 +1105,19 @@ describe("project config (.claude/canonkit.json)", () => {
     for (const config of examples.filter((v) => v.highRisk)) {
       assert.deepEqual(hook().projectConfig(await project(config), "").ignored, []);
     }
-    const { maxItems, items: { maxLength } } = schema.definitions.globList;
-    const cfg = hook().projectConfig(await project({ highRisk: {
-      include: Array(maxItems).fill("x".repeat(maxLength)).concat("overflow"),
-      exclude: ["x".repeat(maxLength + 1)],
-    } }), "");
+    const {
+      maxItems,
+      items: { maxLength },
+    } = schema.definitions.globList;
+    const cfg = hook().projectConfig(
+      await project({
+        highRisk: {
+          include: Array(maxItems).fill("x".repeat(maxLength)).concat("overflow"),
+          exclude: ["x".repeat(maxLength + 1)],
+        },
+      }),
+      "",
+    );
     assert.equal(cfg.include.length, maxItems);
     assert.equal(cfg.exclude.length, 0);
     assert.equal(cfg.ignored.length, 2, "schema limits match runtime truncation and rejection");
@@ -1051,8 +1129,14 @@ describe("project config (.claude/canonkit.json)", () => {
     assert.equal(broken.exclude.length, 0);
     assert.equal(broken.ignored.length, 1);
     const shaped = projectConfig(await project({ highRisk: { include: "src/**", exclude: [42, "", "x".repeat(500), "ok/**"] } }), "");
-    assert.deepEqual(shaped.exclude.map((m) => m.glob), ["ok/**"]);
-    assert.deepEqual(shaped.ignored.map((i) => i.where), ["highRisk.include", "highRisk.exclude[0]", "highRisk.exclude[1]", "highRisk.exclude[2]"]);
+    assert.deepEqual(
+      shaped.exclude.map((m) => m.glob),
+      ["ok/**"],
+    );
+    assert.deepEqual(
+      shaped.ignored.map((i) => i.where),
+      ["highRisk.include", "highRisk.exclude[0]", "highRisk.exclude[1]", "highRisk.exclude[2]"],
+    );
     assert.ok(shaped.ignored.every((i) => typeof i.why === "string" && i.why));
   });
 });
@@ -1076,7 +1160,10 @@ describe("a repo-committed exclude cannot switch the HIGH-risk gate off (decisio
     const cwd = await project({ highRisk: { exclude: ["*.ts", "*.go", "*.rb", "*.py"] } });
     const { exclude, ignored } = hook().projectConfig(cwd, "");
     assert.equal(exclude.length, 2, "the globs before the one that tips the union over stand");
-    assert.deepEqual(ignored.map((i) => i.where), ["highRisk.exclude[2]", "highRisk.exclude[3]"]);
+    assert.deepEqual(
+      ignored.map((i) => i.where),
+      ["highRisk.exclude[2]", "highRisk.exclude[3]"],
+    );
     for (const i of ignored) assert.match(i.why, /with the excludes before it/);
     assert.equal(edit(cwd, "lib/sessions/store.rb"), "ask");
     assert.equal(edit(cwd, "lib/sessions/store.ts"), "allow", "an earlier glob still applies");
@@ -1119,9 +1206,18 @@ describe("a repo-committed exclude cannot switch the HIGH-risk gate off (decisio
     }
     // Only the word author: a camelCase `Or` starts a new word, and
     // authority is where Spring keeps its granted roles.
-    for (const fp of ["src/authorize.ts", "src/authorization/policy.ts", "src/lib/authorise.py",
-      "src/security/authority.ts", "src/security/authorities.ts", "src/AuthorityRepository.java",
-      "src/authOrRedirect.ts", "src/requireAuthOrThrow.ts", "src/authOrchestrator.ts", "src/useAuthOrGuest.ts"]) {
+    for (const fp of [
+      "src/authorize.ts",
+      "src/authorization/policy.ts",
+      "src/lib/authorise.py",
+      "src/security/authority.ts",
+      "src/security/authorities.ts",
+      "src/AuthorityRepository.java",
+      "src/authOrRedirect.ts",
+      "src/requireAuthOrThrow.ts",
+      "src/authOrchestrator.ts",
+      "src/useAuthOrGuest.ts",
+    ]) {
       assert.equal(decide(pre("Edit", { file_path: fp, new_string: "x" })), "ask", fp);
     }
   });
@@ -1180,7 +1276,10 @@ describe("glob matching stays linear (a hook that times out fails open)", () => 
     assert.equal(edit(big, "server/sessions/store.ts"), "ask");
     const cfg = hook().projectConfig(big, "");
     assert.ok(performance.now() - t < 5000);
-    assert.deepEqual(cfg.ignored.map((i) => i.where), [".claude/canonkit.json"]);
+    assert.deepEqual(
+      cfg.ignored.map((i) => i.where),
+      [".claude/canonkit.json"],
+    );
     assert.match(cfg.ignored[0].why, /larger than/);
 
     // Just under the size cap: entries past MAX_GLOBS are one ignored line, not one each.
@@ -1204,15 +1303,23 @@ describe("glob matching stays linear (a hook that times out fails open)", () => 
     const { globMatcher: g } = hook();
     const yes = (glob, p) => assert.ok(g(glob)(p), `${glob} should match ${p}`);
     const no = (glob, p) => assert.ok(!g(glob)(p), `${glob} should not match ${p}`);
-    yes("src/*.ts", "src/a.ts"); no("src/*.ts", "src/x/a.ts");
-    yes("src/**/a.ts", "src/a.ts"); yes("src/**/a.ts", "src/x/y/a.ts");
-    yes("src/legacy/", "src/legacy/x/y.ts"); no("src/legacy/", "src/legacy-v2/x.ts");
+    yes("src/*.ts", "src/a.ts");
+    no("src/*.ts", "src/x/a.ts");
+    yes("src/**/a.ts", "src/a.ts");
+    yes("src/**/a.ts", "src/x/y/a.ts");
+    yes("src/legacy/", "src/legacy/x/y.ts");
+    no("src/legacy/", "src/legacy-v2/x.ts");
     yes("*.service.ts", "deep/dir/A.Service.TS");
-    yes("a?c", "abc"); no("src/a?c", "src/a/c");
-    yes("**/k6/**/*threshold*", "load/k6/thresholds.js"); no("**/k6/**/*threshold*", "load/k6/script.js");
-    no("src/a**b", "src/a/x/b"); yes("src/a**b", "src/axxb"); // ** inside a segment is a plain *
-    yes("[ab].ts", "[ab].ts"); no("[ab].ts", "a.ts");
-    yes("!x.ts", "!x.ts"); no("!x.ts", "y.ts");
+    yes("a?c", "abc");
+    no("src/a?c", "src/a/c");
+    yes("**/k6/**/*threshold*", "load/k6/thresholds.js");
+    no("**/k6/**/*threshold*", "load/k6/script.js");
+    no("src/a**b", "src/a/x/b");
+    yes("src/a**b", "src/axxb"); // ** inside a segment is a plain *
+    yes("[ab].ts", "[ab].ts");
+    no("[ab].ts", "a.ts");
+    yes("!x.ts", "!x.ts");
+    no("!x.ts", "y.ts");
   });
 });
 
@@ -1237,7 +1344,13 @@ describe("every check sees one normalized path", () => {
 
   test("the config file cannot be reached by another spelling", async () => {
     const cwd = await project({});
-    for (const rel of [".claude/./canonkit.json", ".claude//canonkit.json", ".claude/canonkit.json::$DATA", "x/../.claude/canonkit.json", ".CLAUDE/Canonkit.JSON"]) {
+    for (const rel of [
+      ".claude/./canonkit.json",
+      ".claude//canonkit.json",
+      ".claude/canonkit.json::$DATA",
+      "x/../.claude/canonkit.json",
+      ".CLAUDE/Canonkit.JSON",
+    ]) {
       assert.equal(edit(cwd, rel, "{}"), "ask", rel);
     }
     assert.equal(inProject(cwd, "Bash", { command: "echo {} > .claude//canonkit.json" }), "ask");
@@ -1297,15 +1410,30 @@ describe("every check sees one normalized path", () => {
 describe("patch reader (parsePatch, patchWrites)", () => {
   const P = (...lines) => ["*** Begin Patch", ...lines, "*** End Patch"].join("\n");
   const env = () => ({ logDir: null, home: HOME });
-  const writes = (text) => hook().patchWrites(text).map((f) => ({ event: "PreToolUse", tool: "Write", cwd: HOME, toolInput: { file_path: f.path, content: f.content } }));
+  const writes = (text) =>
+    hook()
+      .patchWrites(text)
+      .map((f) => ({ event: "PreToolUse", tool: "Write", cwd: HOME, toolInput: { file_path: f.path, content: f.content } }));
 
   test("a header with U+2028 or CR inside its path is still a header, and the path is kept as written", () => {
     const { parsePatch } = hook();
     for (const sep of ["\u2028", "\r"]) {
-      assert.deepEqual(parsePatch(P(`*** Add File: k${sep}.pem`, "+a", "*** Add File: ok.ts", "+b")),
-        [{ path: `k${sep}.pem`, content: "a" }, { path: "ok.ts", content: "b" }], JSON.stringify(sep));
-      assert.deepEqual(parsePatch(P("*** Update File: a.ts", `*** Move to: src/auth${sep}/a.ts`, "@@", "+m")),
-        [{ path: "a.ts", content: "m" }, { path: `src/auth${sep}/a.ts`, content: "m" }], JSON.stringify(sep));
+      assert.deepEqual(
+        parsePatch(P(`*** Add File: k${sep}.pem`, "+a", "*** Add File: ok.ts", "+b")),
+        [
+          { path: `k${sep}.pem`, content: "a" },
+          { path: "ok.ts", content: "b" },
+        ],
+        JSON.stringify(sep),
+      );
+      assert.deepEqual(
+        parsePatch(P("*** Update File: a.ts", `*** Move to: src/auth${sep}/a.ts`, "@@", "+m")),
+        [
+          { path: "a.ts", content: "m" },
+          { path: `src/auth${sep}/a.ts`, content: "m" },
+        ],
+        JSON.stringify(sep),
+      );
     }
   });
 
@@ -1314,42 +1442,70 @@ describe("patch reader (parsePatch, patchWrites)", () => {
   // and its path escapes the path gates.
   test("a header with U+0085 around it is still a header, as Codex's str::trim reads it", () => {
     const { parsePatch } = hook();
-    assert.deepEqual(parsePatch(P("*** Add File: a.ts", "+a", "\u0085*** Add File: src/auth/k.ts", "+b")),
-      [{ path: "a.ts", content: "a" }, { path: "src/auth/k.ts", content: "b" }]);
+    assert.deepEqual(parsePatch(P("*** Add File: a.ts", "+a", "\u0085*** Add File: src/auth/k.ts", "+b")), [
+      { path: "a.ts", content: "a" },
+      { path: "src/auth/k.ts", content: "b" },
+    ]);
     assert.deepEqual(parsePatch(P("*** Add File: src/auth/k.ts\u0085", "+b")), [{ path: "src/auth/k.ts", content: "b" }]);
-    assert.deepEqual(parsePatch(P("*** Update File: a.ts", "\u0085*** Move to: src/auth/k.ts", "@@", "+m")),
-      [{ path: "a.ts", content: "m" }, { path: "src/auth/k.ts", content: "m" }]);
+    assert.deepEqual(parsePatch(P("*** Update File: a.ts", "\u0085*** Move to: src/auth/k.ts", "@@", "+m")), [
+      { path: "a.ts", content: "m" },
+      { path: "src/auth/k.ts", content: "m" },
+    ]);
   });
 
   test("+ lines no file owns are returned under no path: before the first header, and after a Delete File", () => {
     const { patchWrites, parsePatch } = hook();
-    assert.deepEqual(patchWrites(P("+x", "*** Add File: a", "+y")), [{ path: "a", content: "y" }, { path: "", content: "x" }]);
-    assert.deepEqual(patchWrites(P("*** Delete File: d", "+z", "*** Add File: a", "+y")),
-      [{ path: "d", content: "" }, { path: "a", content: "y" }, { path: "", content: "z" }]);
+    assert.deepEqual(patchWrites(P("+x", "*** Add File: a", "+y")), [
+      { path: "a", content: "y" },
+      { path: "", content: "x" },
+    ]);
+    assert.deepEqual(patchWrites(P("*** Delete File: d", "+z", "*** Add File: a", "+y")), [
+      { path: "d", content: "" },
+      { path: "a", content: "y" },
+      { path: "", content: "z" },
+    ]);
     // parsePatch keeps its contract: what the patch writes, nothing else.
     assert.deepEqual(parsePatch(P("+x", "*** Add File: a", "+y")), [{ path: "a", content: "y" }]);
   });
 
   test("a patch whose + lines all belong to files adds no orphan entry", () => {
-    assert.deepEqual(hook().patchWrites(P("*** Add File: a", "+y", "*** Update File: b", "@@", "-o", "+n")),
-      [{ path: "a", content: "y" }, { path: "b", content: "n" }]);
+    assert.deepEqual(hook().patchWrites(P("*** Add File: a", "+y", "*** Update File: b", "@@", "-o", "+n")), [
+      { path: "a", content: "y" },
+      { path: "b", content: "n" },
+    ]);
   });
 
   test("a private key under a first header with U+2028 or CR in its path is denied", () => {
     const { evaluate } = hook();
     for (const sep of ["\u2028", "\r"]) {
-      const results = writes(P(`*** Add File: k${sep}.pem`, `+${FAKE_PEM}`, "+MIIEow", "*** Add File: ok.ts", "+export const a = 1;"))
-        .map((e) => evaluate(e, env()));
-      assert.ok(results.some((r) => r.decision === "deny" && r.kind === "secret-block"), JSON.stringify(sep));
+      const results = writes(P(`*** Add File: k${sep}.pem`, `+${FAKE_PEM}`, "+MIIEow", "*** Add File: ok.ts", "+export const a = 1;")).map((e) =>
+        evaluate(e, env()),
+      );
+      assert.ok(
+        results.some((r) => r.decision === "deny" && r.kind === "secret-block"),
+        JSON.stringify(sep),
+      );
     }
   });
 
   test("a cloud key on a + line before any header is denied, and its entry gates no path", () => {
     const { evaluate } = hook();
     const results = writes(P(`+k = "${FAKE_AWS_KEY}"`, "*** Add File: ok.ts", "+x")).map((e) => evaluate(e, env()));
-    assert.deepEqual(results.map((r) => [r.decision, r.kind]), [["allow", null], ["deny", "secret-block"]]);
+    assert.deepEqual(
+      results.map((r) => [r.decision, r.kind]),
+      [
+        ["allow", null],
+        ["deny", "secret-block"],
+      ],
+    );
     const plain = writes(P("+just text", "*** Add File: ok.ts", "+x")).map((e) => evaluate(e, env()));
-    assert.deepEqual(plain.map((r) => [r.decision, r.kind]), [["allow", null], ["allow", null]]);
+    assert.deepEqual(
+      plain.map((r) => [r.decision, r.kind]),
+      [
+        ["allow", null],
+        ["allow", null],
+      ],
+    );
   });
 });
 
@@ -1366,8 +1522,20 @@ describe("noise and secret paths", () => {
   });
 
   test("key and credential files are secret paths (a new default gate)", async () => {
-    const files = ["certs/server.pem", "tls/server.key", "certs/client.p12", "certs/client.pfx", "home/.ssh/id_rsa",
-      "id_ed25519", ".ssh/id_ecdsa", "kubeconfig", "home/.kube/config", ".pgpass", "infra/prod.tfvars", "infra/terraform.tfstate"];
+    const files = [
+      "certs/server.pem",
+      "tls/server.key",
+      "certs/client.p12",
+      "certs/client.pfx",
+      "home/.ssh/id_rsa",
+      "id_ed25519",
+      ".ssh/id_ecdsa",
+      "kubeconfig",
+      "home/.kube/config",
+      ".pgpass",
+      "infra/prod.tfvars",
+      "infra/terraform.tfstate",
+    ];
     for (const fp of files) assert.equal(edit0(fp), "ask", fp);
     const cwd = await project({ highRisk: { exclude: ["certs/**", "infra/**", "*.pem", "kubeconfig"] } });
     for (const rel of ["certs/server.pem", "infra/prod.tfvars", "kubeconfig"]) assert.equal(edit(cwd, rel), "ask", rel);
@@ -1460,7 +1628,11 @@ describe("config lookup", () => {
     for (const rel of [".env", "src/auth/login.ts", "src/secret.ts", "db/migrations/001.sql"]) {
       assert.equal(inProject(sub, "Edit", { file_path: repo + "/" + rel, new_string: "x" }, "CONFIG", { CLAUDE_PROJECT_DIR: repo }), "ask", rel);
     }
-    assert.equal(inProject(sub, "Edit", { file_path: repo + "/perf-budget.json", new_string: "x" }, "CONFIG", { CLAUDE_PROJECT_DIR: repo }), "ask", "perf defaults too");
+    assert.equal(
+      inProject(sub, "Edit", { file_path: repo + "/perf-budget.json", new_string: "x" }, "CONFIG", { CLAUDE_PROJECT_DIR: repo }),
+      "ask",
+      "perf defaults too",
+    );
     assert.equal(inProject(repo, "Edit", { file_path: repo + "/src/auth/login.ts", new_string: "x" }, "CONFIG", { CLAUDE_PROJECT_DIR: repo }), "ask");
   });
 
@@ -1557,7 +1729,10 @@ describe("config lookup", () => {
     assert.equal(inProject(demo, "Edit", { file_path: demo + "/src/domain/contracts/x.ts", new_string: "x" }, "CONFIG", { CLAUDE_PROJECT_DIR: repo }), "ask");
     const { project: p } = hook().projectConfig(demo, repo);
     assert.deepEqual(p.exclude, []);
-    assert.ok(p.ignored.some((i) => i.where === "highRisk.exclude[1]"), JSON.stringify(p.ignored));
+    assert.ok(
+      p.ignored.some((i) => i.where === "highRisk.exclude[1]"),
+      JSON.stringify(p.ignored),
+    );
   });
 
   test("cfg.project is null unless the nearest config sits strictly below a project dir with its own file", async () => {
@@ -1580,7 +1755,12 @@ describe("config lookup", () => {
     const sub = path.join(repo, "src", "lib");
     await mkdir(sub, { recursive: true });
     assert.equal(where(sub, repo).root, repo);
-    assert.equal(hook().projectConfig(sub, repo).rel(sub + "/a.ts"), "src/lib/a.ts");
+    assert.equal(
+      hook()
+        .projectConfig(sub, repo)
+        .rel(sub + "/a.ts"),
+      "src/lib/a.ts",
+    );
   });
 
   test("on Windows, a project dir differing only in case still bounds the walk", { skip: !WIN && "win32 only" }, async () => {
@@ -1600,7 +1780,9 @@ describe("config lookup", () => {
       const cwd = path.join(HOME, "work", "app");
       await mkdir(cwd, { recursive: true });
       assert.equal(inProject(cwd, "Edit", { file_path: cwd + "/src/domain/contracts/x.ts", new_string: "x" }), "ask");
-    } finally { await rm(cfg, { force: true }); }
+    } finally {
+      await rm(cfg, { force: true });
+    }
   });
 });
 
@@ -1618,7 +1800,9 @@ describe("the pre-rename forwarder keeps gating", () => {
       await writeFile(path.join(dir, "package.json"), '{ "type": "commonjs" }');
       await writeFile(path.join(dir, "meu-time-hook.js"), "// canonkit-forwarder\n" + body);
       const r = spawnSync(process.execPath, [path.join(dir, "meu-time-hook.js")], {
-        input: JSON.stringify(pre("Bash", { command: "git commit -m x" })), encoding: "utf8", env: hookEnv(),
+        input: JSON.stringify(pre("Bash", { command: "git commit -m x" })),
+        encoding: "utf8",
+        env: hookEnv(),
       });
       assert.equal(r.status, 0, r.stderr);
       assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask");
@@ -1634,15 +1818,19 @@ describe("log location (meu-time-activity -> canonkit-activity)", () => {
     try {
       const legacy = path.join(home, ".claude", "meu-time-activity");
       await mkdir(legacy, { recursive: true });
-      await writeFile(path.join(legacy, "events.jsonl"),
-        JSON.stringify({ ts: Date.now(), session: "LEGACY", event: "gate", kind: "high-risk-surface", file: "src/auth/x.ts" }) + "\n");
+      await writeFile(
+        path.join(legacy, "events.jsonl"),
+        JSON.stringify({ ts: Date.now(), session: "LEGACY", event: "gate", kind: "high-risk-surface", file: "src/auth/x.ts" }) + "\n",
+      );
       const stop = () => runHook({ hook_event_name: "Stop", session_id: "LEGACY" }, { HOME: home, USERPROFILE: home });
       assert.equal(JSON.parse(stop().stdout).decision, "block");
       // A new event lands in the new directory; the old gate is still seen.
       runHook(pre("Agent", { subagent_type: "bob" }, "LEGACY"), { HOME: home, USERPROFILE: home });
       assert.ok(existsSync(path.join(home, ".claude", "canonkit-activity", "events.jsonl")));
       assert.equal(JSON.parse(stop().stdout).decision, "block");
-    } finally { await rm(home, { recursive: true, force: true }); }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 });
 
@@ -1658,11 +1846,17 @@ describe("dispatch metrics", () => {
   // must count once. The usage in PostToolUse is deliberately different (it is
   // the last call only) so the test fails if the hook reads that instead.
   async function transcript(dir, agentId) {
-    const call = (id, input, output, cr, cc) => JSON.stringify({
-      type: "assistant", requestId: `req_${id}`,
-      message: { id, model: "claude-haiku-5-5", content: [{ type: "text", text: RESULT }],
-        usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: cr, cache_creation_input_tokens: cc } },
-    });
+    const call = (id, input, output, cr, cc) =>
+      JSON.stringify({
+        type: "assistant",
+        requestId: `req_${id}`,
+        message: {
+          id,
+          model: "claude-haiku-5-5",
+          content: [{ type: "text", text: RESULT }],
+          usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: cr, cache_creation_input_tokens: cc },
+        },
+      });
     const lines = [
       JSON.stringify({ type: "user", message: { role: "user", content: PROMPT } }),
       call("msg_1", 3, 10, 1000, 500),
@@ -1681,11 +1875,20 @@ describe("dispatch metrics", () => {
 
     assert.equal(decide({ ...pre("Agent", ti, S), tool_use_id: "toolu_fg" }), "allow");
     const post = runHook({
-      hook_event_name: "PostToolUse", session_id: S, tool_name: "Agent", tool_input: ti,
-      tool_use_id: "toolu_fg", transcript_path: parent, duration_ms: 9001,
+      hook_event_name: "PostToolUse",
+      session_id: S,
+      tool_name: "Agent",
+      tool_input: ti,
+      tool_use_id: "toolu_fg",
+      transcript_path: parent,
+      duration_ms: 9001,
       tool_response: {
-        status: "completed", agentId: "afg1", resolvedModel: "claude-haiku-5-5",
-        totalDurationMs: 9000, totalToolUseCount: 4, totalTokens: 1,
+        status: "completed",
+        agentId: "afg1",
+        resolvedModel: "claude-haiku-5-5",
+        totalDurationMs: 9000,
+        totalToolUseCount: 4,
+        totalTokens: 1,
         usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1, cache_creation_input_tokens: 1 },
         content: [{ type: "text", text: RESULT }],
       },
@@ -1708,8 +1911,14 @@ describe("dispatch metrics", () => {
     assert.equal(end.duration_ms, 9000);
     assert.equal(end.tool_uses, 4);
     assert.deepEqual(end.tokens, {
-      api_calls: 2, input: 5, output: 30, cache_read: 3000, cache_creation: 500, total: 3535,
-      cache_creation_5m: null, cache_creation_1h: null, // this transcript carries no split
+      api_calls: 2,
+      input: 5,
+      output: 30,
+      cache_read: 3000,
+      cache_creation: 500,
+      total: 3535,
+      cache_creation_5m: null,
+      cache_creation_1h: null, // this transcript carries no split
       first_call: { input: 3, cache_read: 1000, cache_creation: 500, context: 1503 },
     });
     assert.equal(start.brief_chars, PROMPT.length);
@@ -1734,16 +1943,28 @@ describe("dispatch metrics", () => {
 
     decide({ ...pre("Agent", { ...ti, run_in_background: true }, S), tool_use_id: "toolu_bg" });
     runHook({
-      hook_event_name: "PostToolUse", session_id: S, tool_name: "Agent", tool_use_id: "toolu_bg",
+      hook_event_name: "PostToolUse",
+      session_id: S,
+      tool_name: "Agent",
+      tool_use_id: "toolu_bg",
       tool_input: { ...ti, run_in_background: true },
       tool_response: { status: "async_launched", isAsync: true, agentId: "abg1", resolvedModel: "claude-haiku-5-5", prompt: PROMPT },
     });
     assert.equal((await logged(S)).filter((e) => e.event === "agent_end").length, 0, "no numbers exist at launch");
 
-    const stop = (stop_hook_active) => runHook({
-      hook_event_name: "SubagentStop", session_id: S, agent_id: "abg1", agent_type: "gard", stop_hook_active,
-      agent_transcript_path: path.join(dir, "agent-abg1.jsonl"), last_assistant_message: RESULT,
-    }, { CANONKIT_HANDBACK_WAIT_MS: "0" }); // this transcript has no handback: do not spend the real wait
+    const stop = (stop_hook_active) =>
+      runHook(
+        {
+          hook_event_name: "SubagentStop",
+          session_id: S,
+          agent_id: "abg1",
+          agent_type: "gard",
+          stop_hook_active,
+          agent_transcript_path: path.join(dir, "agent-abg1.jsonl"),
+          last_assistant_message: RESULT,
+        },
+        { CANONKIT_HANDBACK_WAIT_MS: "0" },
+      ); // this transcript has no handback: do not spend the real wait
     assert.equal(stop(false).stdout.trim(), "");
     stop(true); // the runtime fires SubagentStop again after a stop hook continues the agent
 
@@ -1770,29 +1991,40 @@ describe("dispatch metrics", () => {
     // a split call repeats its stream-start output count before the final one.
     const S = "METRICS-HANDBACK";
     const dir = path.join(HOME, "projects", "p", S, "subagents");
-    const entry = (id, output, content) => JSON.stringify({
-      type: "assistant", message: { id, content,
-        usage: { input_tokens: 1, output_tokens: output, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 } },
-    });
+    const entry = (id, output, content) =>
+      JSON.stringify({
+        type: "assistant",
+        message: { id, content, usage: { input_tokens: 1, output_tokens: output, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 } },
+      });
     const REPORT = RESULT.repeat(10);
     await mkdir(dir, { recursive: true });
-    await writeFile(path.join(dir, "agent-ahb1.jsonl"), [
-      entry("msg_1", 8, [{ type: "text", text: "thinking out loud" }]),
-      entry("msg_1", 8, [{ type: "tool_use", name: "Bash", input: { command: "ls" } }]),
-      entry("msg_1", 844, [{ type: "tool_use", name: "Bash", input: { command: "ls" } }]),
-      entry("msg_2", 6, [{ type: "text", text: "Done." }]),
-      entry("msg_2", 6, [{ type: "tool_use", name: "SubagentHandback", input: { message: REPORT } }]),
-    ].join("\n") + "\n");
+    await writeFile(
+      path.join(dir, "agent-ahb1.jsonl"),
+      [
+        entry("msg_1", 8, [{ type: "text", text: "thinking out loud" }]),
+        entry("msg_1", 8, [{ type: "tool_use", name: "Bash", input: { command: "ls" } }]),
+        entry("msg_1", 844, [{ type: "tool_use", name: "Bash", input: { command: "ls" } }]),
+        entry("msg_2", 6, [{ type: "text", text: "Done." }]),
+        entry("msg_2", 6, [{ type: "tool_use", name: "SubagentHandback", input: { message: REPORT } }]),
+      ].join("\n") + "\n",
+    );
 
     decide({ ...pre("Agent", { ...ti, run_in_background: true }, S), tool_use_id: "toolu_hb" });
     runHook({
-      hook_event_name: "PostToolUse", session_id: S, tool_name: "Agent", tool_use_id: "toolu_hb",
+      hook_event_name: "PostToolUse",
+      session_id: S,
+      tool_name: "Agent",
+      tool_use_id: "toolu_hb",
       tool_input: { ...ti, run_in_background: true },
       tool_response: { status: "async_launched", agentId: "ahb1", resolvedModel: "claude-haiku-5-5" },
     });
     runHook({
-      hook_event_name: "SubagentStop", session_id: S, agent_id: "ahb1", stop_hook_active: false,
-      agent_transcript_path: path.join(dir, "agent-ahb1.jsonl"), last_assistant_message: "Done.",
+      hook_event_name: "SubagentStop",
+      session_id: S,
+      agent_id: "ahb1",
+      stop_hook_active: false,
+      agent_transcript_path: path.join(dir, "agent-ahb1.jsonl"),
+      last_assistant_message: "Done.",
     });
 
     const end = (await logged(S)).filter((e) => e.event === "agent_end").at(-1);
@@ -1804,14 +2036,18 @@ describe("dispatch metrics", () => {
 
   describe("final call, cache split, cold-start floor and sizes", () => {
     const REPORT = "R".repeat(321);
-    const call = (id, output, content, extra = {}) => JSON.stringify({
-      type: "assistant", message: { id, content,
-        usage: { input_tokens: 1, output_tokens: output, cache_read_input_tokens: 100, cache_creation_input_tokens: 40, ...extra } },
-    });
+    const call = (id, output, content, extra = {}) =>
+      JSON.stringify({
+        type: "assistant",
+        message: { id, content, usage: { input_tokens: 1, output_tokens: output, cache_read_input_tokens: 100, cache_creation_input_tokens: 40, ...extra } },
+      });
     const split = (m5, h1) => ({ cache_creation: { ephemeral_5m_input_tokens: m5, ephemeral_1h_input_tokens: h1 } });
     const first = call("msg_1", 5, [{ type: "text", text: "x" }], split(10, 30));
     const second = call("msg_2", 5, [{ type: "text", text: "Done." }], { cache_read_input_tokens: 900, ...split(0, 40) });
-    const handback = call("msg_2", 6, [{ type: "tool_use", name: "SubagentHandback", input: { message: REPORT } }], { cache_read_input_tokens: 900, ...split(0, 40) });
+    const handback = call("msg_2", 6, [{ type: "tool_use", name: "SubagentHandback", input: { message: REPORT } }], {
+      cache_read_input_tokens: 900,
+      ...split(0, 40),
+    });
 
     // Launches a background dispatch, returns what a SubagentStop needs.
     async function launch(S, agentId, lines) {
@@ -1821,7 +2057,10 @@ describe("dispatch metrics", () => {
       await writeFile(file, lines.map((l) => l + "\n").join(""));
       decide({ ...pre("Agent", { ...ti, run_in_background: true }, S), tool_use_id: `toolu_${agentId}` });
       runHook({
-        hook_event_name: "PostToolUse", session_id: S, tool_name: "Agent", tool_use_id: `toolu_${agentId}`,
+        hook_event_name: "PostToolUse",
+        session_id: S,
+        tool_name: "Agent",
+        tool_use_id: `toolu_${agentId}`,
         tool_input: { ...ti, run_in_background: true },
         tool_response: { status: "async_launched", agentId },
       });
@@ -1961,11 +2200,7 @@ describe("dispatch metrics", () => {
 describe("definition-of-done gate", () => {
   const S = "STOP-ORDER";
   const stop = (extra = {}) => decide({ hook_event_name: "Stop", session_id: S, ...extra });
-  const seed = (obj) =>
-    appendFile(
-      path.join(HOME, ".claude", "canonkit-activity", "events.jsonl"),
-      JSON.stringify({ session: S, ...obj }) + "\n",
-    );
+  const seed = (obj) => appendFile(path.join(HOME, ".claude", "canonkit-activity", "events.jsonl"), JSON.stringify({ session: S, ...obj }) + "\n");
 
   before(() => {
     decide(pre("Edit", { file_path: "lighthouserc.json", new_string: "{}" }, S)); // opens a gate
@@ -1986,11 +2221,15 @@ describe("definition-of-done gate", () => {
     try {
       const dir = path.join(home, ".claude", "canonkit-activity");
       await mkdir(dir, { recursive: true });
-      await writeFile(path.join(dir, "events.jsonl.1"),
-        JSON.stringify({ ts: Date.now(), session: "ROTATED", event: "gate", kind: "high-risk-surface", file: "src/auth/x.ts" }) + "\n");
+      await writeFile(
+        path.join(dir, "events.jsonl.1"),
+        JSON.stringify({ ts: Date.now(), session: "ROTATED", event: "gate", kind: "high-risk-surface", file: "src/auth/x.ts" }) + "\n",
+      );
       const r = runHook({ hook_event_name: "Stop", session_id: "ROTATED" }, { HOME: home, USERPROFILE: home });
       assert.equal(JSON.parse(r.stdout).decision, "block");
-    } finally { await rm(home, { recursive: true, force: true }); }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
   test("a flood of tool results rotates its own log, never the one the gate reads", async () => {
     // events.jsonl carries only low-volume events: if tool_result lines went
@@ -2003,18 +2242,35 @@ describe("definition-of-done gate", () => {
       await writeFile(path.join(dir, "events.jsonl"), events);
       await writeFile(path.join(dir, "tool-results.jsonl"), JSON.stringify({ session: "pad", pad: "x".repeat(2.1 * 1024 * 1024) }) + "\n");
       const env = { HOME: home, USERPROFILE: home };
-      const read = { hook_event_name: "PostToolUse", session_id: "FLOOD", cwd: home, tool_name: "Read", tool_input: { file_path: "x" },
-        tool_response: { type: "text", file: { content: "x\n" } } };
+      const read = {
+        hook_event_name: "PostToolUse",
+        session_id: "FLOOD",
+        cwd: home,
+        tool_name: "Read",
+        tool_input: { file_path: "x" },
+        tool_response: { type: "text", file: { content: "x\n" } },
+      };
       assert.equal(runHook(read, env).status, 0);
       assert.equal(runHook({ ...read, agent_id: "aflood1", agent_type: "bob" }, env).status, 0);
       assert.ok((await readFile(path.join(dir, "tool-results.jsonl.1"), "utf8")).includes('"pad"'), "the tool log rotated");
-      const results = (await readFile(path.join(dir, "tool-results.jsonl"), "utf8")).trim().split("\n").map((l) => JSON.parse(l));
-      assert.deepEqual(results.map((e) => [e.event, e.thread]), [["tool_result", "main"], ["tool_result", "subagent"]]);
+      const results = (await readFile(path.join(dir, "tool-results.jsonl"), "utf8"))
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
+      assert.deepEqual(
+        results.map((e) => [e.event, e.thread]),
+        [
+          ["tool_result", "main"],
+          ["tool_result", "subagent"],
+        ],
+      );
       assert.equal(await readFile(path.join(dir, "events.jsonl"), "utf8"), events, "no tool_result in the gate's log");
       assert.ok(!existsSync(path.join(dir, "events.jsonl.1")));
       const r = runHook({ hook_event_name: "Stop", session_id: "FLOOD" }, env);
       assert.equal(JSON.parse(r.stdout).decision, "block");
-    } finally { await rm(home, { recursive: true, force: true }); }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
   test("a reviewer dispatched AFTER the gate clears it", async () => {
     await seed({ ts: Date.now() + 60000, event: "agent_start", agent: "perry" });
@@ -2071,8 +2327,10 @@ describe("gate telemetry: the rule that matched, and the Stop gate's blocks", ()
   });
 
   test("a logged block never feeds the next Stop", async () => {
-    await appendFile(activity("events.jsonl"),
-      JSON.stringify({ ts: Date.now(), session: "DOD-ALONE", event: "gate", kind: "definition-of-done", files: 1, rules: ["auth"] }) + "\n");
+    await appendFile(
+      activity("events.jsonl"),
+      JSON.stringify({ ts: Date.now(), session: "DOD-ALONE", event: "gate", kind: "definition-of-done", files: 1, rules: ["auth"] }) + "\n",
+    );
     assert.equal(decide({ hook_event_name: "Stop", session_id: "DOD-ALONE" }), "allow");
   });
 });
@@ -2085,11 +2343,12 @@ describe("definition-of-done gate: reviewer probes and resumed reviewers", () =>
   const LOG = () => path.join(HOME, ".claude", "canonkit-activity", "events.jsonl");
   let repo;
   let n = 0;
-  before(async () => { repo = await project(); });
+  before(async () => {
+    repo = await project();
+  });
   const session = () => `PROBE-${++n}`;
   const stopIn = (s) => decide({ hook_event_name: "Stop", session_id: s });
-  const gatedEdit = (s, file, who = {}) =>
-    decide({ ...pre("Edit", { file_path: file, new_string: "x" }, s), cwd: repo, ...who }, { CLAUDE_PROJECT_DIR: repo });
+  const gatedEdit = (s, file, who = {}) => decide({ ...pre("Edit", { file_path: file, new_string: "x" }, s), cwd: repo, ...who }, { CLAUDE_PROJECT_DIR: repo });
   const sub = (type) => ({ agent_id: `a${type}0001`, agent_type: type });
   const outside = () => path.join(HOME, "probe-scratch", "src", "auth", "login.ts");
   const inside = () => repo + "/src/auth/login.ts";
@@ -2106,8 +2365,7 @@ describe("definition-of-done gate: reviewer probes and resumed reviewers", () =>
   });
 
   test("a reviewer's shell write outside the project is skipped too; inside, it counts", async () => {
-    const shell = (s, target) => decide(
-      { ...pre("Bash", { command: `echo x > "${target}"` }, s), cwd: repo, ...sub("gard") }, { CLAUDE_PROJECT_DIR: repo });
+    const shell = (s, target) => decide({ ...pre("Bash", { command: `echo x > "${target}"` }, s), cwd: repo, ...sub("gard") }, { CLAUDE_PROJECT_DIR: repo });
     const out = session();
     assert.equal(shell(out, outside().replace(/\\/g, "/")), "ask");
     assert.equal((await gates(out))[0].in_project, false);
@@ -2169,7 +2427,10 @@ describe("definition-of-done gate: reviewer probes and resumed reviewers", () =>
 
   test("a reviewer resumed by agent id, through its launch or its end, clears it", async () => {
     // The end line names a non-reviewer: only its start's agent may decide.
-    for (const [link, extra] of [["agent_launch", {}], ["agent_end", { agent: "bob" }]]) {
+    for (const [link, extra] of [
+      ["agent_launch", {}],
+      ["agent_end", { agent: "bob" }],
+    ]) {
       const s = session();
       await seed(s, { ts: 1, event: "agent_start", id: `tu-${link}`, agent: "quinn" });
       await seed(s, { ts: 2, event: link, id: `tu-${link}`, agent_id: `aid-${link}`, ...extra });
@@ -2180,7 +2441,10 @@ describe("definition-of-done gate: reviewer probes and resumed reviewers", () =>
   });
 
   test("the latest start with a name decides who it is", async () => {
-    for (const [first, last, expected] of [["gard", "bob", "block"], ["bob", "gard", "allow"]]) {
+    for (const [first, last, expected] of [
+      ["gard", "bob", "block"],
+      ["bob", "gard", "allow"],
+    ]) {
       const s = session();
       await seed(s, { ts: 1, event: "agent_start", id: "t1", agent: first, name: "rev" });
       await seed(s, { ts: 2, event: "agent_start", id: "t2", agent: last, name: "rev" });
@@ -2191,7 +2455,10 @@ describe("definition-of-done gate: reviewer probes and resumed reviewers", () =>
   });
 
   test("resuming a non-reviewer, or one whose name is a reviewer's, does not count", async () => {
-    for (const [agent, name] of [["bob", "impl"], ["bob", "gard"]]) {
+    for (const [agent, name] of [
+      ["bob", "impl"],
+      ["bob", "gard"],
+    ]) {
       const s = session();
       await seed(s, { ts: 1, event: "agent_start", id: "t1", agent, name });
       gatedEdit(s, inside());

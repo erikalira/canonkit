@@ -36,7 +36,6 @@ const VALUE_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,127}$/;
 
 const catalogPath = (home = os.homedir()) => path.join(home, ".canonkit", "model-catalog.json");
 
-
 /** True when `file` is `root` or below it, compared by real path. */
 function inside(file, root) {
   try {
@@ -62,10 +61,25 @@ function systemRunner({ env = process.env, platform = process.platform, root = p
     if (!abs) {
       // A Windows copy is reported, never run through WSL interop.
       const windows = windowsOnlyHits(name, { env, platform, cwd: root, windowsRoots });
-      return { status: null, stdout: "", stderr: "", error: windows.length ? `${name} found only on the Windows side; not run through WSL interop` : `${name} not found on PATH` };
+      return {
+        status: null,
+        stdout: "",
+        stderr: "",
+        error: windows.length ? `${name} found only on the Windows side; not run through WSL interop` : `${name} not found on PATH`,
+      };
     }
-    if (platform === process.platform && inside(abs, root)) return { status: null, stdout: "", stderr: "", error: `${name} resolves inside the project; not run` };
-    return runBin(abs, args, { cwd: path.dirname(abs), project: root, capture: true, timeout: RUN_TIMEOUT, maxBuffer: RUN_MAX_BUFFER, env: probeEnv, platform, windowsRoots });
+    if (platform === process.platform && inside(abs, root))
+      return { status: null, stdout: "", stderr: "", error: `${name} resolves inside the project; not run` };
+    return runBin(abs, args, {
+      cwd: path.dirname(abs),
+      project: root,
+      capture: true,
+      timeout: RUN_TIMEOUT,
+      maxBuffer: RUN_MAX_BUFFER,
+      env: probeEnv,
+      platform,
+      windowsRoots,
+    });
   };
 }
 
@@ -121,7 +135,12 @@ function parseClaudeHelp(help) {
   if (!effort) return unknown("claude --help has no --effort option");
   const aliases = [...new Set([...model.matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((t) => TOKEN.test(t)))];
   const list = /\(([a-z0-9._-]+(?:,\s*[a-z0-9._-]+)+)\)/.exec(effort);
-  const efforts = list ? list[1].split(",").map((t) => t.trim()).filter((t) => TOKEN.test(t)) : [];
+  const efforts = list
+    ? list[1]
+        .split(",")
+        .map((t) => t.trim())
+        .filter((t) => TOKEN.test(t))
+    : [];
   if (!aliases.length) return unknown("claude --help names no model aliases under --model");
   if (!efforts.length) return unknown("claude --help lists no effort levels under --effort");
   return { status: "discovered", models: aliases.map((id) => ({ id, efforts: [...efforts] })) };
@@ -130,13 +149,22 @@ function parseClaudeHelp(help) {
 /** The experimental Codex debug catalog is advice, not proof of account access. */
 function parseCodexModels(stdout) {
   let data;
-  try { data = JSON.parse(stdout); } catch { return unknown("codex debug models returned invalid JSON"); }
+  try {
+    data = JSON.parse(stdout);
+  } catch {
+    return unknown("codex debug models returned invalid JSON");
+  }
   if (!Array.isArray(data?.models) || !data.models.length) return unknown("codex debug models has no models array");
   const models = [];
   const seen = new Set();
   for (const item of data.models) {
-    if (!item || typeof item.slug !== "string" || !VALUE_ID.test(item.slug) ||
-        !["list", "hide"].includes(item.visibility) || !Array.isArray(item.supported_reasoning_levels)) {
+    if (
+      !item ||
+      typeof item.slug !== "string" ||
+      !VALUE_ID.test(item.slug) ||
+      !["list", "hide"].includes(item.visibility) ||
+      !Array.isArray(item.supported_reasoning_levels)
+    ) {
       return unknown("codex debug models has an unrecognized model entry");
     }
     if (item.visibility === "hide") continue;
@@ -191,13 +219,21 @@ function managedDir(platform) {
  * policy. Source: https://code.claude.com/docs/en/settings,
  * https://code.claude.com/docs/en/managed-settings, checked 2026-11-10.
  */
-function claudeModelPolicy({ home = os.homedir(), configDir = process.env.CLAUDE_CONFIG_DIR, platform = process.platform, managed = managedDir(platform) } = {}) {
+function claudeModelPolicy({
+  home = os.homedir(),
+  configDir = process.env.CLAUDE_CONFIG_DIR,
+  platform = process.platform,
+  managed = managedDir(platform),
+} = {}) {
   if (configDir && !path.isAbsolute(configDir)) throw new Error("CLAUDE_CONFIG_DIR must be an absolute directory");
   let list;
   const files = [path.join(managed, "managed-settings.json")];
   try {
     const dir = path.join(managed, "managed-settings.d");
-    for (const f of readdirSync(dir).filter((f) => f.endsWith(".json") && !f.startsWith(".")).sort()) files.push(path.join(dir, f));
+    for (const f of readdirSync(dir)
+      .filter((f) => f.endsWith(".json") && !f.startsWith("."))
+      .sort())
+      files.push(path.join(dir, f));
   } catch {
     // no drop-in directory
   }
@@ -345,15 +381,42 @@ async function writeCatalog(fresh, file = catalogPath(), { keepWithin = 0, now =
 }
 
 /** Discover and store in one step: what `models refresh` and install run. */
-async function refreshCatalog(harnesses, { run, now = new Date(), file, keepWithin = 0, home, policy = home ? () => claudeModelPolicy({ home }) : undefined, persist = true } = {}) {
+async function refreshCatalog(
+  harnesses,
+  { run, now = new Date(), file, keepWithin = 0, home, policy = home ? () => claudeModelPolicy({ home }) : undefined, persist = true } = {},
+) {
   // Only harnesses with a working adapter need a process; skip the repository
   // walk when none will start one.
-  const runner = run ?? (harnesses.some((h) => h === "claude" || h === "codex") ? await trustedRunner(process.cwd(), { windowsRoots: readWindowsRoots() }) : () => ({ status: null, stdout: "", stderr: "", error: "not run" }));
+  const runner =
+    run ??
+    (harnesses.some((h) => h === "claude" || h === "codex")
+      ? await trustedRunner(process.cwd(), { windowsRoots: readWindowsRoots() })
+      : () => ({ status: null, stdout: "", stderr: "", error: "not run" }));
   const fresh = discover(harnesses, { run: runner, now, policy });
   if (persist) return writeCatalog(fresh, file, { keepWithin, now });
   let previous = null;
-  try { previous = await readCatalog(file); } catch { /* an unreadable cache is replaced only after confirmation */ }
+  try {
+    previous = await readCatalog(file);
+  } catch {
+    /* an unreadable cache is replaced only after confirmation */
+  }
   return { version: CATALOG_VERSION, harnesses: { ...(previous?.harnesses ?? {}), ...fresh }, pending: fresh };
 }
 
-export { HARNESSES, ADAPTERS, CATALOG_VERSION, CLAUDE_DOCUMENTED_ALIASES, claudeModelPolicy, applyClaudePolicy, catalogPath, systemRunner, trustedRunner, parseClaudeHelp, parseCodexModels, discover, readCatalog, writeCatalog, refreshCatalog };
+export {
+  HARNESSES,
+  ADAPTERS,
+  CATALOG_VERSION,
+  CLAUDE_DOCUMENTED_ALIASES,
+  claudeModelPolicy,
+  applyClaudePolicy,
+  catalogPath,
+  systemRunner,
+  trustedRunner,
+  parseClaudeHelp,
+  parseCodexModels,
+  discover,
+  readCatalog,
+  writeCatalog,
+  refreshCatalog,
+};

@@ -12,9 +12,16 @@ import { runMain } from "../helpers/interactive-install.js";
 
 async function fixture(t, version = "2.1.314", { sandbox = false } = {}) {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "canonkit-security-cli-")));
-  t.after(async () => { assert.equal(path.dirname(root), await realpath(os.tmpdir())); await rm(root, { recursive: true, force: true }); });
-  const home = path.join(root, "home"), project = path.join(root, "project"), bin = path.join(root, "bin");
-  await mkdir(home); await mkdir(bin); await mkdir(path.join(project, ".git"), { recursive: true });
+  t.after(async () => {
+    assert.equal(path.dirname(root), await realpath(os.tmpdir()));
+    await rm(root, { recursive: true, force: true });
+  });
+  const home = path.join(root, "home"),
+    project = path.join(root, "project"),
+    bin = path.join(root, "bin");
+  await mkdir(home);
+  await mkdir(bin);
+  await mkdir(path.join(project, ".git"), { recursive: true });
   await writeFile(path.join(project, ".git", "HEAD"), "ref: refs/heads/main\n");
   const script = path.join(bin, "version.cjs");
   await writeFile(script, `if (process.argv.slice(2).join(' ') !== '--version') process.exit(2); console.log(${JSON.stringify(version)});`);
@@ -36,31 +43,45 @@ async function fixture(t, version = "2.1.314", { sandbox = false } = {}) {
     assert.ifError(result.error);
     return result;
   };
-  const global = path.join(home, ".claude", "settings.json"), local = path.join(project, ".claude", "settings.json");
+  const global = path.join(home, ".claude", "settings.json"),
+    local = path.join(project, ".claude", "settings.json");
   const start = (args, cli = CLI) => startCli(args, { home, cwd: project, env, cli });
   return { root, home, project, bin, env, run, start, global, local };
 }
-async function put(file, value) { await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, typeof value === "string" ? value : JSON.stringify(value)); }
+async function put(file, value) {
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, typeof value === "string" ? value : JSON.stringify(value));
+}
 const json = async (file) => JSON.parse(await readFile(file, "utf8"));
-const kitHandler = (home, name = "canonkit-hook.js") => ({ type: "command", command: `node "${path.join(home, ".claude", "hooks", name).split(path.sep).join("/")}"` });
+const kitHandler = (home, name = "canonkit-hook.js") => ({
+  type: "command",
+  command: `node "${path.join(home, ".claude", "hooks", name).split(path.sep).join("/")}"`,
+});
 async function bytes(root) {
   const out = {};
-  for (const item of await readdir(root, { recursive: true, withFileTypes: true })) if (item.isFile()) {
-    const file = path.join(item.parentPath ?? item.path, item.name);
-    out[path.relative(root, file)] = (await readFile(file)).toString("base64");
-  }
+  for (const item of await readdir(root, { recursive: true, withFileTypes: true }))
+    if (item.isFile()) {
+      const file = path.join(item.parentPath ?? item.path, item.name);
+      out[path.relative(root, file)] = (await readFile(file)).toString("base64");
+    }
   return out;
 }
 
 test("install applies repository controls and only the approved global network key, preserving native modes", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  const user = { env: { PRIVATE_FIXTURE: "NEVER_PRINT_CANARY" }, permissions: { defaultMode: "auto", allow: ["fixture-allow"] }, hooks: { Notification: [{ hooks: [{ type: "command", command: "fixture-notification" }] }] } };
+  const user = {
+    env: { PRIVATE_FIXTURE: "NEVER_PRINT_CANARY" },
+    permissions: { defaultMode: "auto", allow: ["fixture-allow"] },
+    hooks: { Notification: [{ hooks: [{ type: "command", command: "fixture-notification" }] }] },
+  };
   const project = { autoMemoryEnabled: false, permissions: { defaultMode: "plan", deny: ["fixture-deny"] } };
-  await put(f.global, user); await put(f.local, project);
+  await put(f.global, user);
+  await put(f.local, project);
   const result = f.run(["install", "--claude", "--no-reference"]);
   assert.equal(result.status, 0, result.out);
   assert.doesNotMatch(result.out, /NEVER_PRINT_CANARY|fixture-allow/);
-  const afterUser = await json(f.global), afterProject = await json(f.local);
+  const afterUser = await json(f.global),
+    afterProject = await json(f.local);
   const environment = await collectEnvironment({ cwd: f.project, env: f.env });
   assert.equal(afterUser.sandbox.network.strictAllowlist, true);
   delete afterUser.sandbox;
@@ -105,7 +126,9 @@ test("project-only reversal preserves global settings, later user edits and othe
   await put(f.local, { sandbox: { excludedCommands: ["fixture"] }, custom: "before" });
   assert.equal(f.run(["install", "--claude", "--no-reference"]).status, 0);
   const userBefore = await readFile(f.global, "utf8");
-  const current = await json(f.local); current.permissions.blockWritesOutsideWorkingDirectories = false; current.theme = "later";
+  const current = await json(f.local);
+  current.permissions.blockWritesOutsideWorkingDirectories = false;
+  current.theme = "later";
   await put(f.local, current);
   const result = f.run(["uninstall", "--project"]);
   assert.equal(result.status, 0, result.out);
@@ -113,7 +136,12 @@ test("project-only reversal preserves global settings, later user edits and othe
   assert.match(result.out, /Kept: backups and everything at user level \(canonkit uninstall removes it\)\./);
   const restored = await json(f.local);
   assert.equal(restored.sandbox.autoAllowBashIfSandboxed, undefined);
-  assert.deepEqual(restored, { sandbox: { excludedCommands: ["fixture"] }, custom: "before", permissions: { blockWritesOutsideWorkingDirectories: false }, theme: "later" });
+  assert.deepEqual(restored, {
+    sandbox: { excludedCommands: ["fixture"] },
+    custom: "before",
+    permissions: { blockWritesOutsideWorkingDirectories: false },
+    theme: "later",
+  });
   assert.equal(await readFile(f.global, "utf8"), userBefore);
   assert.ok(existsSync(path.join(f.home, ".claude", "agents", "bob.md")));
   const again = f.run(["uninstall", "--project"]);
@@ -134,24 +162,33 @@ test("project removal keeps sensitive backups in the private receipt store", asy
   assert.deepEqual(await json(f.local), original);
   assert.deepEqual((await readdir(path.dirname(f.local))).sort(), ["settings.json"]);
   const privateFiles = await bytes(projectStateDir(f.home, f.project));
-  assert.ok(Object.entries(privateFiles).some(([file, content]) => file.startsWith("backups") && Buffer.from(content, "base64").includes("SYNTHETIC_BACKUP_CANARY")));
+  assert.ok(
+    Object.entries(privateFiles).some(([file, content]) => file.startsWith("backups") && Buffer.from(content, "base64").includes("SYNTHETIC_BACKUP_CANARY")),
+  );
 });
 
 test("doctor fails when attributed repository or global restrictions disappear and remains read-only", async (t) => {
   const f = await fixture(t);
   assert.equal(f.run(["install", "--claude"]).status, 0);
-  const installedProject = await readFile(f.local), installedUser = await readFile(f.global);
+  const installedProject = await readFile(f.local),
+    installedUser = await readFile(f.global);
   for (const mutation of ["project-missing", "project-false", "user-missing", "user-false"]) {
-    await writeFile(f.local, installedProject); await writeFile(f.global, installedUser);
+    await writeFile(f.local, installedProject);
+    await writeFile(f.global, installedUser);
     if (mutation === "project-missing") await rm(f.local);
     if (mutation === "user-missing") await rm(f.global);
     if (mutation === "project-false") {
-      const data = await json(f.local); data.permissions.blockReadsOutsideWorkingDirectories = false; await put(f.local, data);
+      const data = await json(f.local);
+      data.permissions.blockReadsOutsideWorkingDirectories = false;
+      await put(f.local, data);
     }
     if (mutation === "user-false") {
-      const data = await json(f.global); data.sandbox.network.strictAllowlist = false; await put(f.global, data);
+      const data = await json(f.global);
+      data.sandbox.network.strictAllowlist = false;
+      await put(f.global, data);
     }
-    const before = await bytes(f.root), diagnosis = f.run(["doctor"]);
+    const before = await bytes(f.root),
+      diagnosis = f.run(["doctor"]);
     assert.equal(diagnosis.status, 1, diagnosis.out);
     assert.match(diagnosis.out, /FAIL +security claude tracked-policy/);
     assert.deepEqual(await bytes(f.root), before);
@@ -183,8 +220,7 @@ test("no-repository installation adds no project fallback and dry run writes not
   if (environment.sandboxCapability === "available-unverified") {
     assert.match(dry.out, /would apply project security: sandbox\.autoAllowBashIfSandboxed/);
     assert.match(dry.out, /conditional on Claude >= 2\.1\.302 and OS sandbox support; version not probed\s+in dry run/);
-  }
-  else assert.doesNotMatch(dry.out, /would apply project security: sandbox\.autoAllowBashIfSandboxed/);
+  } else assert.doesNotMatch(dry.out, /would apply project security: sandbox\.autoAllowBashIfSandboxed/);
   const global = f.run(["install", "--claude", "--no-reference", "--verbose"], f.home);
   assert.equal(global.status, 0, global.out);
   assert.match(global.out, /WARN security project: no project here; project security not set up, and user settings do not cover it/);
@@ -195,7 +231,10 @@ test("no-repository installation adds no project fallback and dry run writes not
 test("explicit false is recommended during install and doctor without doctor writes", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
   const evidence = await collectEnvironment({ cwd: f.project, env: f.env });
-  if (evidence.sandboxCapability !== "available-unverified") { t.skip("host has no supported sandbox capability"); return; }
+  if (evidence.sandboxCapability !== "available-unverified") {
+    t.skip("host has no supported sandbox capability");
+    return;
+  }
   await put(f.local, { sandbox: { autoAllowBashIfSandboxed: false } });
   const installed = f.run(["install", "--claude", "--no-reference"]);
   assert.equal(installed.status, 0, installed.out);
@@ -222,7 +261,10 @@ test("explicit false is recommended during install and doctor without doctor wri
 test("project-local sandbox escape suppresses the shared auto-approval default in install and dry run", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
   const evidence = await collectEnvironment({ cwd: f.project, env: f.env });
-  if (evidence.sandboxCapability !== "available-unverified") { t.skip("host has no supported sandbox capability"); return; }
+  if (evidence.sandboxCapability !== "available-unverified") {
+    t.skip("host has no supported sandbox capability");
+    return;
+  }
   const localFile = path.join(f.project, ".claude", "settings.local.json");
   const localSettings = { sandbox: { allowUnsandboxedCommands: true }, custom: { keep: "unchanged" } };
   await put(localFile, localSettings);
@@ -267,7 +309,10 @@ test("project-local auto-approval overrides shared false and suppresses the stal
 test("unknown project-local sandbox settings suppress the default and dry-run preview without changing bytes", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
   const evidence = await collectEnvironment({ cwd: f.project, env: f.env });
-  if (evidence.sandboxCapability !== "available-unverified") { t.skip("host has no supported sandbox capability"); return; }
+  if (evidence.sandboxCapability !== "available-unverified") {
+    t.skip("host has no supported sandbox capability");
+    return;
+  }
   const localFile = path.join(f.project, ".claude", "settings.local.json");
   const hiddenLocalPolicy = Buffer.from('{"sandbox":{"allowUnsandboxedCommands":true');
   await put(localFile, hiddenLocalPolicy.toString("utf8"));
@@ -289,7 +334,8 @@ test("unknown project-local sandbox settings suppress the default and dry-run pr
 test("diagnosis is read-only, target-aware and does not treat native configuration as isolation", async (t) => {
   const f = await fixture(t);
   assert.equal(f.run(["install", "--codex"]).status, 0);
-  const before = await bytes(f.root), result = f.run(["doctor"]);
+  const before = await bytes(f.root),
+    result = f.run(["doctor"]);
   assert.equal(result.status, 0, result.out);
   assert.doesNotMatch(result.out, /^FAIL +(?:agents|reference|hook)/m);
   assert.match(result.out, /security environment/);
@@ -305,17 +351,20 @@ test("diagnosis is read-only, target-aware and does not treat native configurati
 
 test("doctor reports absent strict project keys as distinct actionable gaps", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const diagnosis = f.run(["doctor"]);
   assert.match(diagnosis.out, /sandbox\.enabled is not set in effective project settings.*install --recommended/);
 });
 
 test("doctor reports project security as unconfigured after install --no-project", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const questions = [];
   const installed = await runMain(["install", "--claude", "--no-project", "--no-reference"], {
-    home: f.home, cwd: f.project, env: f.env, securityAnswer: "recommended",
+    home: f.home,
+    cwd: f.project,
+    env: f.env,
+    securityAnswer: "recommended",
     prompt: async (question) => {
       questions.push(question.name);
       if (question.name === "install-confirmation") return { [question.name]: true };
@@ -344,27 +393,29 @@ test("project receipts have canonical scope and cannot redirect to another root"
   const f = await fixture(t);
   assert.equal(f.run(["install", "--claude", "--no-reference"]).status, 0);
   const receipt = path.join(projectStateDir(f.home, f.project), "install-manifest.json");
-  const data = await json(receipt); data.roots.project = f.home;
+  const data = await json(receipt);
+  data.roots.project = f.home;
   await put(receipt, data);
   const before = await readFile(f.local, "utf8");
   assert.equal(f.run(["uninstall", "--project"]).status, 1);
   assert.equal(await readFile(f.local, "utf8"), before);
 });
 
-for (const manual of [true, false]) test(`legacy hook receipt does not adopt a later personal network flag (${manual})`, async (t) => {
-  const f = await fixture(t, "2.1.218");
-  assert.equal(f.run(["install", "--claude", "--wire-hooks", "--no-reference"]).status, 0);
-  const current = await json(f.global);
-  current.sandbox = { network: { strictAllowlist: manual } };
-  for (const group of current.hooks.PreToolUse) group.matcher = group.matcher.replace("|SendMessage", "");
-  await put(f.global, current);
-  await writeFile(path.join(f.bin, "version.cjs"), "if (process.argv.slice(2).join(' ') !== '--version') process.exit(2); console.log('2.1.314');");
-  const updated = f.run(["install", "--claude", "--wire-hooks", "--no-reference"]);
-  assert.equal(updated.status, 0, updated.out);
-  const removed = f.run(["uninstall", "--claude"]);
-  assert.equal(removed.status, 0, removed.out);
-  assert.equal((await json(f.global)).sandbox.network.strictAllowlist, manual);
-});
+for (const manual of [true, false])
+  test(`legacy hook receipt does not adopt a later personal network flag (${manual})`, async (t) => {
+    const f = await fixture(t, "2.1.218");
+    assert.equal(f.run(["install", "--claude", "--wire-hooks", "--no-reference"]).status, 0);
+    const current = await json(f.global);
+    current.sandbox = { network: { strictAllowlist: manual } };
+    for (const group of current.hooks.PreToolUse) group.matcher = group.matcher.replace("|SendMessage", "");
+    await put(f.global, current);
+    await writeFile(path.join(f.bin, "version.cjs"), "if (process.argv.slice(2).join(' ') !== '--version') process.exit(2); console.log('2.1.314');");
+    const updated = f.run(["install", "--claude", "--wire-hooks", "--no-reference"]);
+    assert.equal(updated.status, 0, updated.out);
+    const removed = f.run(["uninstall", "--claude"]);
+    assert.equal(removed.status, 0, removed.out);
+    assert.equal((await json(f.global)).sandbox.network.strictAllowlist, manual);
+  });
 
 test("project receipt does not adopt a manual write restriction during a version upgrade", async (t) => {
   const f = await fixture(t, "2.1.302");
@@ -381,13 +432,19 @@ test("project receipt does not adopt a manual write restriction during a version
 });
 
 test("nested invocation excludes ancestor repository binaries from version probes", async (t) => {
-  const f = await fixture(t), nested = path.join(f.project, "nested"), planted = path.join(f.project, "node_modules", ".bin");
-  await mkdir(nested); await mkdir(planted, { recursive: true });
+  const f = await fixture(t),
+    nested = path.join(f.project, "nested"),
+    planted = path.join(f.project, "node_modules", ".bin");
+  await mkdir(nested);
+  await mkdir(planted, { recursive: true });
   const marker = path.join(f.project, "PLANTED_RAN");
   const script = path.join(planted, "planted.cjs");
   await writeFile(script, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran');console.log('9.9.9');`);
   if (process.platform === "win32") await writeFile(path.join(planted, "claude.cmd"), `@"${process.execPath}" "${script}" %*\r\n`);
-  else { await writeFile(path.join(planted, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`); await chmod(path.join(planted, "claude"), 0o755); }
+  else {
+    await writeFile(path.join(planted, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+    await chmod(path.join(planted, "claude"), 0o755);
+  }
   const result = f.run(["install", "--claude", "--no-reference"], nested, { PATH: [planted, f.bin].join(path.delimiter) });
   assert.equal(result.status, 0, result.out);
   assert.equal(existsSync(marker), false);
@@ -395,7 +452,8 @@ test("nested invocation excludes ancestor repository binaries from version probe
 });
 
 test("custom Claude configuration root stays consistent and changing it refuses existing ownership", async (t) => {
-  const f = await fixture(t), custom = path.join(f.home, "custom-claude");
+  const f = await fixture(t),
+    custom = path.join(f.home, "custom-claude");
   const result = f.run(["install", "--claude"], f.project, { CLAUDE_CONFIG_DIR: custom });
   assert.equal(result.status, 0, result.out);
   assert.equal(existsSync(path.join(custom, "agents", "bob.md")), true);
@@ -409,12 +467,25 @@ test("custom Claude configuration root stays consistent and changing it refuses 
 });
 
 test("native upgrade removes only canonical legacy handlers in its two settings scopes", async (t) => {
-  const f = await fixture(t), third = { type: "command", command: "third-party-private-validator" };
-  const user = { permissions: { defaultMode: "auto", allow: ["PRIVATE_ALLOW_CANARY"] }, env: { SECRET: "PRIVATE_ENV_CANARY" }, hooks: { PreToolUse: [{ matcher: "Read", custom: "keep", hooks: [kitHandler(f.home), third] }], Stop: [{ hooks: [kitHandler(f.home, "meu-time-hook.js")] }] } };
+  const f = await fixture(t),
+    third = { type: "command", command: "third-party-private-validator" };
+  const user = {
+    permissions: { defaultMode: "auto", allow: ["PRIVATE_ALLOW_CANARY"] },
+    env: { SECRET: "PRIVATE_ENV_CANARY" },
+    hooks: {
+      PreToolUse: [{ matcher: "Read", custom: "keep", hooks: [kitHandler(f.home), third] }],
+      Stop: [{ hooks: [kitHandler(f.home, "meu-time-hook.js")] }],
+    },
+  };
   const project = { permissions: { defaultMode: "plan", deny: ["fixture"] }, hooks: { Stop: [{ hooks: [kitHandler(f.home)] }] } };
-  const local = path.join(f.project, ".claude", "settings.local.json"), other = path.join(f.root, "other-repo", ".claude", "settings.json");
-  await put(f.global, user); await put(f.local, project); await put(local, { personal: "local-unchanged" }); await put(other, project);
-  const localBefore = await readFile(local), otherBefore = await readFile(other);
+  const local = path.join(f.project, ".claude", "settings.local.json"),
+    other = path.join(f.root, "other-repo", ".claude", "settings.json");
+  await put(f.global, user);
+  await put(f.local, project);
+  await put(local, { personal: "local-unchanged" });
+  await put(other, project);
+  const localBefore = await readFile(local),
+    otherBefore = await readFile(other);
   const result = f.run(["install", "--claude"]);
   assert.equal(result.status, 0, result.out);
   assert.doesNotMatch(result.out, /PRIVATE_ALLOW_CANARY|PRIVATE_ENV_CANARY|third-party-private-validator/);
@@ -423,7 +494,8 @@ test("native upgrade removes only canonical legacy handlers in its two settings 
   assert.equal((await json(f.global)).permissions.defaultMode, "auto");
   assert.deepEqual((await json(f.global)).permissions.allow, user.permissions.allow);
   assert.equal((await json(f.local)).permissions.defaultMode, "plan");
-  assert.deepEqual(await readFile(local), localBefore); assert.deepEqual(await readFile(other), otherBefore);
+  assert.deepEqual(await readFile(local), localBefore);
+  assert.deepEqual(await readFile(other), otherBefore);
   assert.doesNotMatch(await readFile(path.join(f.home, ".claude", "CLAUDE.md"), "utf8"), /\[ENFORCED\]/);
   assert.equal((await readdir(path.join(f.home, ".canonkit", "backups"))).length, 2, "one global JSON before/after snapshot pair");
   assert.equal((await readdir(path.join(projectStateDir(f.home, f.project), "backups"))).length, 2, "one repository JSON before/after snapshot pair");
@@ -437,35 +509,40 @@ test("native upgrade removes only canonical legacy handlers in its two settings 
   assert.deepEqual((await json(f.global)).hooks, { PreToolUse: [{ matcher: "Read", custom: "keep", hooks: [third] }] });
 });
 
-for (const rewire of [false, true]) test(`legacy receipt migration never resurrects gates on uninstall (explicit rewire ${rewire})`, async (t) => {
-  const f = await fixture(t);
-  await put(f.global, { hooks: { Stop: [{ hooks: [kitHandler(f.home, "meu-time-hook.js")] }] } });
-  assert.equal(f.run(["install", "--claude", "--wire-hooks"]).status, 0);
-  assert.match(await readFile(path.join(f.home, ".claude", "CLAUDE.md"), "utf8"), /\[ENFORCED\]/);
-  const dryBefore = await bytes(f.root), dry = f.run(["install", "--claude", "--dry-run"]);
-  assert.equal(dry.status, 0, dry.out); assert.match(dry.out, /would unregister/);
-  assert.deepEqual(await bytes(f.root), dryBefore);
-  const instructions = path.join(f.home, ".claude", "CLAUDE.md"), roster = path.join(f.home, "AGENTS.md");
-  const prefix = rewire ? "PERSONAL_PREFIX\n" : "\uFEFFPERSONAL_PREFIX\r\nMIXED_PREFIX\n";
-  const suffix = rewire ? "\nPERSONAL_SUFFIX" : "\r\nPERSONAL_SUFFIX\nMIXED_SUFFIX\r\n";
-  await writeFile(instructions, prefix + await readFile(instructions, "utf8") + suffix);
-  const beforeRoster = await readFile(roster);
-  const native = f.run(["install", "--claude", ...(!rewire ? ["--no-reference"] : [])]);
-  assert.equal(native.status, 0, native.out);
-  assert.deepEqual(await readFile(roster), beforeRoster);
-  const refreshed = await readFile(instructions, "utf8");
-  assert.ok(refreshed.startsWith(prefix)); assert.ok(refreshed.endsWith(suffix));
-  assert.equal((await json(f.global)).hooks, undefined);
-  assert.doesNotMatch(await readFile(path.join(f.home, ".claude", "CLAUDE.md"), "utf8"), /\[ENFORCED\]/);
-  if (rewire) {
-    const wired = f.run(["install", "--claude", "--wire-hooks"]);
-    assert.equal(wired.status, 0, wired.out);
-    assert.ok((await json(f.global)).hooks.PreToolUse);
-  }
-  const result = f.run(["uninstall", "--claude"]);
-  assert.equal(result.status, 0, result.out);
-  assert.equal((await json(f.global)).hooks, undefined);
-});
+for (const rewire of [false, true])
+  test(`legacy receipt migration never resurrects gates on uninstall (explicit rewire ${rewire})`, async (t) => {
+    const f = await fixture(t);
+    await put(f.global, { hooks: { Stop: [{ hooks: [kitHandler(f.home, "meu-time-hook.js")] }] } });
+    assert.equal(f.run(["install", "--claude", "--wire-hooks"]).status, 0);
+    assert.match(await readFile(path.join(f.home, ".claude", "CLAUDE.md"), "utf8"), /\[ENFORCED\]/);
+    const dryBefore = await bytes(f.root),
+      dry = f.run(["install", "--claude", "--dry-run"]);
+    assert.equal(dry.status, 0, dry.out);
+    assert.match(dry.out, /would unregister/);
+    assert.deepEqual(await bytes(f.root), dryBefore);
+    const instructions = path.join(f.home, ".claude", "CLAUDE.md"),
+      roster = path.join(f.home, "AGENTS.md");
+    const prefix = rewire ? "PERSONAL_PREFIX\n" : "\uFEFFPERSONAL_PREFIX\r\nMIXED_PREFIX\n";
+    const suffix = rewire ? "\nPERSONAL_SUFFIX" : "\r\nPERSONAL_SUFFIX\nMIXED_SUFFIX\r\n";
+    await writeFile(instructions, prefix + (await readFile(instructions, "utf8")) + suffix);
+    const beforeRoster = await readFile(roster);
+    const native = f.run(["install", "--claude", ...(!rewire ? ["--no-reference"] : [])]);
+    assert.equal(native.status, 0, native.out);
+    assert.deepEqual(await readFile(roster), beforeRoster);
+    const refreshed = await readFile(instructions, "utf8");
+    assert.ok(refreshed.startsWith(prefix));
+    assert.ok(refreshed.endsWith(suffix));
+    assert.equal((await json(f.global)).hooks, undefined);
+    assert.doesNotMatch(await readFile(path.join(f.home, ".claude", "CLAUDE.md"), "utf8"), /\[ENFORCED\]/);
+    if (rewire) {
+      const wired = f.run(["install", "--claude", "--wire-hooks"]);
+      assert.equal(wired.status, 0, wired.out);
+      assert.ok((await json(f.global)).hooks.PreToolUse);
+    }
+    const result = f.run(["uninstall", "--claude"]);
+    assert.equal(result.status, 0, result.out);
+    assert.equal((await json(f.global)).hooks, undefined);
+  });
 
 test("uninstall after explicit canonical wiring preserves metadata in an emptied legacy group", async (t) => {
   const f = await fixture(t);
@@ -477,7 +554,8 @@ test("uninstall after explicit canonical wiring preserves metadata in an emptied
 });
 
 test("migration preserves ambiguous commands and local registrations without printing values", async (t) => {
-  const f = await fixture(t), wrapper = { type: "command", command: "PRIVATE_COMMAND_CANARY node /foreign/canonkit-hook.js" };
+  const f = await fixture(t),
+    wrapper = { type: "command", command: "PRIVATE_COMMAND_CANARY node /foreign/canonkit-hook.js" };
   const foreign = { type: "command", command: 'node "/foreign/canonkit-hook.js"' };
   await put(f.global, { hooks: { Stop: [{ hooks: [kitHandler(f.home), wrapper, foreign] }] } });
   const local = path.join(f.home, ".claude", "settings.local.json");
@@ -509,67 +587,102 @@ test("native migration preflights hook shapes and distribution paths before any 
   const f = await fixture(t);
   await put(f.global, { hooks: { Stop: [{ hooks: [kitHandler(f.home)] }] } });
   await put(f.local, { hooks: { Stop: "PRIVATE_BAD_SHAPE" } });
-  let before = await bytes(f.root), result = f.run(["install", "--claude", "--codex"]);
-  assert.equal(result.status, 1); assert.doesNotMatch(result.out, /PRIVATE_BAD_SHAPE/);
+  let before = await bytes(f.root),
+    result = f.run(["install", "--claude", "--codex"]);
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.out, /PRIVATE_BAD_SHAPE/);
   assert.deepEqual(await bytes(f.root), before);
-  await rm(f.local); await put(path.join(f.home, ".claude", "agents"), "not-a-directory");
-  before = await bytes(f.root); result = f.run(["install", "--claude"]);
-  assert.equal(result.status, 1); assert.deepEqual(await bytes(f.root), before);
+  await rm(f.local);
+  await put(path.join(f.home, ".claude", "agents"), "not-a-directory");
+  before = await bytes(f.root);
+  result = f.run(["install", "--claude"]);
+  assert.equal(result.status, 1);
+  assert.deepEqual(await bytes(f.root), before);
 });
 
-for (const failure of ["repository-edit", "distribution-failure"]) test(`post-preflight ${failure} preserves completed migration and supports retry`, { timeout: 30000 }, async (t) => {
-  const f = await fixture(t), original = { hooks: { Stop: [{ hooks: [kitHandler(f.home)] }] } };
-  const edit = { permissions: { defaultMode: "plan" }, personal: "concurrent-edit" };
-  await put(f.global, original); await put(f.local, failure === "repository-edit" ? original : edit);
-  const instructions = path.join(f.home, ".claude", "CLAUDE.md");
-  const oldRouting = await readFile(path.join(path.dirname(CLI), "..", "reference", "routing-block.md"), "utf8");
-  await put(instructions, `PERSONAL_PREFIX\n<!-- agent-team-config:routing:start -->\n${oldRouting}\n<!-- agent-team-config:routing:end -->\nPERSONAL_SUFFIX`);
-  // Pause a disposable copy at the precise boundary being tested. Timing the
-  // distribution itself makes the race depend on host scheduling and speed.
-  const pkg = path.join(f.root, "package"), ready = path.join(f.root, "ready"), release = path.join(f.root, "release");
-  for (const name of ["bin", "agents", "reference", "hooks", "dashboard", "skills", "tools", "stack-packs", "package.json"]) await cp(path.join(path.dirname(CLI), "..", name), path.join(pkg, name), { recursive: true });
-  const fixtureCli = path.join(pkg, "bin", "cli.js"), source = await readFile(fixtureCli, "utf8");
-  // Both checkpoints tolerate any layout of the same tokens (a formatter may
-  // wrap the call or add a trailing comma), and each must match exactly once.
-  const checkpoint = /await\s+applyClaudeUserPlan\(\s*configured\s*,?\s*\)\s*;/g;
-  const distribution = /await\s+installDistribution\(\s*configured\s*,\s*\{\s*\.\.\.options\s*,\s*userModelChoices\s*,\s*userModelCatalog\s*,?\s*\}\s*,?\s*\)\s*;/g;
-  assert.equal(source.match(checkpoint)?.length, 1, "settings checkpoint must match exactly once");
-  assert.equal(source.match(distribution)?.length, 1, "distribution checkpoint must match exactly once");
-  const barrier = "if (completed.length) throw new Error('Synthetic distribution interruption');";
-  await writeFile(fixtureCli, source
-    .replace(checkpoint, (call) => `${call}\nawait writeFile(${JSON.stringify(ready)}, 'ready');\nwhile (!existsSync(${JSON.stringify(release)})) await new Promise(resolve => setTimeout(resolve, 20));`)
-    .replace(distribution, (call) => `${failure === "distribution-failure" ? barrier : ""}\n${call}`));
-  const child = f.start(["install", "--claude", "--no-reference"], fixtureCli);
-  t.after(() => { if (child.exitCode === null) child.kill(); });
-  let output = ""; child.stdout.on("data", (chunk) => output += chunk); child.stderr.on("data", (chunk) => output += chunk);
-  const completion = new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });
-  let observed = false;
-  for (let tries = 0; tries < 1000; tries++) {
-    if (existsSync(ready)) { observed = true; break; }
-    if (child.exitCode !== null) break;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  assert.ok(observed, output);
-  await put(f.local, edit);
-  await writeFile(release, "continue");
-  assert.equal(await completion, 1, output);
-  assert.deepEqual(await json(f.local), edit);
-  assert.equal((await json(f.global)).hooks, undefined);
-  assert.match(output, /Partial installation: completed user Claude settings/);
-  assert.match(output, /Removed hook registrations were not restored/);
-  const retry = f.run(["install", "--claude", "--no-reference"]);
-  assert.equal(retry.status, 0, retry.out);
-  assert.equal((await json(f.local)).permissions.defaultMode, "plan");
-  const refreshed = await readFile(instructions, "utf8");
-  assert.doesNotMatch(refreshed, /\[ENFORCED\]/);
-  assert.ok(refreshed.startsWith("PERSONAL_PREFIX\n")); assert.ok(refreshed.endsWith("PERSONAL_SUFFIX"));
-});
+for (const failure of ["repository-edit", "distribution-failure"])
+  test(`post-preflight ${failure} preserves completed migration and supports retry`, { timeout: 30000 }, async (t) => {
+    const f = await fixture(t),
+      original = { hooks: { Stop: [{ hooks: [kitHandler(f.home)] }] } };
+    const edit = { permissions: { defaultMode: "plan" }, personal: "concurrent-edit" };
+    await put(f.global, original);
+    await put(f.local, failure === "repository-edit" ? original : edit);
+    const instructions = path.join(f.home, ".claude", "CLAUDE.md");
+    const oldRouting = await readFile(path.join(path.dirname(CLI), "..", "reference", "routing-block.md"), "utf8");
+    await put(
+      instructions,
+      `PERSONAL_PREFIX\n<!-- agent-team-config:routing:start -->\n${oldRouting}\n<!-- agent-team-config:routing:end -->\nPERSONAL_SUFFIX`,
+    );
+    // Pause a disposable copy at the precise boundary being tested. Timing the
+    // distribution itself makes the race depend on host scheduling and speed.
+    const pkg = path.join(f.root, "package"),
+      ready = path.join(f.root, "ready"),
+      release = path.join(f.root, "release");
+    for (const name of ["bin", "agents", "reference", "hooks", "dashboard", "skills", "tools", "stack-packs", "package.json"])
+      await cp(path.join(path.dirname(CLI), "..", name), path.join(pkg, name), { recursive: true });
+    const fixtureCli = path.join(pkg, "bin", "cli.js"),
+      source = await readFile(fixtureCli, "utf8");
+    // Both checkpoints tolerate any layout of the same tokens (a formatter may
+    // wrap the call or add a trailing comma), and each must match exactly once.
+    const checkpoint = /await\s+applyClaudeUserPlan\(\s*configured\s*,?\s*\)\s*;/g;
+    const distribution =
+      /await\s+installDistribution\(\s*configured\s*,\s*\{\s*\.\.\.options\s*,\s*userModelChoices\s*,\s*userModelCatalog\s*,?\s*\}\s*,?\s*\)\s*;/g;
+    assert.equal(source.match(checkpoint)?.length, 1, "settings checkpoint must match exactly once");
+    assert.equal(source.match(distribution)?.length, 1, "distribution checkpoint must match exactly once");
+    const barrier = "if (completed.length) throw new Error('Synthetic distribution interruption');";
+    await writeFile(
+      fixtureCli,
+      source
+        .replace(
+          checkpoint,
+          (call) =>
+            `${call}\nawait writeFile(${JSON.stringify(ready)}, 'ready');\nwhile (!existsSync(${JSON.stringify(release)})) await new Promise(resolve => setTimeout(resolve, 20));`,
+        )
+        .replace(distribution, (call) => `${failure === "distribution-failure" ? barrier : ""}\n${call}`),
+    );
+    const child = f.start(["install", "--claude", "--no-reference"], fixtureCli);
+    t.after(() => {
+      if (child.exitCode === null) child.kill();
+    });
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    const completion = new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("exit", resolve);
+    });
+    let observed = false;
+    for (let tries = 0; tries < 1000; tries++) {
+      if (existsSync(ready)) {
+        observed = true;
+        break;
+      }
+      if (child.exitCode !== null) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.ok(observed, output);
+    await put(f.local, edit);
+    await writeFile(release, "continue");
+    assert.equal(await completion, 1, output);
+    assert.deepEqual(await json(f.local), edit);
+    assert.equal((await json(f.global)).hooks, undefined);
+    assert.match(output, /Partial installation: completed user Claude settings/);
+    assert.match(output, /Removed hook registrations were not restored/);
+    const retry = f.run(["install", "--claude", "--no-reference"]);
+    assert.equal(retry.status, 0, retry.out);
+    assert.equal((await json(f.local)).permissions.defaultMode, "plan");
+    const refreshed = await readFile(instructions, "utf8");
+    assert.doesNotMatch(refreshed, /\[ENFORCED\]/);
+    assert.ok(refreshed.startsWith("PERSONAL_PREFIX\n"));
+    assert.ok(refreshed.endsWith("PERSONAL_SUFFIX"));
+  });
 
 test("foreign hook homonyms never justify active canonkit instruction claims", async (t) => {
   const f = await fixture(t);
   assert.equal(f.run(["install", "--claude", "--wire-hooks"]).status, 0);
   const settings = await json(f.global);
-  for (const groups of Object.values(settings.hooks)) for (const group of groups) for (const hook of group.hooks) hook.command = 'node "/foreign/canonkit-hook.js"';
+  for (const groups of Object.values(settings.hooks))
+    for (const group of groups) for (const hook of group.hooks) hook.command = 'node "/foreign/canonkit-hook.js"';
   await put(f.global, settings);
   const native = f.run(["install", "--claude"]);
   assert.equal(native.status, 0, native.out);
@@ -583,23 +696,29 @@ test("an empty user or repository settings.json is read as {} by install and ins
   for (const empty of ["", "  \n\t", "﻿"]) {
     for (const wire of [false, true]) {
       const f = await fixture(t, "2.1.314", { sandbox: true });
-      await put(f.global, empty); await put(f.local, empty);
+      await put(f.global, empty);
+      await put(f.local, empty);
       const result = f.run(["install", "--claude", "--no-reference", ...(wire ? ["--wire-hooks"] : [])]);
       assert.equal(result.status, 0, `${JSON.stringify(empty)} wire=${wire}\n${result.out}`);
       // A byte-order mark the user had is kept, so it is stripped here only for parsing.
       const read = async (file) => JSON.parse((await readFile(file, "utf8")).replace(/^﻿/, ""));
-      const user = await read(f.global), project = await read(f.local);
+      const user = await read(f.global),
+        project = await read(f.local);
       const environment = await collectEnvironment({ cwd: f.project, env: f.env });
       assert.equal(user.sandbox.network.strictAllowlist, true);
       assert.deepEqual(Object.keys(user).sort(), wire ? ["hooks", "sandbox"] : ["sandbox"]);
       assert.deepEqual(project, {
         permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true },
-        ...(environment.sandboxCapability === "available-unverified" ? { sandbox: {
-          enabled: true,
-          failIfUnavailable: true,
-          allowUnsandboxedCommands: false,
-          autoAllowBashIfSandboxed: true,
-        } } : {}),
+        ...(environment.sandboxCapability === "available-unverified"
+          ? {
+              sandbox: {
+                enabled: true,
+                failIfUnavailable: true,
+                allowUnsandboxedCommands: false,
+                autoAllowBashIfSandboxed: true,
+              },
+            }
+          : {}),
       });
       // Doctor reads the same files without calling them malformed.
       assert.doesNotMatch(f.run(["doctor"]).out, /malformed or inaccessible configuration/);
@@ -612,8 +731,14 @@ test("an empty user or repository settings.json is read as {} by install and ins
   assert.equal(existsSync(path.join(broken.home, ".claude")), false);
 });
 
-const STRICT_PROJECT = { permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true }, sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true } };
-const withProject = (patch) => ({ permissions: { ...STRICT_PROJECT.permissions, ...patch.permissions }, sandbox: { ...STRICT_PROJECT.sandbox, ...patch.sandbox } });
+const STRICT_PROJECT = {
+  permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true },
+  sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true },
+};
+const withProject = (patch) => ({
+  permissions: { ...STRICT_PROJECT.permissions, ...patch.permissions },
+  sandbox: { ...STRICT_PROJECT.sandbox, ...patch.sandbox },
+});
 const MODEL_SETUP_PROMPTS = ["deep-model", "deep-effort", "standard-model", "standard-effort", "light-model", "light-effort", "agents", "save"];
 const INSTALL = ["install", "--claude", "--no-reference"];
 
@@ -642,41 +767,59 @@ const interactive = async (f, { confirm = async () => true, choose, securityAnsw
     if (args.includes("--yes") || args.includes("--dry-run") || env.TERM === "dumb") securityAnswer = "recommended";
     else {
       let mode;
-      try { mode = await choose("security", ["recommended", "keep", "customize"]); }
-      catch { mode = "customize"; }
+      try {
+        mode = await choose("security", ["recommended", "keep", "customize"]);
+      } catch {
+        mode = "customize";
+      }
       securityAnswer = mode === "apply" || mode === "recommended" ? "recommended" : mode === "keep" ? "keep" : "customize";
     }
   }
-  const prompt = givenPrompt ?? (async (question) => {
-    if (question.name === "project-scope") return { [question.name]: true };
-    if (["tools", "specialists", "stacks"].includes(question.name)) return { [question.name]: [] };
-    if (question.name === "recommended-setup") return { [question.name]: "recommended" };
-    if (question.name === "install-confirmation") return { [question.name]: true };
-    if (question.name === "security-runtime-reads") return { [question.name]: await confirm("runtime reads") };
-    if (question.name === "security-choices") {
-      const selected = selectedRows ?? (choose
-        ? await Promise.all(question.choices.map(async (choice) => await confirm(choice.value) ? choice.value : null)).then((values) => values.filter(Boolean))
-        : question.choices.filter((choice) => choice.selected).map((choice) => choice.value));
-      return { [question.name]: selected };
-    }
-    const modelAnswer = answerModelPrompt(question);
-    if (modelAnswer !== undefined) return modelAnswer;
-    return { [question.name]: question.choices?.[question.initial ?? 0]?.value };
-  });
+  const prompt =
+    givenPrompt ??
+    (async (question) => {
+      if (question.name === "project-scope") return { [question.name]: true };
+      if (["tools", "specialists", "stacks"].includes(question.name)) return { [question.name]: [] };
+      if (question.name === "recommended-setup") return { [question.name]: "recommended" };
+      if (question.name === "install-confirmation") return { [question.name]: true };
+      if (question.name === "security-runtime-reads") return { [question.name]: await confirm("runtime reads") };
+      if (question.name === "security-choices") {
+        const selected =
+          selectedRows ??
+          (choose
+            ? await Promise.all(question.choices.map(async (choice) => ((await confirm(choice.value)) ? choice.value : null))).then((values) =>
+                values.filter(Boolean),
+              )
+            : question.choices.filter((choice) => choice.selected).map((choice) => choice.value));
+        return { [question.name]: selected };
+      }
+      const modelAnswer = answerModelPrompt(question);
+      if (modelAnswer !== undefined) return modelAnswer;
+      return { [question.name]: question.choices?.[question.initial ?? 0]?.value };
+    });
   return runMain(args, { home: f.home, cwd: f.project, env: { PATH: f.bin, ...env }, prompt, securityAnswer });
 };
-const never = async (question) => { throw new Error(`unexpected question: ${question}`); };
+const never = async (question) => {
+  throw new Error(`unexpected question: ${question}`);
+};
 const fileBytes = (file) => readFile(file).catch(() => null);
 
 test("interactive install: customize writes selected values and detected runtime reads, then keep asks no security questions", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
-  await put(f.local, { custom: "keep", sandbox: { autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true }, permissions: { blockReadsOutsideWorkingDirectories: false } });
+  await put(f.local, {
+    custom: "keep",
+    sandbox: { autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true },
+    permissions: { blockReadsOutsideWorkingDirectories: false },
+  });
   await put(f.global, { custom: "user", sandbox: { filesystem: { allowRead: ["~/mine"] } } });
   const first = await interactive(f, { env: { PATH }, choose: async () => "customize" });
   assert.equal(first.status, 0, first.out);
-  assert.deepEqual(first.questions.map((question) => question.name), ["project-scope", ...MODEL_SETUP_PROMPTS, "security-runtime-reads", "security-telemetry-read", "security-choices", "install-confirmation"]);
+  assert.deepEqual(
+    first.questions.map((question) => question.name),
+    ["project-scope", ...MODEL_SETUP_PROMPTS, "security-runtime-reads", "security-telemetry-read", "security-choices", "install-confirmation"],
+  );
   assert.equal(first.questions[0].type, "select");
   assert.match(first.questions[0].hint, /user-level setup only/);
   const runtimeQuestion = first.questions.find((question) => question.name === "security-runtime-reads");
@@ -695,10 +838,14 @@ test("interactive install: customize writes selected values and detected runtime
   assert.equal(user.sandbox.network.strictAllowlist, true);
 
   // Idempotent and quiet once everything is recommended and covered; doctor accepts the receipt.
-  const settled = await bytes(f.home), settledProject = await fileBytes(f.local);
+  const settled = await bytes(f.home),
+    settledProject = await fileBytes(f.local);
   const second = await interactive(f, { env: { PATH }, confirm: never, securityAnswer: "keep" });
   assert.equal(second.status, 0, second.out);
-  assert.deepEqual(second.questions.map((question) => question.name), ["project-scope", "install-confirmation"]);
+  assert.deepEqual(
+    second.questions.map((question) => question.name),
+    ["project-scope", "install-confirmation"],
+  );
   assert.deepEqual(await bytes(f.home), settled);
   assert.deepEqual(await fileBytes(f.local), settledProject);
   const diagnosis = f.run(["doctor"], f.project, { PATH });
@@ -708,25 +855,30 @@ test("interactive install: customize writes selected values and detected runtime
 
 test("interactive install: keep leaves repository settings byte-identical and declining runtime reads prints the snippet", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
   await put(f.local, withProject({ sandbox: { autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true } }));
-  const before = await fileBytes(f.local), beforeGlobal = await fileBytes(f.global);
+  const before = await fileBytes(f.local),
+    beforeGlobal = await fileBytes(f.global);
   const result = await interactive(f, { env: { PATH }, confirm: async () => false, choose: async () => "keep" });
   assert.equal(result.status, 0, result.out);
   assert.deepEqual(await fileBytes(f.local), before);
   assert.deepEqual(await fileBytes(f.global), beforeGlobal);
   assert.match(result.out, /RECOMMENDATION security settings \(not written; apply with canonkit install --recommended\):/);
   assert.match(result.out, /sandbox\.allowUnsandboxedCommands  true  ->  false/);
-  assert.match(result.out, /RECOMMENDATION security runtime-reads: kept current.*\n\s*"sandbox": \{ "filesystem": \{ "allowRead": \["~\/\.nvm","~\/\.canonkit\/models\.json"\] \} \}/);
+  assert.match(
+    result.out,
+    /RECOMMENDATION security runtime-reads: kept current.*\n\s*"sandbox": \{ "filesystem": \{ "allowRead": \["~\/\.nvm","~\/\.canonkit\/models\.json"\] \} \}/,
+  );
   assert.match(result.out, /RECOMMENDATION security approval: set sandbox\.autoAllowBashIfSandboxed to true in this project's \.claude\/settings\.json/);
 });
 
 test("guided install offers keep current for security changes without saved model choices", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   await put(f.local, {});
-  const beforeGlobal = await fileBytes(f.global), beforeProject = await fileBytes(f.local);
+  const beforeGlobal = await fileBytes(f.global),
+    beforeProject = await fileBytes(f.local);
   let setupChoices;
   const result = await interactive(f, {
     prompt: async (question) => {
@@ -749,20 +901,31 @@ test("guided install offers keep current for security changes without saved mode
 
 test("interactive install: choose per key writes only the chosen keys", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   await put(f.local, withProject({ sandbox: { autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true } }));
   const result = await interactive(f, { choose: async () => "choose", confirm: async (question) => !/allowUnsandboxedCommands/.test(question) });
   assert.equal(result.status, 0, result.out);
-  assert.deepEqual(result.questions.map((question) => question.name), ["project-scope", ...MODEL_SETUP_PROMPTS, "security-runtime-reads", "security-telemetry-read", "security-choices", "install-confirmation"]);
-  assert.ok(result.questions.find((question) => question.name === "security-choices").choices.some((choice) => choice.value === "project:sandbox.autoAllowBashIfSandboxed"));
-  assert.ok(result.questions.find((question) => question.name === "security-choices").choices.some((choice) => choice.value === "project:sandbox.allowUnsandboxedCommands"));
+  assert.deepEqual(
+    result.questions.map((question) => question.name),
+    ["project-scope", ...MODEL_SETUP_PROMPTS, "security-runtime-reads", "security-telemetry-read", "security-choices", "install-confirmation"],
+  );
+  assert.ok(
+    result.questions
+      .find((question) => question.name === "security-choices")
+      .choices.some((choice) => choice.value === "project:sandbox.autoAllowBashIfSandboxed"),
+  );
+  assert.ok(
+    result.questions
+      .find((question) => question.name === "security-choices")
+      .choices.some((choice) => choice.value === "project:sandbox.allowUnsandboxedCommands"),
+  );
   assert.deepEqual(await json(f.local), withProject({ sandbox: { allowUnsandboxedCommands: true, autoAllowBashIfSandboxed: false } }));
 });
 
 test("interactive install on a 3.0.0 project: leftover auto-approval false is offered, changed on apply and preserved on keep", async (t) => {
   const upgraded = withProject({ sandbox: { autoAllowBashIfSandboxed: false } });
   const apply = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, apply)) return;
+  if (!(await capable(t, apply))) return;
   await put(apply.local, upgraded);
   const applied = await interactive(apply);
   assert.equal(applied.status, 0, applied.out);
@@ -792,13 +955,16 @@ test("interactive install on a 3.0.0 project: leftover auto-approval false is of
 
 test("interactive install never writes or asks about settings.local.json values", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const localFile = path.join(f.project, ".claude", "settings.local.json");
   await put(localFile, { sandbox: { allowUnsandboxedCommands: true, enabled: false } });
   const before = await fileBytes(localFile);
   const result = await interactive(f, { securityAnswer: "recommended" });
   assert.equal(result.status, 0, result.out);
-  assert.deepEqual(result.questions.map((question) => question.name), ["project-scope", "install-confirmation"]);
+  assert.deepEqual(
+    result.questions.map((question) => question.name),
+    ["project-scope", "install-confirmation"],
+  );
   assert.deepEqual(await fileBytes(localFile), before);
   assert.match(result.out, /WARN security project-local: sandbox\.enabled is false in this project's \.claude\/settings\.local\.json; set it to true there/);
   assert.match(result.out, /WARN security project-local: sandbox\.allowUnsandboxedCommands is true/);
@@ -807,7 +973,7 @@ test("interactive install never writes or asks about settings.local.json values"
 
 test("keeping a weaker sandbox switch does not enable automatic approval", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   await put(f.local, { sandbox: { enabled: false } });
   const result = await interactive(f, { choose: async () => "keep" });
   assert.equal(result.status, 0, result.out);
@@ -819,8 +985,11 @@ test("keeping a weaker sandbox switch does not enable automatic approval", async
 });
 
 const WEAKER = [
-  ["permissions.blockReadsOutsideWorkingDirectories", false, true], ["permissions.blockWritesOutsideWorkingDirectories", false, true],
-  ["sandbox.enabled", false, true], ["sandbox.failIfUnavailable", false, true], ["sandbox.allowUnsandboxedCommands", true, false],
+  ["permissions.blockReadsOutsideWorkingDirectories", false, true],
+  ["permissions.blockWritesOutsideWorkingDirectories", false, true],
+  ["sandbox.enabled", false, true],
+  ["sandbox.failIfUnavailable", false, true],
+  ["sandbox.allowUnsandboxedCommands", true, false],
   ["sandbox.autoAllowBashIfSandboxed", false, false],
 ];
 const dotted = (data, key) => key.split(".").reduce((value, part) => value?.[part], data);
@@ -830,7 +999,7 @@ test("without a terminal, --yes or --dry-run each weaker key behaves exactly as 
   for (const [key, weak, expected] of WEAKER) {
     for (const args of [INSTALL, [...INSTALL, "--yes"]]) {
       const f = await fixture(t, "2.1.314", { sandbox: true });
-      if (!await capable(t, f)) return;
+      if (!(await capable(t, f))) return;
       await put(f.local, seed(key, weak));
       const result = f.run([...args, "--verbose"]);
       assert.equal(result.status, 0, `${key}\n${result.out}`);
@@ -841,16 +1010,22 @@ test("without a terminal, --yes or --dry-run each weaker key behaves exactly as 
     }
   }
   // An interactive terminal that passes --yes, --dry-run or TERM=dumb is not asked either.
-  for (const [extra, env] of [[["--yes"], {}], [["--dry-run"], {}], [[], { TERM: "dumb" }]]) {
+  for (const [extra, env] of [
+    [["--yes"], {}],
+    [["--dry-run"], {}],
+    [[], { TERM: "dumb" }],
+  ]) {
     const f = await fixture(t, "2.1.314", { sandbox: true });
-    if (!await capable(t, f)) return;
+    if (!(await capable(t, f))) return;
     const PATH = await nvmNode(f);
     await put(f.local, withProject({ sandbox: { allowUnsandboxedCommands: true, autoAllowBashIfSandboxed: false } }));
     const before = await bytes(f.root);
     const result = await interactive(f, { args: [...INSTALL, ...extra], env: { PATH, ...env }, confirm: never });
     assert.equal(result.status, 0, `${extra} ${JSON.stringify(env)}\n${result.out}`);
-    assert.deepEqual(result.questions.map((question) => question.name), extra[0] === "--dry-run"
-      ? ["project-scope", "recommended-setup"] : ["project-scope", "recommended-setup", "install-confirmation"]);
+    assert.deepEqual(
+      result.questions.map((question) => question.name),
+      extra[0] === "--dry-run" ? ["project-scope", "recommended-setup"] : ["project-scope", "recommended-setup", "install-confirmation"],
+    );
     assert.doesNotMatch(result.out, /Security review/);
     if (extra[0] === "--dry-run") assert.deepEqual(await bytes(f.root), before);
     else {
@@ -863,7 +1038,7 @@ test("without a terminal, --yes or --dry-run each weaker key behaves exactly as 
 
 test("without a terminal runtime reads are printed as a snippet and never written; unknown managers are reported", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
   const result = f.run([...INSTALL, "--verbose"], f.project, { PATH });
   assert.equal(result.status, 0, result.out);
@@ -893,7 +1068,7 @@ test("without a terminal runtime reads are printed as a snippet and never writte
 
 test("covered runtime reads in any spelling, or nothing weaker, ask nothing and rewrite nothing", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
   await put(f.local, {
     sandbox: { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true },
@@ -911,7 +1086,7 @@ test("covered runtime reads in any spelling, or nothing weaker, ask nothing and 
   assert.doesNotMatch(again.out, /runtime-reads/);
 
   const broad = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, broad)) return;
+  if (!(await capable(t, broad))) return;
   const broadPath = await nvmNode(broad);
   await put(broad.global, { sandbox: { network: { strictAllowlist: true }, filesystem: { allowRead: ["~"] } } });
   const broadBefore = await fileBytes(broad.global);
@@ -923,11 +1098,17 @@ test("covered runtime reads in any spelling, or nothing weaker, ask nothing and 
 
 test("doctor reports missing and over-broad runtime read exceptions as WARN, covered ones as OK, and writes nothing", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
-  const check = () => { const before = f.run(["doctor"], f.project, { PATH }); return before; };
+  const check = () => {
+    const before = f.run(["doctor"], f.project, { PATH });
+    return before;
+  };
   const missing = check();
-  assert.match(missing.out, /WARN +security claude runtime-reads: partial: ~\/\.nvm \(node \(nvm\)\) is not covered by sandbox\.filesystem\.allowRead.*canonkit install/);
+  assert.match(
+    missing.out,
+    /WARN +security claude runtime-reads: partial: ~\/\.nvm \(node \(nvm\)\) is not covered by sandbox\.filesystem\.allowRead.*canonkit install/,
+  );
   await put(f.global, { sandbox: { filesystem: { allowRead: ["~/.nvm", "~/.canonkit/models.json"] } } });
   const covered = check();
   assert.match(covered.out, /OK +security claude runtime-reads: configured: ~\/\.nvm/);
@@ -944,10 +1125,16 @@ test("doctor reports missing and over-broad runtime read exceptions as WARN, cov
 
 test("recommended and keep security answers apply exactly the planned rows", async (t) => {
   const recommended = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, recommended)) return;
+  if (!(await capable(t, recommended))) return;
   const PATH = await nvmNode(recommended);
   await put(recommended.local, { sandbox: { enabled: false } });
-  const applied = await runMain(INSTALL, { home: recommended.home, cwd: recommended.project, env: { PATH }, interactive: false, securityAnswer: "recommended" });
+  const applied = await runMain(INSTALL, {
+    home: recommended.home,
+    cwd: recommended.project,
+    env: { PATH },
+    interactive: false,
+    securityAnswer: "recommended",
+  });
   assert.equal(applied.status, 0, applied.out);
   assert.deepEqual(applied.questions, []);
   assert.equal((await json(recommended.local)).sandbox.enabled, true);
@@ -969,10 +1156,15 @@ test("keep reports legacy hook handlers as preserved instead of claiming they we
   const project = { hooks: { Stop: [{ hooks: [kitHandler(f.home)] }] } };
   await put(f.global, user);
   await put(f.local, project);
-  const beforeUser = await fileBytes(f.global), beforeProject = await fileBytes(f.local);
+  const beforeUser = await fileBytes(f.global),
+    beforeProject = await fileBytes(f.local);
 
   const kept = await runMain(INSTALL, {
-    home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "keep",
+    home: f.home,
+    cwd: f.project,
+    env: { PATH: f.bin },
+    interactive: false,
+    securityAnswer: "keep",
   });
 
   assert.equal(kept.status, 0, kept.out);
@@ -985,25 +1177,36 @@ test("keep reports legacy hook handlers as preserved instead of claiming they we
 
 test("--recommended --dry-run previews security rows without writing settings", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
   await put(f.local, { sandbox: { enabled: false }, personal: "preserve" });
   await put(f.global, { sandbox: { filesystem: { allowRead: ["~/existing"] } }, personal: "preserve" });
-  const beforeLocal = await fileBytes(f.local), beforeGlobal = await fileBytes(f.global);
-  const result = await runMain([...INSTALL, "--recommended", "--dry-run"], { home: f.home, cwd: f.project, env: { PATH }, interactive: false, securityAnswer: "recommended" });
+  const beforeLocal = await fileBytes(f.local),
+    beforeGlobal = await fileBytes(f.global);
+  const result = await runMain([...INSTALL, "--recommended", "--dry-run"], {
+    home: f.home,
+    cwd: f.project,
+    env: { PATH },
+    interactive: false,
+    securityAnswer: "recommended",
+  });
   assert.equal(result.status, 0, result.out);
-  assert.match(result.out, /sandbox\.autoAllowBashIfSandboxed\s+unset\s+\+\s+true[\s\S]*conditional on Claude >= 2\.1\.302 and OS sandbox support; version not probed\s+in dry run/);
+  assert.match(
+    result.out,
+    /sandbox\.autoAllowBashIfSandboxed\s+unset\s+\+\s+true[\s\S]*conditional on Claude >= 2\.1\.302 and OS sandbox support; version not probed\s+in dry run/,
+  );
   assert.deepEqual(await fileBytes(f.local), beforeLocal);
   assert.deepEqual(await fileBytes(f.global), beforeGlobal);
 });
 
 test("customize uses a runtime select and one prechecked multi-select; unchecked sandbox rows keep auto-approval off", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
   await put(f.local, { sandbox: { enabled: false, failIfUnavailable: false, allowUnsandboxedCommands: true } });
   const result = await interactive(f, {
-    env: { PATH }, securityAnswer: "customize",
+    env: { PATH },
+    securityAnswer: "customize",
     selectedRows: [
       "project:sandbox.autoAllowBashIfSandboxed",
       "project:sandbox.failIfUnavailable",
@@ -1013,24 +1216,36 @@ test("customize uses a runtime select and one prechecked multi-select; unchecked
     ],
   });
   assert.equal(result.status, 0, result.out);
-  assert.deepEqual(result.questions.map((question) => question.name), ["project-scope", ...MODEL_SETUP_PROMPTS, "security-runtime-reads", "security-telemetry-read", "security-choices", "install-confirmation"]);
+  assert.deepEqual(
+    result.questions.map((question) => question.name),
+    ["project-scope", ...MODEL_SETUP_PROMPTS, "security-runtime-reads", "security-telemetry-read", "security-choices", "install-confirmation"],
+  );
   const securityQuestions = result.questions.filter((question) => question.name.startsWith("security-"));
-  assert.deepEqual(securityQuestions.map((question) => question.type), ["select", "select", "multiselect"]);
+  assert.deepEqual(
+    securityQuestions.map((question) => question.type),
+    ["select", "select", "multiselect"],
+  );
   assert.match(result.questions.find((question) => question.name === "security-choices").hint, /unchecking any sandbox row keeps auto-approval off/);
   const settings = await json(f.local);
   assert.equal(settings.sandbox.enabled, false);
   assert.equal(settings.sandbox.autoAllowBashIfSandboxed, undefined);
   assert.match(result.out, /auto-approval was not enabled because it requires the full sandbox profile/);
-  assert.match(result.out, /RECOMMENDATION security: sandbox\.enabled remains false; shell commands run in an OS sandbox; without it they run with all your user rights\. Apply with canonkit install --recommended/);
+  assert.match(
+    result.out,
+    /RECOMMENDATION security: sandbox\.enabled remains false; shell commands run in an OS sandbox; without it they run with all your user rights\. Apply with canonkit install --recommended/,
+  );
 });
 
 test("security plan refuses to overwrite project settings edited before apply", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
   await put(f.local, { sandbox: { enabled: false } });
   const applying = runMain(INSTALL, {
-    home: f.home, cwd: f.project, env: { PATH }, securityAnswer: "customize",
+    home: f.home,
+    cwd: f.project,
+    env: { PATH },
+    securityAnswer: "customize",
     prompt: async (question) => {
       if (question.name === "project-scope") return { [question.name]: true };
       const modelAnswer = answerModelPrompt(question);
@@ -1055,7 +1270,7 @@ test("EOF and Ctrl-C at security menus cancel before any write", async (t) => {
     ["Ctrl-C", { "security-runtime-reads": null }, /Cancelled: nothing was installed/],
   ]) {
     const f = await fixture(t, "2.1.314", { sandbox: true });
-    if (!await capable(t, f)) return;
+    if (!(await capable(t, f))) return;
     const PATH = await nvmNode(f);
     await put(f.local, withProject({ sandbox: { autoAllowBashIfSandboxed: false } }));
     const before = await bytes(f.root);
@@ -1073,7 +1288,7 @@ test("EOF and Ctrl-C at security menus cancel before any write", async (t) => {
 
 test("doctor does not trust a tampered receipt to silence warnings, and never crashes on a malformed one", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
   assert.equal((await interactive(f, { env: { PATH } })).status, 0);
   const receiptFile = path.join(f.home, ".canonkit", "install-manifest.json");
@@ -1100,7 +1315,7 @@ test("doctor does not trust a tampered receipt to silence warnings, and never cr
 
 test("doctor accepts a receipt after the user removed an appended allowRead item, and does not warn about kit-owned items", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   const PATH = await nvmNode(f);
   await put(f.global, { sandbox: { filesystem: { allowRead: ["~/mine"] } } });
   const installed = await interactive(f, { env: { PATH } });
@@ -1125,10 +1340,13 @@ test("doctor accepts a receipt after the user removed an appended allowRead item
 
 test("doctor warns when the strict sandbox cannot read the models file", async (t) => {
   const f = await fixture(t, "2.1.314", { sandbox: true });
-  if (!await capable(t, f)) return;
+  if (!(await capable(t, f))) return;
   await put(f.local, STRICT_PROJECT);
   await put(f.global, { sandbox: { filesystem: { allowRead: ["~/other"] } } });
-  assert.match(f.run(["doctor"]).out, /WARN +security claude models-file: partial: ~\/\.canonkit\/models\.json is not in sandbox\.filesystem\.allowRead.*"inherit".*canonkit install/);
+  assert.match(
+    f.run(["doctor"]).out,
+    /WARN +security claude models-file: partial: ~\/\.canonkit\/models\.json is not in sandbox\.filesystem\.allowRead.*"inherit".*canonkit install/,
+  );
   await put(f.global, { sandbox: { filesystem: { allowRead: ["~/.canonkit/models.json"] } } });
   const covered = f.run(["doctor"]).out;
   assert.doesNotMatch(covered, /models-file/);
@@ -1165,10 +1383,13 @@ const customize = (f, telemetry, { args = INSTALL, env = {} } = {}) =>
   runMain(args, { home: f.home, cwd: f.project, env: { PATH: f.bin, ...env }, securityAnswer: "customize", prompt: customizePrompt(telemetry) });
 const optIn = async (q) => ({ [q.name]: true });
 const allowRead = async (f) => (await json(f.global)).sandbox?.filesystem?.allowRead ?? [];
-const receiptItems = async (f) => JSON.parse(await readFile(path.join(f.home, ".canonkit", "install-manifest.json"), "utf8")).entries["claude:json:settings.json"]?.securityChanges?.["sandbox.filesystem.allowRead"]?.appendedItems ?? [];
+const receiptItems = async (f) =>
+  JSON.parse(await readFile(path.join(f.home, ".canonkit", "install-manifest.json"), "utf8")).entries["claude:json:settings.json"]?.securityChanges?.[
+    "sandbox.filesystem.allowRead"
+  ]?.appendedItems ?? [];
 const telemetryFixture = async (t, version = "2.1.314") => {
   const f = await fixture(t, version, { sandbox: true });
-  return await capable(t, f) ? f : null;
+  return (await capable(t, f)) ? f : null;
 };
 
 test("telemetry read: customize asks a separate question with Keep closed preselected; opting in appends it, records ownership, and reinstall and uninstall respect it", async (t) => {
@@ -1176,7 +1397,10 @@ test("telemetry read: customize asks a separate question with Keep closed presel
   if (!f) return;
   await put(f.global, { sandbox: { filesystem: { allowRead: ["~/mine"] } } });
   let question;
-  const first = await customize(f, async (q) => { question = q; return { [q.name]: true }; });
+  const first = await customize(f, async (q) => {
+    question = q;
+    return { [q.name]: true };
+  });
   assert.equal(first.status, 0, first.out);
   assert.equal(question.type, "select");
   assert.equal(question.initial, 0);
@@ -1185,7 +1409,10 @@ test("telemetry read: customize asks a separate question with Keep closed presel
   assert.equal(question.choices[1].value, true);
   assert.ok(first.out.includes(TELEMETRY_EXPOSURE), "the exact exposure sentence is shown");
   assert.match(first.out, /run the dashboard from your own terminal/);
-  assert.deepEqual(first.questions.map((q) => q.name).filter((name) => name.startsWith("security-")), ["security-runtime-reads", TELEMETRY_QUESTION, "security-choices"]);
+  assert.deepEqual(
+    first.questions.map((q) => q.name).filter((name) => name.startsWith("security-")),
+    ["security-runtime-reads", TELEMETRY_QUESTION, "security-choices"],
+  );
   // Existing entries and their order are kept; the telemetry item is appended after them.
   assert.deepEqual(await allowRead(f), ["~/mine", "~/.canonkit/models.json", TELEMETRY_READ_ITEM]);
   assert.ok((await receiptItems(f)).includes(TELEMETRY_READ_ITEM));
@@ -1193,7 +1420,9 @@ test("telemetry read: customize asks a separate question with Keep closed presel
 
   // Re-install: not offered, file untouched, ownership kept.
   const settled = await fileBytes(f.global);
-  const again = await customize(f, async () => { throw new Error("telemetry question must not be asked again"); });
+  const again = await customize(f, async () => {
+    throw new Error("telemetry question must not be asked again");
+  });
   assert.equal(again.status, 0, again.out);
   assert.ok(!again.questions.some((q) => q.name === TELEMETRY_QUESTION));
   assert.deepEqual(await fileBytes(f.global), settled);
@@ -1220,7 +1449,10 @@ test("telemetry read: Enter keeps it closed, closed input declines it, Ctrl-C ab
 
   const abort = await telemetryFixture(t);
   const before = await bytes(abort.root);
-  await assert.rejects(customize(abort, async (q) => ({ [q.name]: null })), /Cancelled: nothing was installed/);
+  await assert.rejects(
+    customize(abort, async (q) => ({ [q.name]: null })),
+    /Cancelled: nothing was installed/,
+  );
   assert.deepEqual(await bytes(abort.root), before);
 });
 
@@ -1252,7 +1484,8 @@ test("telemetry read: Yes, keep current, --recommended, --yes, no terminal and d
   assert.ok(rows.length > 0 && !rows.includes("canonkit-activity"), rows);
   assert.ok(!(await allowRead(f)).includes(TELEMETRY_READ_ITEM));
   // A dry run writes nothing at all.
-  const dry = await telemetryFixture(t), before = await bytes(dry.root);
+  const dry = await telemetryFixture(t),
+    before = await bytes(dry.root);
   assert.equal(dry.run([...INSTALL, "--dry-run"]).status, 0);
   assert.deepEqual(await bytes(dry.root), before);
 });
@@ -1276,14 +1509,28 @@ test("telemetry read: an entry removed by hand is not added back by Yes or --rec
 test("telemetry read: applySecurityAnswer writes it only for a customize answer that selected exactly its key", () => {
   const evidence = { ...classifyEnvironment({ platform: "linux", release: "test", env: {}, bwrap: true, socat: true }), claudeVersion: "2.1.314" };
   const KEY = `telemetry:${TELEMETRY_READ_ITEM}`;
-  const plan = (proposed = true) => ({ evidence, project: null, global: {
-    rows: [], changes: [], originalData: {}, sourceData: {}, data: {}, migration: null,
-    runtimeReads: { proposed: [], covered: [], unhandled: [], broad: [], gaps: [] }, telemetryRead: { proposed, covered: false, gaps: [] },
-  } });
+  const plan = (proposed = true) => ({
+    evidence,
+    project: null,
+    global: {
+      rows: [],
+      changes: [],
+      originalData: {},
+      sourceData: {},
+      data: {},
+      migration: null,
+      runtimeReads: { proposed: [], covered: [], unhandled: [], broad: [], gaps: [] },
+      telemetryRead: { proposed, covered: false, gaps: [] },
+    },
+  });
   const items = (security) => security.global.data.sandbox?.filesystem?.allowRead ?? [];
   for (const [answer, rows] of [
-    ["recommended", [KEY]], ["recommended", []], ["keep", [KEY]], ["default", [KEY]],
-    ["customize", []], ["customize", [TELEMETRY_READ_ITEM, `sandbox.filesystem.allowRead:${TELEMETRY_READ_ITEM}`, `runtime:${TELEMETRY_READ_ITEM}`, `${KEY}/`]],
+    ["recommended", [KEY]],
+    ["recommended", []],
+    ["keep", [KEY]],
+    ["default", [KEY]],
+    ["customize", []],
+    ["customize", [TELEMETRY_READ_ITEM, `sandbox.filesystem.allowRead:${TELEMETRY_READ_ITEM}`, `runtime:${TELEMETRY_READ_ITEM}`, `${KEY}/`]],
   ]) {
     const security = applySecurityAnswer(plan(), { securityAnswer: answer, selectedRows: rows });
     assert.deepEqual(items(security), [], `${answer} ${JSON.stringify(rows)}`);
@@ -1312,9 +1559,14 @@ test("telemetry read: covered, unsupported or symlinked folders are not offered,
 
   const linked = await telemetryFixture(t);
   const elsewhere = path.join(linked.root, "elsewhere");
-  await mkdir(elsewhere); await mkdir(path.join(linked.home, ".claude"), { recursive: true });
-  try { await symlink(elsewhere, path.join(linked.home, ".claude", "canonkit-activity"), "dir"); }
-  catch (error) { t.diagnostic(`symlinks unavailable here (${error.code}); skipped`); return; }
+  await mkdir(elsewhere);
+  await mkdir(path.join(linked.home, ".claude"), { recursive: true });
+  try {
+    await symlink(elsewhere, path.join(linked.home, ".claude", "canonkit-activity"), "dir");
+  } catch (error) {
+    t.diagnostic(`symlinks unavailable here (${error.code}); skipped`);
+    return;
+  }
   const result = await customize(linked, never);
   assert.equal(result.status, 0, result.out);
   assert.ok(!result.questions.some((q) => q.name === TELEMETRY_QUESTION));
@@ -1340,7 +1592,10 @@ test("telemetry read: look-alike entries neither cover the folder nor are truste
   await put(f.global, { sandbox: { filesystem: { allowRead: lookalikes } } });
   const result = await customize(f, optIn);
   assert.equal(result.status, 0, result.out);
-  assert.ok(result.questions.some((q) => q.name === TELEMETRY_QUESTION), "still offered");
+  assert.ok(
+    result.questions.some((q) => q.name === TELEMETRY_QUESTION),
+    "still offered",
+  );
   assert.deepEqual((await allowRead(f)).slice(0, 3), lookalikes);
   assert.ok((await allowRead(f)).includes(TELEMETRY_READ_ITEM));
 });
@@ -1358,7 +1613,8 @@ test("doctor: the telemetry-read row is always OK, names the state, and appears 
   assert.equal(row(f.run(["doctor"])), "");
   await mkdir(path.join(f.home, ".claude", "canonkit-dashboard"), { recursive: true });
 
-  const closed = f.run(["doctor"]), closedRow = row(closed);
+  const closed = f.run(["doctor"]),
+    closedRow = row(closed);
   assert.match(closedRow, /^\s*OK +security claude telemetry-read: .*closed to sandboxed commands \(opt-in, by choice\)/);
   assert.ok(closedRow.includes(TELEMETRY_EXPOSURE));
   assert.match(closedRow, /customize review of canonkit install offers it/);
@@ -1366,9 +1622,13 @@ test("doctor: the telemetry-read row is always OK, names the state, and appears 
 
   await put(f.global, { sandbox: { filesystem: { allowRead: [TELEMETRY_READ_ITEM] } } });
   const before = await bytes(f.root);
-  const open = f.run(["doctor"]), openRow = row(open);
+  const open = f.run(["doctor"]),
+    openRow = row(open);
   assert.deepEqual(await bytes(f.root), before, "doctor wrote nothing");
-  assert.match(openRow, /^\s*OK +security claude telemetry-read: .*readable by sandboxed commands.*session IDs, project names, agent names.*paths of files that gates flagged/);
+  assert.match(
+    openRow,
+    /^\s*OK +security claude telemetry-read: .*readable by sandboxed commands.*session IDs, project names, agent names.*paths of files that gates flagged/,
+  );
   assert.doesNotMatch(open.out, /(WARN|FAIL) +security claude telemetry-read/);
   assert.equal(open.status, closed.status, "exit status is not affected by the row");
 

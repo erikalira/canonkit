@@ -10,7 +10,19 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
-import { resolveBin, safePathDirs, projectOnlyHit, commandFor, runBin, binVersion, windowsMountRoots, readWindowsRoots, windowsOnlyHits, danglingHits, childEnv } from "../bin/exec.js";
+import {
+  resolveBin,
+  safePathDirs,
+  projectOnlyHit,
+  commandFor,
+  runBin,
+  binVersion,
+  windowsMountRoots,
+  readWindowsRoots,
+  windowsOnlyHits,
+  danglingHits,
+  childEnv,
+} from "../bin/exec.js";
 
 const WIN = process.platform === "win32";
 const SEP = WIN ? ";" : ":";
@@ -137,10 +149,7 @@ describe("commandFor", () => {
 
   test("refuses a relative binary path and a cmd path cmd.exe would expand", () => {
     assert.throws(() => commandFor("x.exe", []), /absolute/);
-    assert.throws(
-      () => commandFor("C:\\%TEMP%\\x.cmd", [], { env: { ComSpec: "C:\\Windows\\System32\\cmd.exe" }, platform: "win32" }),
-      /contains " or %/,
-    );
+    assert.throws(() => commandFor("C:\\%TEMP%\\x.cmd", [], { env: { ComSpec: "C:\\Windows\\System32\\cmd.exe" }, platform: "win32" }), /contains " or %/);
   });
 
   test("without ComSpec or SystemRoot a .cmd shim is refused, not looked up on PATH", () => {
@@ -169,32 +178,48 @@ describe("runBin", () => {
     await mkdir(project, { recursive: true });
     await mkdir(bin, { recursive: true });
     const ran = path.join(root, "ran.txt");
-    await writeFile(path.join(bin, "real.cjs"), `require("fs").writeFileSync(${JSON.stringify(ran)}, "real");
-`);
-    await writeFile(path.join(root, "planted.cjs"), `require("fs").writeFileSync(${JSON.stringify(ran)}, "planted");
-`);
+    await writeFile(
+      path.join(bin, "real.cjs"),
+      `require("fs").writeFileSync(${JSON.stringify(ran)}, "real");
+`,
+    );
+    await writeFile(
+      path.join(root, "planted.cjs"),
+      `require("fs").writeFileSync(${JSON.stringify(ran)}, "planted");
+`,
+    );
     let file;
     if (WIN) {
       file = path.join(bin, "tooly.cmd");
-      await writeFile(file, `@node "${path.join(bin, "real.cjs")}" %*
-`);
-      await writeFile(path.join(project, "node.cmd"), `@"${process.execPath}" "${path.join(root, "planted.cjs")}"
-`);
+      await writeFile(
+        file,
+        `@node "${path.join(bin, "real.cjs")}" %*
+`,
+      );
+      await writeFile(
+        path.join(project, "node.cmd"),
+        `@"${process.execPath}" "${path.join(root, "planted.cjs")}"
+`,
+      );
     } else {
       file = path.join(bin, "tooly");
-      await writeFile(file, `#!/bin/sh
+      await writeFile(
+        file,
+        `#!/bin/sh
 exec node "${path.join(bin, "real.cjs")}" "$@"
-`);
+`,
+      );
       await chmod(file, 0o755);
       const planted = path.join(project, "node");
-      await writeFile(planted, `#!/bin/sh
+      await writeFile(
+        planted,
+        `#!/bin/sh
 exec "${process.execPath}" "${path.join(root, "planted.cjs")}"
-`);
+`,
+      );
       await chmod(planted, 0o755);
     }
-    const env = Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !/^(path|nodefaultcurrentdirectoryinexepath)$/i.test(k)),
-    );
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|nodefaultcurrentdirectoryinexepath)$/i.test(k)));
     env.PATH = [".", project, path.dirname(process.execPath)].join(SEP);
     const r = runBin(file, [], { cwd: project, env, capture: true });
     assert.equal(r.status, 0, r.stderr + (r.error ?? ""));
@@ -249,7 +274,6 @@ describe("binVersion", () => {
   });
 });
 
-
 describe("Windows roots on WSL", () => {
   const POSIX = { skip: WIN && "POSIX paths and symlinks" };
 
@@ -277,7 +301,15 @@ describe("Windows roots on WSL", () => {
     assert.deepEqual(readWindowsRoots({ platform: "linux", read }), ["/mnt/c"]);
     assert.deepEqual(readWindowsRoots({ platform: "darwin", read }), []);
     assert.deepEqual(readWindowsRoots({ platform: "win32", read }), []);
-    assert.deepEqual(readWindowsRoots({ platform: "linux", read: () => { throw new Error("ENOENT"); } }), []);
+    assert.deepEqual(
+      readWindowsRoots({
+        platform: "linux",
+        read: () => {
+          throw new Error("ENOENT");
+        },
+      }),
+      [],
+    );
   });
 
   async function layout(name) {

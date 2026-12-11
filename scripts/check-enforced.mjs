@@ -68,12 +68,17 @@ function enforcedItems(text) {
 function hasVerifiedRow(harness) {
   const file = path.join(root, "docs", "hooks.md");
   if (!existsSync(file)) return false;
-  return readFileSync(file, "utf8").split(/\r?\n/).some((l) => {
-    if (!l.trim().startsWith("|")) return false;
-    const cells = l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-    return /^verified on$/i.test(cells[0]) && cells[1]?.toLowerCase() === harness
-      && cells.slice(2).some((c) => c !== "");
-  });
+  return readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .some((l) => {
+      if (!l.trim().startsWith("|")) return false;
+      const cells = l
+        .trim()
+        .replace(/^\||\|$/g, "")
+        .split("|")
+        .map((c) => c.trim());
+      return /^verified on$/i.test(cells[0]) && cells[1]?.toLowerCase() === harness && cells.slice(2).some((c) => c !== "");
+    });
 }
 
 const out = [];
@@ -94,13 +99,27 @@ for (const [file, harness] of BLOCKS) {
   for (const item of items) {
     const where = `${file}:${item.line}`;
     const m = /<!--\s*enforced-by:\s*([^>]*?)\s*-->\s*$/.exec(item.text);
-    if (!m) { fail(`${where}: [ENFORCED] item does not end with <!-- enforced-by: kind,... -->`); continue; }
-    const kinds = m[1].split(",").map((k) => k.trim()).filter(Boolean);
-    if (kinds.length === 0) { fail(`${where}: enforced-by names no kind`); continue; }
+    if (!m) {
+      fail(`${where}: [ENFORCED] item does not end with <!-- enforced-by: kind,... -->`);
+      continue;
+    }
+    const kinds = m[1]
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean);
+    if (kinds.length === 0) {
+      fail(`${where}: enforced-by names no kind`);
+      continue;
+    }
     let good = true;
     for (const kind of kinds) {
-      if (!known.has(kind)) { fail(`${where}: enforced-by names '${kind}', which is not in GATE_KINDS or RECORD_KINDS`); good = false; }
-      else if (modes && modes[kind] !== "enforce") { fail(`${where}: '${kind}' is '${modes[kind]}' in the ${harness} adapter, not 'enforce'`); good = false; }
+      if (!known.has(kind)) {
+        fail(`${where}: enforced-by names '${kind}', which is not in GATE_KINDS or RECORD_KINDS`);
+        good = false;
+      } else if (modes && modes[kind] !== "enforce") {
+        fail(`${where}: '${kind}' is '${modes[kind]}' in the ${harness} adapter, not 'enforce'`);
+        good = false;
+      }
     }
     if (good) checked++;
   }

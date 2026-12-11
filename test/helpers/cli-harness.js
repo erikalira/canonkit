@@ -26,9 +26,10 @@ const DROPPED = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "NODE_OPTIONS", "NODE_PATH",
 // machine). A test that asserts discovered output puts a stub in its own PATH.
 const EMPTY_BIN = mkdtempSync(path.join(os.tmpdir(), "canonkit-empty-bin-"));
 process.on("exit", () => rmSync(EMPTY_BIN, { recursive: true, force: true }));
-const SYSTEM_DIRS = process.platform === "win32"
-  ? [path.join(process.env.SystemRoot ?? "C:\\Windows", "System32"), process.env.SystemRoot ?? "C:\\Windows"]
-  : ["/usr/bin", "/bin"];
+const SYSTEM_DIRS =
+  process.platform === "win32"
+    ? [path.join(process.env.SystemRoot ?? "C:\\Windows", "System32"), process.env.SystemRoot ?? "C:\\Windows"]
+    : ["/usr/bin", "/bin"];
 export const DEFAULT_TEST_PATH = [EMPTY_BIN, ...SYSTEM_DIRS].join(path.delimiter);
 
 /**
@@ -55,7 +56,11 @@ export const nodeArgs = ({ realAcl = false } = {}) => (realAcl || process.platfo
 
 /** Run `canonkit <args>` synchronously; `out` is stdout followed by stderr. */
 export function runCli(args, { home, cwd, env = {}, realAcl = false, preload = [] }) {
-  const result = spawnSync(process.execPath, [...nodeArgs({ realAcl }), ...preload.flatMap((f) => ["--import", pathToFileURL(f).href]), CLI, ...args], { cwd: cwd ?? home, encoding: "utf8", env: isolatedEnv(home, env) });
+  const result = spawnSync(process.execPath, [...nodeArgs({ realAcl }), ...preload.flatMap((f) => ["--import", pathToFileURL(f).href]), CLI, ...args], {
+    cwd: cwd ?? home,
+    encoding: "utf8",
+    env: isolatedEnv(home, env),
+  });
   return { ...result, out: (result.stdout ?? "") + (result.stderr ?? "") };
 }
 

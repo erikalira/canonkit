@@ -23,7 +23,10 @@ test("the default test PATH holds no claude or codex, so the developer's own are
 
 test("a test's own PATH replaces the default and the inherited one", () => {
   const env = isolatedEnv(home, { PATH: "/only/this" });
-  assert.deepEqual(Object.keys(env).filter((k) => k.toUpperCase() === "PATH"), ["PATH"]);
+  assert.deepEqual(
+    Object.keys(env).filter((k) => k.toUpperCase() === "PATH"),
+    ["PATH"],
+  );
   assert.equal(env.PATH, "/only/this");
   assert.equal(isolatedEnv(home).PATH, DEFAULT_TEST_PATH);
 });
@@ -74,6 +77,10 @@ test("no test file outside helpers/ spawns the repository's bin/cli.js itself", 
     .filter((f) => f.endsWith(".js") && f !== "cli-harness.test.js" && !f.split(path.sep).includes("helpers") && !f.split(path.sep).includes("fixtures"));
   assert.ok(files.length > 20, "found the test files");
   for (const file of files) {
-    assert.deepEqual(directCliSpawns(readFileSync(path.join(testDir, file), "utf8")), [], `${file} spawns bin/cli.js directly; use runCli or startCli from test/helpers/cli-harness.js`);
+    assert.deepEqual(
+      directCliSpawns(readFileSync(path.join(testDir, file), "utf8")),
+      [],
+      `${file} spawns bin/cli.js directly; use runCli or startCli from test/helpers/cli-harness.js`,
+    );
   }
 });
