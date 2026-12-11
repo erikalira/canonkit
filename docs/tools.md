@@ -187,8 +187,10 @@ With the binary present, `tool add`:
    `--with-git-hooks`, it first runs `graphify hook install`);
 4. only if the setup succeeded, writes the tool's `.gitignore` block, when its
    registry entry has a `gitignore:` list (graphify does; see below);
-5. last, writes the "Project tools" block into the project's `AGENTS.md`
-   (markers `agent-team-config:complements:*`).
+5. writes the "Project tools" block into the project's `AGENTS.md`
+   (markers `agent-team-config:complements:*`);
+6. for openspec with the `claude` harness, adds its
+   [skill allow rules](#openspec-skill-allow-rules-claude-code).
 
 `--dry-run` executes nothing, not even `--version`. canonkit never creates a
 `CLAUDE.md` in the project — with one, Claude Code stops reading `AGENTS.md` — and
@@ -201,8 +203,8 @@ refused. The reasoning is in
 and prints how to undo the setup. It does not touch `openspec/`,
 `graphify-out/` or the `.gitignore` block, and it cannot remove openspec's skills
 and commands: it lists the files of every possible harness and you delete them
-yourself. Running `add` or `remove` twice leaves
-`AGENTS.md` and `.gitignore` the same.
+yourself. It also removes the openspec skill allow rules that canonkit added.
+Running `add` or `remove` twice leaves `AGENTS.md` and `.gitignore` the same.
 
 Raising a pin is a MEDIUM change, reviewed by Gard. Whoever published the
 `graphifyy` package has a Trusted Publishing attestation that matches the declared
@@ -248,6 +250,35 @@ npx canonkit tool add openspec --harness=github-copilot
   openspec keeps it on disk. Re-running with no flag adds `claude` and `codex`.
 
 Reasoning: [ADR 0008](adr/0008-openspec-harness-choice.md).
+
+### openspec skill allow rules (Claude Code)
+
+With the `claude` harness, `tool add openspec` (also from `install --tool openspec`)
+adds these rules to `permissions.allow` in the project's `.claude/settings.json`,
+which is usually committed and shared with the team:
+
+```json
+"Skill(openspec-propose)", "Skill(openspec-apply-change)", "Skill(openspec-archive-change)",
+"Skill(openspec-explore)", "Skill(openspec-sync-specs)"
+```
+
+`Skill(name)` is Claude Code's
+[exact-match skill rule](https://code.claude.com/docs/en/skills) (section on restricting skill access).
+**What it opens:** Claude Code starts that skill without asking, and the skill's own
+`allowed-tools` then apply without a prompt. The skills that OpenSpec 1.14.0
+generates declare `Bash(openspec:*)`, so `openspec` commands run unprompted while
+they are active. Other edits and commands still follow your permission settings.
+The rule names the skill, not its content: whoever can change
+`.claude/skills/openspec-*` in the repository decides what is pre-approved, so
+review changes there.
+
+canonkit records which rules it added, in its private project receipt. `tool remove
+openspec` and `uninstall --project` remove only those, and only while each is still
+present exactly once; a rule you already had stays. `doctor` does not count the
+added ones as saved approvals. The preview and `--dry-run` list the rules. A
+`.claude/settings.json` that is a symbolic link or not valid JSON stops `tool add`
+before anything runs. Other keys are kept; the file is rewritten with its
+indentation and line endings.
 
 In this repository, the generated skill/command copies and local runtime
 settings are ignored. Keep `openspec/config.yaml` and the canonical change

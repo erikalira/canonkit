@@ -18,6 +18,7 @@ import { CORE, scratch, run, read } from "../helpers/cli-fixtures.js";
 import { readAgents, readTools, parseTool, chooseHarness, toolAdd, sandboxGit } from "../../bin/cli.js";
 import { resolveBin } from "../../bin/exec.js";
 import { modelDiagnosis } from "../../bin/models-command.js";
+import { projectStateDir } from "../../bin/security.js";
 
 /* ------------------------------------------------------------------- tools */
 
@@ -177,7 +178,9 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"));
       // The git config of the machine running the tests (a global core.hooksPath,
       // say) must not decide what these tests see.
-      return { ...base, PATH, STUB_LOG: log, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", ...extra };
+      // HOME too: `tool add openspec` records its allow rules under it, never under the developer's.
+      const pinned = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config") };
+      return { ...base, ...pinned, PATH, STUB_LOG: log, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", ...extra };
     };
     if (git) spawnSync("git", ["init", "-q", project], { env: env() });
     const tool = (args, extra, PATH) => {
@@ -211,11 +214,129 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     const rules = (await readTools()).get("openspec").rules;
     for (const rule of rules) assert.ok(agentsMd.includes(rule));
     assert.match(agentsMd, /orchestrate skill's OpenSpec change lifecycle/);
-    assert.deepEqual((await readdir(project)).sort(), ["AGENTS.md", "openspec"], "integration must not create a parallel plan or spec");
+    assert.deepEqual((await readdir(project)).sort(), [".claude", "AGENTS.md", "openspec"], "integration must not create a parallel plan or spec");
+    assert.deepEqual(await readdir(path.join(project, ".claude")), ["settings.json"]);
     // The confirmation names what will run, from where, and what it touches.
     assert.match(r.out, /binary: +\S*openspec/);
     assert.match(r.out, /runs: +.*openspec\S* init --tools claude,codex/);
     assert.match(r.out, /touches:/);
+  });
+
+  describe("openspec skill allow rules", () => {
+    const RULES = ["propose", "apply-change", "archive-change", "explore", "sync-specs"].map((skill) => `Skill(openspec-${skill})`);
+    const ENV = { STUB_VERSION: PINS.openspec };
+    const add = (tool, ...args) => tool(["add", "openspec", "--yes", ...args], ENV);
+    const settingsOf = (project) => path.join(project, ".claude", "settings.json");
+    const receipt = async (home, project) => JSON.parse(await read(path.join(projectStateDir(home, realpathSync.native(project)), "install-manifest.json")));
+    const seed = async (project, text) => {
+      await mkdir(path.join(project, ".claude"), { recursive: true });
+      await writeFile(settingsOf(project), text);
+    };
+
+    test("a new settings file gets exactly the five rules, and tool remove deletes what it created", async () => {
+      const { home, project, tool } = await setup("skill-new");
+      const added = add(tool);
+      assert.equal(added.status, 0, added.out);
+      assert.match(added.out, /then: +\.claude\/settings\.json — allow rules Skill\(openspec-propose\).*allowed-tools/);
+      assert.deepEqual(JSON.parse(await read(settingsOf(project))), { permissions: { allow: RULES } });
+      assert.deepEqual((await receipt(home, project)).toolRules.openspec.rules, RULES);
+
+      const again = add(tool);
+      assert.equal(again.status, 0, again.out);
+      assert.match(again.out, /already current: \.claude\/settings\.json skill allow rules/);
+      assert.deepEqual(JSON.parse(await read(settingsOf(project))), { permissions: { allow: RULES } });
+
+      const removed = tool(["remove", "openspec"]);
+      assert.equal(removed.status, 0, removed.out);
+      assert.equal(existsSync(settingsOf(project)), false);
+      assert.deepEqual((await receipt(home, project)).toolRules, {});
+    });
+
+    test("a rule the person already had is never removed, and unknown keys and formatting survive", async () => {
+      const { home, project, tool } = await setup("skill-preexisting");
+      const original =
+        `${JSON.stringify({ futureKey: { x: [1] }, permissions: { allow: ["Bash(make)", RULES[0]], deny: ["Read(.env)"] } }, null, "\t")}\r\n`.replace(
+          /\r?\n/g,
+          "\r\n",
+        );
+      await seed(project, original);
+      assert.equal(add(tool).status, 0);
+      const installed = await read(settingsOf(project));
+      assert.deepEqual(JSON.parse(installed).permissions.allow, ["Bash(make)", ...RULES]);
+      assert.match(installed, /\r\n\t"futureKey"/);
+      assert.deepEqual((await receipt(home, project)).toolRules.openspec.rules, RULES.slice(1));
+      assert.equal(tool(["remove", "openspec"]).status, 0);
+      assert.equal(await read(settingsOf(project)), original);
+    });
+
+    test("a dry run lists the rules and writes nothing; a harness without Claude adds none", async () => {
+      const dry = await setup("skill-dry");
+      const preview = dry.tool(["add", "openspec", "--dry-run"], ENV);
+      assert.equal(preview.status, 0, preview.out);
+      for (const rule of RULES) assert.ok(preview.out.includes(rule), rule);
+      assert.match(preview.out, /would add to \.claude\/settings\.json permissions\.allow/);
+      assert.equal(existsSync(path.join(dry.project, ".claude")), false);
+
+      const codex = await setup("skill-codex");
+      const r = add(codex.tool, "--harness=codex");
+      assert.equal(r.status, 0, r.out);
+      assert.doesNotMatch(r.out, /Skill\(/);
+      assert.equal(existsSync(settingsOf(codex.project)), false);
+    });
+
+    test("unparseable settings, a wrong shape or a symlink stop the command before the tool runs", async (t) => {
+      for (const [name, text] of [
+        ["skill-jsonc", "{ // note\n}\n"],
+        ["skill-shape", '{ "permissions": { "allow": "Bash" } }\n'],
+      ]) {
+        const { project, tool, calls } = await setup(name);
+        await seed(project, text);
+        const r = add(tool);
+        assert.equal(r.status, 1, r.out);
+        assert.match(r.out, /cannot add skill allow rules to \.claude\/settings\.json .*Nothing was run/);
+        assert.deepEqual(await calls(), []);
+        assert.equal(await read(settingsOf(project)), text);
+      }
+      const { root, project, tool, calls } = await setup("skill-link");
+      const elsewhere = path.join(root, "elsewhere.json");
+      await writeFile(elsewhere, "{}\n");
+      await mkdir(path.join(project, ".claude"));
+      try {
+        await symlink(elsewhere, settingsOf(project), "file");
+      } catch (error) {
+        t.diagnostic(`symlinks unavailable here (${error.code}); skipped`);
+        return;
+      }
+      const r = add(tool);
+      assert.equal(r.status, 1, r.out);
+      assert.match(r.out, /symbolic link.*Nothing was run/);
+      assert.deepEqual(await calls(), []);
+      assert.equal(await read(elsewhere), "{}\n");
+    });
+
+    test("doctor does not count the added rules as saved approvals, and uninstall --project removes only them", async () => {
+      const { home, project, tool, env } = await setup("skill-doctor", { git: true });
+      assert.equal(add(tool).status, 0);
+      const doctor = () => runCli(["doctor", "--verbose"], { home, cwd: project, env: env() }).out;
+      assert.match(doctor(), /security claude file-reads/);
+      assert.doesNotMatch(doctor(), /security claude saved-approvals: partial: project/);
+
+      const settings = JSON.parse(await read(settingsOf(project)));
+      settings.permissions.allow.push("Bash(make)", RULES[1]);
+      await writeFile(settingsOf(project), JSON.stringify(settings));
+      // The person's own rule and the duplicate count; the five canonkit added do not.
+      assert.match(doctor(), /security claude saved-approvals: partial: project: 2 explicit allow rules/);
+
+      const uninstall = (...args) => runCli(["uninstall", "--project", ...args], { home, cwd: project, env: env() });
+      const dry = uninstall("--dry-run");
+      assert.equal(dry.status, 0, dry.out);
+      assert.match(dry.out, /would remove from \.claude\/settings\.json permissions\.allow/);
+      assert.deepEqual(JSON.parse(await read(settingsOf(project))), settings);
+      const removed = uninstall();
+      assert.equal(removed.status, 0, removed.out);
+      // The duplicated rule is no longer provably canonkit's: both copies stay.
+      assert.deepEqual(JSON.parse(await read(settingsOf(project))).permissions.allow, [RULES[1], "Bash(make)", RULES[1]]);
+    });
   });
 
   const PATHS = {

@@ -115,7 +115,7 @@ Earlier items:
   migrations, as its own change with Gard and Pipe
   ([handoff](docs/plans/ecc-skills-knowledge-groups-handoff.md), item 2).
 
-- [ ] **Allow rules for the OpenSpec skills** (decided 2026-11-16, target the
+- [x] **Allow rules for the OpenSpec skills** (decided 2026-11-16, target the
   next release, not 3.2.1). When `canonkit tool add openspec` sets up Claude,
   write `Skill(<name>)` allow rules with exact names for the five skills
   (`openspec-propose`, `-apply-change`, `-archive-change`, `-explore`,

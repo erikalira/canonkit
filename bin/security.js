@@ -927,8 +927,8 @@ export const undoSecurity = (before, after, current, entry = {}) => undoOwned(be
 export const undoNetworkSecurity = (before, after, current, entry = {}) =>
   undoOwned(before, after, current, networkSecurityOwnership, entry.securityChanges ?? {});
 
-export function serializeSecurity(data, original = "") {
-  const text = JSON.stringify(data, null, 2) + "\n";
+export function serializeSecurity(data, original = "", indent = 2) {
+  const text = JSON.stringify(data, null, indent) + "\n";
   return Buffer.from((original.startsWith("\uFEFF") ? "\uFEFF" : "") + (original.includes("\r\n") ? text.replace(/\n/g, "\r\n") : text));
 }
 
@@ -977,9 +977,13 @@ function redundantBashApprovals(sources, sandbox, environment) {
   });
 }
 
+// One copy of each rule canonkit added is not a saved approval; a duplicate or any other rule is.
+const savedApprovals = (allow, owned) => allow.filter((rule, index) => !owned.includes(rule) || allow.indexOf(rule) !== index);
+
 // `ownedAllowRead`: allowRead items the user-settings receipt says canonkit appended; they are not
 // "explicit outside exceptions" worth a review warning, user-added entries still are.
-export function assessClaude(sources, environment, { ownedAllowRead = [] } = {}) {
+// `ownedProjectAllow`: the same for allow rules the project receipt says a tool setup added.
+export function assessClaude(sources, environment, { ownedAllowRead = [], ownedProjectAllow = [] } = {}) {
   const details = [],
     add = (status, control, coverage, detail) => details.push({ status, control, coverage, detail });
   let readBlocked = false,
@@ -1009,7 +1013,8 @@ export function assessClaude(sources, environment, { ownedAllowRead = [] } = {})
       sandbox = data.sandbox ?? {},
       network = sandbox.network ?? {},
       filesystem = sandbox.filesystem ?? {};
-    if (permissions.allow?.length) add("WARN", "saved-approvals", "partial", `${label}: ${permissions.allow.length} explicit allow rules; no values displayed`);
+    const approvals = savedApprovals(permissions.allow ?? [], label === "project" ? ownedProjectAllow : []);
+    if (approvals.length) add("WARN", "saved-approvals", "partial", `${label}: ${approvals.length} explicit allow rules; no values displayed`);
     if (permissions.additionalDirectories?.length) add("WARN", "working-directories", "partial", `${label}: additional working directories expand scope`);
     for (const key of ["excludedCommands", "ignoreViolations"])
       if (sandbox[key]?.length) add("WARN", "sandbox-exemptions", "partial", `${label}: sandbox.${key} contains exemptions`);
