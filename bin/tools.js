@@ -633,27 +633,11 @@ function printMissing(tool, project, exec) {
 }
 
 /**
- * One function, in this order, because each step is a reason not to take the
- * next: preflight (binary, version, the tool's own checks) → confirmation →
- * the tool's setup → canonkit's block. The block goes last because a setup step
- * may rewrite AGENTS.md (openspec init can), and it is not written at all when
- * setup fails — an entry for a tool whose setup did not finish teaches agents a
- * workflow the project does not have.
+ * Everything that can stop `tool add` before anything runs: the flag, the
+ * binary, the harness choice, the places the tool would write and its own
+ * checks. Returns the setup to run, or null after saying why not.
  */
-async function toolAdd(
-  ctx,
-  name,
-  {
-    yes = false,
-    withGitHooks = false,
-    harness: given,
-    prompt,
-    confirmAction,
-    interactive = !!(process.stdin.isTTY && process.stdout.isTTY),
-    dumb = process.env.TERM === "dumb",
-    compactInstall = false,
-  } = {},
-) {
+async function toolPreflight(ctx, name, { yes, withGitHooks, given, prompt, interactive, dumb }) {
   const { tools, tool } = await getTool(name);
   // Before anything runs, --version included: the flag is checked against the
   // registry's list, and only a registry key ever reaches an argument.
@@ -662,7 +646,7 @@ async function toolAdd(
     const flag = harnessFlag(tools, tool, given);
     if (flag.error) {
       console.error(flag.error);
-      return 1;
+      return null;
     }
     flagKeys = flag.keys;
   }
@@ -672,7 +656,7 @@ async function toolAdd(
   const abs = resolveBin(tool.bin, { cwd: project, ...exec });
   if (!abs) {
     printMissing(tool, project, exec);
-    return 1;
+    return null;
   }
 
   let choice = null;
@@ -680,13 +664,13 @@ async function toolAdd(
     choice = await chooseHarness(tool, flagKeys, { yes, dryRun: ctx.dryRun, interactive, dumb, prompt });
     if (!choice) {
       console.error("Cancelled. Nothing was changed.");
-      return 1;
+      return null;
     }
   }
   const bad = unsafeWriteRoot(tool, project, choice?.keys ?? []);
   if (bad) {
     console.error(unsafeWriteRootMessage(tool, bad));
-    return 1;
+    return null;
   }
   // Before setup runs: a .gitignore that cannot be read is found now, not after the tool wrote.
   try {
@@ -695,7 +679,7 @@ async function toolAdd(
   } catch (err) {
     if (err.code !== "ENOTREG") throw err;
     console.error(`${err.message} Nothing was run.`);
-    return 1;
+    return null;
   }
   const base = choice ? composeSetup(tool.setupTemplate, choice.keys) : tool.setup;
   const setup = withGitHooks ? [["hook", "install"], ...base] : base;
@@ -708,22 +692,35 @@ async function toolAdd(
       hooks = gitHooksPreflight(project, { withGitHooks });
       if (!hooks.ok) {
         console.error(hooks.message);
-        return 1;
+        return null;
       }
     }
   }
+  return { name, tools, tool, project, exec, abs, choice, setup, version, hooks, withGitHooks };
+}
 
-  const log = compactInstall ? () => {} : ctx.log;
-  log(`${tool.name}: setup in ${plain(project)}`);
+/** What canonkit would write for a tool, from its registry entry and the harnesses chosen. */
+function toolWriteTargets(tool, keys) {
+  const targets = [...tool.touches, ...keys.map((k) => tool.harness.touches[k])]
+    .map((item) => /^(\.\/[A-Za-z0-9_./*-]+|\.?[A-Za-z0-9_-]+\/)/.exec(item)?.[1])
+    .filter((item, index, all) => item && all.indexOf(item) === index);
+  if (tool.gitignore.length) targets.push(".gitignore");
+  targets.push("AGENTS.md");
+  return targets;
+}
+
+const toolTitle = (name) => (name === "openspec" ? "OpenSpec" : name[0].toUpperCase() + name.slice(1));
+
+/** The binary, its version against the pin, and a Windows copy shadowing it. */
+function describeBinary({ tool, project, exec, abs, version }, { log, dryRun, warnings }) {
   log(`  binary:  ${plain(abs)}`);
-  const warnings = [];
   const shadows = windowsOnlyHits(tool.bin, { cwd: project, before: abs, ...exec });
   if (shadows.length) {
     const warning = `a Windows copy comes first in PATH (${plain(shadows[0])}); canonkit ignores it, but agents and shells running bare \`${tool.bin}\` may use it. To stop that, set appendWindowsPath=false under [interop] in /etc/wsl.conf.`;
     warnings.push(warning);
     log(`  note:    ${warning}`);
   }
-  if (ctx.dryRun) log("  version: not checked (a dry run executes nothing, --version included)");
+  if (dryRun) log("  version: not checked (a dry run executes nothing, --version included)");
   else if (!version) {
     warnings.push(`Version could not be checked; canonkit pins ${tool.pin}.`);
     log(`  version: unknown (--version failed); canonkit pins ${tool.pin}`);
@@ -732,6 +729,36 @@ async function toolAdd(
     log(`  version: ${version} — canonkit pins ${tool.pin}. Nothing is updated; to match:`);
     for (const l of tool.install) log(`             ${l}`);
   } else log(`  version: ${version} (the pinned one)`);
+}
+
+/** What `--with-git-hooks` turns on, or what is already on in this repository. */
+function describeGitAutomation({ hooks, withGitHooks }, { log, dryRun, warnings, compactInstall }) {
+  if (dryRun) log("  checks:  repository and Git automation (not run in a dry run)");
+  if (withGitHooks) {
+    warnings.push("--with-git-hooks enables repository code on commit, checkout and merge; trust every branch.");
+    log("  WARNING: --with-git-hooks enables hooks and a merge driver that can execute repository code");
+    log("           on commit, checkout and merge before review. Trust every branch you check out.");
+    log("  touches: .git/hooks/post-commit, .git/hooks/post-checkout, .git/config and .gitattributes");
+    return;
+  }
+  log("  Git automation: no hooks or merge driver installed or removed (--yes does not enable them).");
+  if (!hooks?.automatic.length) return;
+  const warning = `Existing Graphify Git automation remains enabled (${hooks.automatic.join(", ")}); it can execute repository code on commit, checkout and merge. Trust every branch. To disable it, review and run graphify hook uninstall.`;
+  warnings.push(warning);
+  if (!compactInstall)
+    loud([
+      `Existing graphify Git automation remains enabled: ${hooks.automatic.join(", ")}.`,
+      "It can execute repository code on commit, checkout and merge before review. Trust every branch.",
+      "No migration performed. To disable it, review and run `graphify hook uninstall`, then inspect git config and .gitattributes.",
+    ]);
+}
+
+/** Says what `tool add` is about to do; returns the warnings to repeat in a compact install. */
+function describeTool(plan, { log, dryRun, compactInstall }) {
+  const { tool, project, abs, choice, setup } = plan;
+  const warnings = [];
+  log(`${tool.name}: setup in ${plain(project)}`);
+  describeBinary(plan, { log, dryRun, warnings });
   if (choice) {
     const how = {
       flag: "from --harness",
@@ -741,67 +768,46 @@ async function toolAdd(
     }[choice.source];
     log(`  harness: ${choice.keys.map(harnessName).join(", ")} (${how})`);
   }
-  if (tool.preflight === "git-hooks") {
-    if (ctx.dryRun) log("  checks:  repository and Git automation (not run in a dry run)");
-    if (withGitHooks) {
-      warnings.push("--with-git-hooks enables repository code on commit, checkout and merge; trust every branch.");
-      log("  WARNING: --with-git-hooks enables hooks and a merge driver that can execute repository code");
-      log("           on commit, checkout and merge before review. Trust every branch you check out.");
-      log("  touches: .git/hooks/post-commit, .git/hooks/post-checkout, .git/config and .gitattributes");
-    } else {
-      log("  Git automation: no hooks or merge driver installed or removed (--yes does not enable them).");
-      if (hooks?.automatic.length) {
-        const warning = `Existing Graphify Git automation remains enabled (${hooks.automatic.join(", ")}); it can execute repository code on commit, checkout and merge. Trust every branch. To disable it, review and run graphify hook uninstall.`;
-        warnings.push(warning);
-        if (!compactInstall)
-          loud([
-            `Existing graphify Git automation remains enabled: ${hooks.automatic.join(", ")}.`,
-            "It can execute repository code on commit, checkout and merge before review. Trust every branch.",
-            "No migration performed. To disable it, review and run `graphify hook uninstall`, then inspect git config and .gitattributes.",
-          ]);
-      }
-    }
-  }
+  if (tool.preflight === "git-hooks") describeGitAutomation(plan, { log, dryRun, warnings, compactInstall });
   setup.forEach((args, i) => log(`  ${i ? "        " : "runs:   "} ${display(abs, args)}`));
   const touches = choice ? [...tool.touches, ...choice.keys.map((k) => tool.harness.touches[k]), ...harnessStaticTouches(tool)] : tool.touches;
-  const writeTargets = [...tool.touches, ...(choice ? choice.keys.map((k) => tool.harness.touches[k]) : [])]
-    .map((item) => /^(\.\/[A-Za-z0-9_./*-]+|\.?[A-Za-z0-9_-]+\/)/.exec(item)?.[1])
-    .filter((item, index, all) => item && all.indexOf(item) === index);
-  if (tool.gitignore.length) writeTargets.push(".gitignore");
-  writeTargets.push("AGENTS.md");
   touches.forEach((t, i) => log(`  ${i ? "        " : "touches:"} ${t}`));
   if (tool.gitignore.length) log(`  then:    .gitignore — canonkit's ${tool.name} block (${tool.gitignore.join(" ")}), unless it already has rules for them`);
   log("  then:    AGENTS.md — canonkit's tools block, written last and only if setup succeeds");
   for (const [k, v] of Object.entries(tool.env)) log(`  env:     ${k}=${v}`);
   for (const n of tool.notes) log(`  note:    ${n}`);
+  return warnings;
+}
 
-  const title = name === "openspec" ? "OpenSpec" : name[0].toUpperCase() + name.slice(1);
+// Inside `install`'s compact report the long preflight is silent: this is what
+// is shown instead, before the confirmation.
+function describeCompact(ctx, { name, tool, project, abs, choice, setup, version }, warnings) {
+  const title = toolTitle(name);
   const commandLines = setup.map((args) => display(abs, args));
-  if (compactInstall && !ctx.dryRun) {
-    console.log(`\n${title} setup`);
-    console.log(`  Project: ${shortPath(project)}`);
-    console.log(`  Command: ${commandLines.join("; ")}`);
-    console.log(`  Writes:  ${writeTargets.join(", ")}`);
-    if (version !== tool.pin) console.log(`  Version: ${version ?? "unknown"} (pinned ${tool.pin})`);
-    for (const warning of warnings) console.log(`  Warning: ${warning}`);
-  } else if (compactInstall) {
-    ctx.log(`TOOL_SETUP_WOULD: ${title} in ${shortPath(project)}: ${commandLines.join("; ")}`);
-  }
-
   if (ctx.dryRun) {
-    const active = activeTools(readProjectAgents(project), tools);
-    const ignore = gitignorePlan(project, tool);
-    if (ignore?.own) log(".gitignore already has its own rules for them; would leave it as is");
-    else if (ignore)
-      log(ignore.text === ignore.raw ? ".gitignore block already current" : `would ${ignore.had ? "update" : "add"} the ${tool.name} block in .gitignore`);
-    log(active.has(name) ? "tools block in AGENTS.md already lists it" : "would add it to the tools block in AGENTS.md");
-    return 0;
+    ctx.log(`TOOL_SETUP_WOULD: ${title} in ${shortPath(project)}: ${commandLines.join("; ")}`);
+    return;
   }
+  console.log(`\n${title} setup`);
+  console.log(`  Project: ${shortPath(project)}`);
+  console.log(`  Command: ${commandLines.join("; ")}`);
+  console.log(`  Writes:  ${toolWriteTargets(tool, choice?.keys ?? []).join(", ")}`);
+  if (version !== tool.pin) console.log(`  Version: ${version ?? "unknown"} (pinned ${tool.pin})`);
+  for (const warning of warnings) console.log(`  Warning: ${warning}`);
+}
 
-  if (!(await confirm(yes, `Run ${title} setup in ${shortPath(project)}? [y/N] `, confirmAction))) return 1;
+function previewToolWrites({ name, tools, tool, project }, log) {
+  const active = activeTools(readProjectAgents(project), tools);
+  const ignore = gitignorePlan(project, tool);
+  if (ignore?.own) log(".gitignore already has its own rules for them; would leave it as is");
+  else if (ignore)
+    log(ignore.text === ignore.raw ? ".gitignore block already current" : `would ${ignore.had ? "update" : "add"} the ${tool.name} block in .gitignore`);
+  log(active.has(name) ? "tools block in AGENTS.md already lists it" : "would add it to the tools block in AGENTS.md");
+}
 
-  const claudeBefore = CLAUDE_MD.map((f) => existsSync(path.join(project, f)));
-  let compactOutput = "";
+/** Runs the setup steps, stopping at the first failure. */
+function runToolSetup(ctx, { name, tool, project, exec, abs, setup }, { log, compactInstall, claudeBefore }) {
+  let output = "";
   for (const [i, args] of setup.entries()) {
     log(`> ${display(abs, args)}`);
     const r = runBin(abs, args, { cwd: project, env: toolEnv(tool), ...exec, capture: compactInstall });
@@ -819,11 +825,11 @@ async function toolAdd(
         if (tool.undo.length) console.error(`To undo it: ${tool.undo.join("; ")}`);
       }
       warnNewClaudeMd(project, claudeBefore);
-      return 1;
+      return { failed: true };
     }
     if (compactInstall) {
       const childOutput = [r.stdout, r.stderr].filter(Boolean).join("\n");
-      compactOutput += `${compactOutput ? "\n" : ""}${childOutput}`;
+      output += `${output ? "\n" : ""}${childOutput}`;
       const warningsFromTool = childOutput.split(/\r?\n/).filter((line) => /\b(?:warning|warn|error|failed|refusing)\b/i.test(line));
       for (const warning of warningsFromTool) {
         const noSymbols = /warning:\s*(\d+) code file\(s\) yielded no symbols/i.exec(warning);
@@ -831,7 +837,11 @@ async function toolAdd(
       }
     }
   }
+  return { failed: false, output };
+}
 
+/** After a setup that succeeded: what it left behind, then canonkit's own writes. */
+async function recordTool(ctx, { name, tools, tool, project, hooks, withGitHooks }, claudeBefore) {
   if (hooks && withGitHooks) {
     const problems = graphifyHooksProblems(hooks);
     if (problems.length) loud(["graphify's hooks are not what canonkit expected — check before committing:", ...problems]);
@@ -840,35 +850,78 @@ async function toolAdd(
   await writeGitignore(ctx, project, tool);
 
   // Read again: the setup above may have rewritten AGENTS.md.
-  let active;
   try {
-    active = activeTools(readProjectAgents(project), tools);
+    const active = activeTools(readProjectAgents(project), tools);
     active.add(name);
     await writeToolsBlock(ctx, project, tools, active);
   } catch (err) {
     if (err.code !== "ENOTREG") throw err;
     console.error(`${err.message} The setup above already ran.`);
-    return 1;
+    return false;
   }
-  if (compactInstall) {
-    const graph = /\[graphify watch\] Rebuilt: ([^\r\n]+)/.exec(compactOutput);
-    const openspecCounts = /(\d+ skills and \d+ commands in [^\r\n]+)/.exec(compactOutput);
-    const result =
-      name === "graphify" && graph
-        ? `updated code graph: ${graph[1]}`
-        : name === "openspec" && /OpenSpec Setup Complete/.test(compactOutput)
-          ? `configured ${choice?.keys.map(harnessName).join(", ") ?? "the selected harnesses"}${openspecCounts ? `; ${openspecCounts[1]}` : ""}`
-          : "setup completed";
-    ctx.log(`TOOL_SETUP_RESULT: ${title} ${result}`);
-    if (name === "openspec") {
-      if (/Skipped GitHub Copilot cloud files \(opt-in\)/.test(compactOutput)) {
-        ctx.log("OpenSpec guidance: GitHub Copilot cloud files are opt-in; enable with `openspec init --copilot-cloud`.");
-      }
-      if (/Restart your IDE to refresh commands\./.test(compactOutput)) {
-        ctx.log("OpenSpec guidance: restart your IDE to refresh commands.");
-      }
-    }
+  return true;
+}
+
+/** One result line, and the tool's own guidance, from the output a compact install captured. */
+function summarizeToolSetup(ctx, { name, choice }, output) {
+  const graph = /\[graphify watch\] Rebuilt: ([^\r\n]+)/.exec(output);
+  const openspecCounts = /(\d+ skills and \d+ commands in [^\r\n]+)/.exec(output);
+  const result =
+    name === "graphify" && graph
+      ? `updated code graph: ${graph[1]}`
+      : name === "openspec" && /OpenSpec Setup Complete/.test(output)
+        ? `configured ${choice?.keys.map(harnessName).join(", ") ?? "the selected harnesses"}${openspecCounts ? `; ${openspecCounts[1]}` : ""}`
+        : "setup completed";
+  ctx.log(`TOOL_SETUP_RESULT: ${toolTitle(name)} ${result}`);
+  if (name !== "openspec") return;
+  if (/Skipped GitHub Copilot cloud files \(opt-in\)/.test(output)) {
+    ctx.log("OpenSpec guidance: GitHub Copilot cloud files are opt-in; enable with `openspec init --copilot-cloud`.");
   }
+  if (/Restart your IDE to refresh commands\./.test(output)) {
+    ctx.log("OpenSpec guidance: restart your IDE to refresh commands.");
+  }
+}
+
+/**
+ * In this order, because each step is a reason not to take the next: preflight
+ * (binary, version, the tool's own checks) → confirmation → the tool's setup →
+ * canonkit's block. The block goes last because a setup step may rewrite
+ * AGENTS.md (openspec init can), and it is not written at all when setup fails —
+ * an entry for a tool whose setup did not finish teaches agents a workflow the
+ * project does not have.
+ */
+async function toolAdd(
+  ctx,
+  name,
+  {
+    yes = false,
+    withGitHooks = false,
+    harness: given,
+    prompt,
+    confirmAction,
+    interactive = !!(process.stdin.isTTY && process.stdout.isTTY),
+    dumb = process.env.TERM === "dumb",
+    compactInstall = false,
+  } = {},
+) {
+  const plan = await toolPreflight(ctx, name, { yes, withGitHooks, given, prompt, interactive, dumb });
+  if (!plan) return 1;
+
+  const log = compactInstall ? () => {} : ctx.log;
+  const warnings = describeTool(plan, { log, dryRun: ctx.dryRun, compactInstall });
+  if (compactInstall) describeCompact(ctx, plan, warnings);
+  if (ctx.dryRun) {
+    previewToolWrites(plan, log);
+    return 0;
+  }
+
+  if (!(await confirm(yes, `Run ${toolTitle(name)} setup in ${shortPath(plan.project)}? [y/N] `, confirmAction))) return 1;
+
+  const claudeBefore = CLAUDE_MD.map((f) => existsSync(path.join(plan.project, f)));
+  const run = runToolSetup(ctx, plan, { log, compactInstall, claudeBefore });
+  if (run.failed) return 1;
+  if (!(await recordTool(ctx, plan, claudeBefore))) return 1;
+  if (compactInstall) summarizeToolSetup(ctx, plan, run.output);
   return 0;
 }
 

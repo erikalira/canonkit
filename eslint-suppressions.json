@@ -46,7 +46,7 @@
   },
   "bin/tools.js": {
     "complexity": {
-      "count": 3
+      "count": 2
     }
   },
   "dashboard/execution-model.js": {
