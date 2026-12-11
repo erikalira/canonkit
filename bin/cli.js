@@ -18,17 +18,47 @@
  * an installer that runs before you trust the repo should not ask you to trust
  * a dependency tree first.
  */
-import { existsSync, realpathSync, readFileSync, statSync, accessSync, constants as fsc, lstatSync, readdirSync } from "node:fs";
-import path from "node:path";
 import os from "node:os";
+import { realpathSync, existsSync, readFileSync, statSync, accessSync, constants as fsc, lstatSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { lstat, readFile, readdir, mkdir, writeFile, chmod, rename, rm, copyFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { TARGETS, scopedSecurityManifest, dashboardDistributionFiles, installCatalog, globalManifest, PROJECT_CORE_NAMES } from "./install-catalog.js";
 import {
-  DASHBOARD_DIR,
+  repositoryRoot,
+  isSandboxNullPlaceholder,
+  safePath,
+  parseProjectLocalSandboxSettings,
+  collectEnvironment,
+  parseSecuritySettings,
+  compileNetworkSecurity,
+  withModelsRead,
+  detectRuntimeRoots,
+  compileRuntimeReads,
+  compileTelemetryRead,
+  telemetryReadSymlink,
+  projectStateDir,
+  compileSecurity,
+  TELEMETRY_READ_ITEM,
+  SECURITY_SETTINGS,
+  applyRuntimeReads,
+  SECURITY_VERSION_FLOORS,
+  TELEMETRY_EXPOSURE,
+  serializeSecurity,
+  readSettingsText,
+  directoryBlocker,
+  trustedOwnedAllowRead,
+  assessClaude,
+  MODELS_READ_ITEM,
+  readSecurityBytes,
+  inspectCodex,
+  inspectOpencode,
+} from "./security.js";
+import {
   PACKAGE_ROOT,
   settingsPath,
   claudeHome,
@@ -36,6 +66,7 @@ import {
   codexHome,
   opencodeAgentsDir,
   copilotAgentsDir,
+  DASHBOARD_DIR,
   ROUTING,
   REFERENCE_DIR,
   HOOK,
@@ -55,8 +86,8 @@ import {
   TOOLS_DIR,
   PROJECT_TOOLS,
 } from "./paths.js";
+import { toolExec, sandboxPlaceholderDiagnosis, sandboxGit, gitIgnoreSandboxFiles } from "./sandbox-files.js";
 import {
-  filesUnder,
   optionalBytes,
   securityDigest,
   toLf,
@@ -66,6 +97,7 @@ import {
   toEol,
   usesCrlf,
   syncBlock,
+  filesUnder,
   readProjectAgents,
   replaceProjectBlock,
   readRegularSync,
@@ -73,43 +105,6 @@ import {
   readRegularText,
   esc,
 } from "./managed-files.js";
-import {
-  repositoryRoot,
-  isSandboxNullPlaceholder,
-  safePath,
-  parseProjectLocalSandboxSettings,
-  undoSecurity,
-  projectSecurityOwnership,
-  projectStateDir,
-  collectEnvironment,
-  parseSecuritySettings,
-  compileNetworkSecurity,
-  withModelsRead,
-  detectRuntimeRoots,
-  compileRuntimeReads,
-  compileTelemetryRead,
-  telemetryReadSymlink,
-  compileSecurity,
-  TELEMETRY_READ_ITEM,
-  SECURITY_SETTINGS,
-  applyRuntimeReads,
-  SECURITY_VERSION_FLOORS,
-  TELEMETRY_EXPOSURE,
-  serializeSecurity,
-  readSettingsText,
-  directoryBlocker,
-  trustedOwnedAllowRead,
-  assessClaude,
-  MODELS_READ_ITEM,
-  readSecurityBytes,
-  inspectCodex,
-  inspectOpencode,
-  anyNullPlaceholder,
-  isNullDeviceStat,
-  networkSecurityOwnership,
-  undoNetworkSecurity,
-} from "./security.js";
-import { InstallManifest, removeManagedBlock } from "./install-manifest.js";
 import { readWindowsRoots, resolveBin, binVersion, SAFE_ARG, projectOnlyHit, windowsOnlyHits, danglingHits, display, runBin } from "./exec.js";
 import { migrateClaudeHooks, isCanonicalClaudeHook } from "./claude-hooks.js";
 import { rowText, LEGEND } from "./change-rows.js";
@@ -141,8 +136,6 @@ import {
   asksByHand,
   LEGACY,
   legacyRunners,
-  unwireTrackedHooks,
-  unwireTrackedPermissions,
   configuration,
 } from "./hook-wiring.js";
 import {
@@ -162,34 +155,11 @@ import {
 import { readChoices, projectConfigPath, userConfigPath, projectRoot, HONORED_FIELDS } from "./model-config.js";
 import { readCatalog, catalogPath, HARNESSES as DISCOVERABLE } from "./model-discovery.js";
 import { refresh as refreshModels, modelDiagnosis, prepareRecommendedModels, setup as setupModels, show as showModels } from "./models-command.js";
+import { removeManagedBlock, InstallManifest } from "./install-manifest.js";
 import { STACK_PACK_IDS, StackPackStore } from "./stack-packs.js";
 import { renderDoctorReport } from "./doctor-report.js";
 import { shortPath, renderRemainingItems, renderInstallReport } from "./install-report.js";
 
-// dashboard/dist is gitignored and built by `npm run dashboard:build` (prepack
-// in a published package). Missing, it is not skipped: the catalog built from
-// this list authorizes install and removal, so a silently shorter list would
-// strand installed files. Fail with the fix instead of readdir's ENOENT.
-async function dashboardDistributionFiles() {
-  if (!existsSync(path.join(DASHBOARD_DIR, "dist", "index.html"))) {
-    throw new Error(
-      `The dashboard is not built: ${path.join(DASHBOARD_DIR, "dist", "index.html")} is missing. ` +
-        "In a source checkout, run `npm run dashboard:build` first; in an installed package, reinstall canonkit.",
-    );
-  }
-  return [
-    "serve.js",
-    "package.json",
-    "execution-model.js",
-    "activity.html",
-    "THIRD_PARTY_NOTICES.md",
-    ...(await filesUnder(path.join(DASHBOARD_DIR, "dist"))).map((file) => path.join("dist", file)),
-  ];
-}
-
-/* ---------------------------------------------------------------- commands */
-
-const TARGETS = ["claude", "codex", "opencode", "copilot"];
 // What install wrote before OpenCode was a target, and still writes when no
 // flag or menu says otherwise. OpenCode is opt-in: writing its global
 // AGENTS.md also ends its fallback to ~/.claude/CLAUDE.md, which is not a
@@ -357,38 +327,6 @@ async function readProjectLocalSandbox(file) {
     // profile unknown; it must not authorize a new auto-approval default.
     return { settings: {}, known: false };
   }
-}
-
-const PROJECT_CORE_NAMES = ["archie", "bob", "gard", "perry", "pipe", "pixie", "quinn", "scott", "spencer", "virgo"];
-function scopedSecurityManifest(ctx, root, targets = ["claude", "codex"]) {
-  const codexEntries = PROJECT_CORE_NAMES.map((name) => ({
-    id: `project:file:.codex/agents/${name}.toml`,
-    root: "project",
-    relative: `.codex/agents/${name}.toml`,
-    kind: "file",
-    owners: ["codex"],
-    preserveModified: true,
-  }));
-  return new InstallManifest({
-    home: os.homedir(),
-    roots: { project: root },
-    catalog: [
-      {
-        id: "project:json:.claude/settings.json",
-        root: "project",
-        relative: ".claude/settings.json",
-        kind: "json",
-        owners: ["claude"],
-        undo: undoSecurity,
-        securityOwnership: projectSecurityOwnership,
-      },
-      ...codexEntries,
-    ],
-    stateDir: projectStateDir(os.homedir(), root),
-    targets,
-    dryRun: ctx.dryRun,
-    log: ctx.log,
-  });
 }
 
 async function prepareSecurity(ctx, targets, { wireHooks = false, projectInScope = true } = {}) {
@@ -3034,11 +2972,6 @@ function unsafeWriteRootMessage(tool, bad) {
   return `Refusing: ${plain(bad)} in this project is a symlink or not a directory, and ${tool.name} would write through it. Nothing was run.`;
 }
 
-// On WSL a Windows program on PATH would run through interop, as Windows code
-// with the project open: tool commands resolve from the Linux side only. One
-// value per command, spread into every resolve and run so they cannot disagree.
-const toolExec = () => ({ windowsRoots: readWindowsRoots() });
-
 function printMissing(tool, project, exec) {
   const inside = projectOnlyHit(tool.bin, { cwd: project });
   const windows = windowsOnlyHits(tool.bin, { cwd: project, ...exec });
@@ -3388,426 +3321,6 @@ async function toolCommand(ctx, [sub, ...names], flags, { harness, confirmAction
   console.error("Usage: canonkit tool add|remove <name> | canonkit tool list\n");
   console.error(usage());
   return 1;
-}
-
-/* ------------------------------------------------- git-ignore-sandbox-files */
-
-/**
- * Claude Code's sandbox (bubblewrap) creates 0-byte placeholder files in the
- * project root for the paths it write-protects. They show up as untracked and
- * can be committed by accident. `canonkit git-ignore-sandbox-files` is an opt-in that
- * lists the ones it actually sees, in a managed block of the repository's own
- * .git/info/exclude: never the committed .gitignore, never a Claude setting,
- * never core.excludesFile or a global ignore. It reduces noise in git status;
- * it protects nothing. A name that can become a real directory gets a
- * `!/dir/` pair, so a real directory stays visible.
- */
-const SANDBOX_MARKERS = ["# canonkit:sandbox-placeholders:start", "# canonkit:sandbox-placeholders:end"];
-const SANDBOX_PLACEHOLDERS = [
-  { name: ".bash_profile" },
-  { name: ".bashrc" },
-  { name: ".gitconfig" },
-  { name: ".gitmodules" },
-  { name: ".idea", dir: true },
-  { name: ".mcp.json" },
-  { name: ".profile" },
-  { name: ".ripgreprc" },
-  { name: ".zprofile" },
-  { name: ".zshrc" },
-  { name: ".claude/agents", dir: true },
-  { name: ".claude/commands", dir: true },
-  { name: ".claude/hooks", dir: true },
-  { name: ".claude/launch.json" },
-  { name: ".claude/loop.md" },
-  { name: ".claude/output-styles", dir: true },
-  { name: ".claude/routines", dir: true },
-  { name: ".claude/scheduled_tasks.json" },
-  { name: ".claude/settings.local.json" },
-  { name: ".claude/workflows", dir: true },
-];
-
-/**
- * git run from the validated root with the safe binary. Every GIT_* variable is
- * dropped (any case: Windows has `Git_Dir`), and a repository-local
- * core.fsmonitor / hooksPath is switched off on every call: ls-files and
- * check-ignore would otherwise run code the repository's own config names.
- * `keepHooksPath` omits only the hooksPath override, for the caller that must
- * read the repository's real core.hooksPath (the graphify hooks preflight);
- * fsmonitor stays off and the environment stays filtered.
- */
-function sandboxGit(
-  project,
-  { keepHooksPath = false, windowsRoots = readWindowsRoots(), resolve = resolveBin, run = runBin, env: sourceEnv = process.env } = {},
-) {
-  const exec = { windowsRoots };
-  const git = resolve("git", { cwd: project, ...exec });
-  if (!git) return null;
-  const env = Object.fromEntries(Object.entries(sourceEnv).filter(([k]) => !k.toUpperCase().startsWith("GIT_")));
-  const config = ["-c", "core.fsmonitor=false", ...(keepHooksPath ? [] : ["-c", "core.hooksPath=/dev/null"])];
-  return (args) => run(git, [...config, ...args], { cwd: project, capture: true, timeout: 30 * 1000, env, ...exec });
-}
-
-/**
- * Where the exclude file is, or why it cannot be used. `skip` is a reason that
- * is not an error (not the repository root, no repository): nothing is written
- * and the command still succeeds. `refuse` is a path that is not what git
- * reports as a plain file under a plain info/ directory.
- */
-async function sandboxExcludeTarget(project, gitRun) {
-  const top = gitRun(["rev-parse", "--show-toplevel"]);
-  if (top.status !== 0) return { skip: `${plain(project)} is not inside a git work tree (no repository, or a bare one); nothing was written.` };
-  const same = process.platform === "win32" ? (a, b) => a.toLowerCase() === b.toLowerCase() : (a, b) => a === b;
-  const root = realpathSync.native(path.resolve(top.stdout.trim()));
-  if (!same(root, project)) return { skip: `Run this from the repository root (${plain(root)}); nothing was written.` };
-  const gp = gitRun(["rev-parse", "--git-path", "info/exclude"]);
-  if (gp.status !== 0 || !gp.stdout.trim())
-    return { refuse: `git rev-parse --git-path info/exclude failed: ${plain(gp.stderr.trim() || gp.error || "no output")}` };
-  const reported = path.resolve(project, gp.stdout.trim());
-  if (path.basename(reported) !== "exclude" || path.basename(path.dirname(reported)) !== "info")
-    return { refuse: `git reported an unexpected exclude path (${plain(reported)}); nothing was written.` };
-  let gitDir;
-  try {
-    gitDir = realpathSync.native(path.dirname(path.dirname(reported)));
-  } catch {
-    return { refuse: `The git directory for ${plain(reported)} is not readable; nothing was written.` };
-  }
-  const info = path.join(gitDir, "info");
-  const file = path.join(info, "exclude");
-  for (const [p, want] of [
-    [info, "directory"],
-    [file, "file"],
-  ]) {
-    let st;
-    try {
-      st = await lstat(p);
-    } catch (err) {
-      if (err.code === "ENOENT") continue;
-      throw err;
-    }
-    if (st.isSymbolicLink() || !(want === "directory" ? st.isDirectory() : st.isFile())) {
-      return { refuse: `${plain(p)} is a symbolic link or not a regular ${want}; canonkit does not write through it. Nothing was written.` };
-    }
-  }
-  // A linked worktree's git dir differs from the common dir that holds info/exclude;
-  // a submodule has a .git file too but its git dir is its own.
-  let where = "";
-  try {
-    if (!(await lstat(path.join(project, ".git"))).isDirectory()) {
-      const dirs = gitRun(["rev-parse", "--git-dir", "--git-common-dir"])
-        .stdout.split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean);
-      const [own, common] = dirs.map((d) => realpathSync.native(path.resolve(project, d)));
-      where = dirs.length === 2 && own !== common ? "worktree" : "submodule";
-    }
-  } catch {
-    /* reported by git already */
-  }
-  return { file, where };
-}
-
-/**
- * The candidates present now: a regular file (lstat, so never a symlink or a
- * directory) of size 0, under a real directory, that git does not track.
- * Content never qualifies a name, and neither does "some 0-byte file".
- */
-async function observeSandboxPlaceholders(project, gitRun) {
-  const found = [];
-  for (const c of SANDBOX_PLACEHOLDERS) {
-    const parts = c.name.split("/");
-    try {
-      if (parts.length > 1 && !(await lstat(path.join(project, parts[0]))).isDirectory()) continue;
-      const st = await lstat(path.join(project, ...parts));
-      if (!st.isFile() || st.size !== 0) continue;
-    } catch {
-      continue;
-    }
-    const tracked = gitRun(["ls-files", "--", c.name]);
-    if (tracked.status !== 0) throw new Error(`git ls-files failed: ${plain(tracked.stderr.trim() || tracked.error || "")}`);
-    if (!tracked.stdout.trim()) found.push(c);
-  }
-  return found;
-}
-
-const sandboxLines = (c) => (c.dir ? [`/${c.name}`, `!/${c.name}/`] : [`/${c.name}`]);
-
-/** Names a line of the file addresses, whatever its form: `x`, `/x`, `!/x`, `/x/`. */
-function addressedNames(text) {
-  const out = new Set();
-  for (const raw of toLf(text).split("\n")) {
-    const line = raw.replace(/\s+$/, "");
-    if (!line || line.startsWith("#")) continue;
-    out.add(line.replace(/^!/, "").replace(/^\//, "").replace(/\/$/, ""));
-  }
-  return out;
-}
-
-/** The file's text with the block, and the block itself, or an error when the markers are not a clean pair. */
-function splitSandboxBlock(raw) {
-  try {
-    const { bytes, block } = removeManagedBlock(Buffer.from(raw ?? ""), SANDBOX_MARKERS);
-    return { outside: bytes.toString("utf8"), block: block === null ? null : toLf(block.toString("utf8")) };
-  } catch {
-    return { broken: true };
-  }
-}
-
-/** Remove exactly the block, its line ending, and the one blank line appending put before it. */
-function dropSandboxBlock(raw) {
-  const [start, end] = SANDBOX_MARKERS;
-  const s = raw.indexOf(start);
-  const e = raw.indexOf(end) + end.length;
-  let before = raw.slice(0, s);
-  let after = raw.slice(e).replace(/^\r?\n/, "");
-  if (!after && /\r?\n\r?\n$/.test(before)) before = before.replace(/\r?\n$/, "");
-  return before + after;
-}
-
-async function readExclude(file) {
-  try {
-    return await readFile(file, "utf8");
-  } catch (err) {
-    if (err.code === "ENOENT") return null;
-    throw err;
-  }
-}
-
-async function gitIgnoreSandboxFiles(ctx, { remove = false } = {}) {
-  const project = realpathSync.native(process.cwd());
-  const gitRun = sandboxGit(project);
-  if (!gitRun) {
-    const windows = windowsOnlyHits("git", { cwd: project, ...toolExec() });
-    ctx.log(
-      `git is not on PATH${windows.length ? " (a Windows copy is available, but is not run through WSL interop)" : " (or only inside the project)"}; nothing was written.`,
-    );
-    return 0;
-  }
-  const target = await sandboxExcludeTarget(project, gitRun);
-  if (target.skip) {
-    ctx.log(target.skip);
-    return 0;
-  }
-  if (target.refuse) {
-    console.error(target.refuse);
-    return 1;
-  }
-  const { file, where } = target;
-  const raw = await readExclude(file);
-  const parts = splitSandboxBlock(raw);
-  if (parts.broken) {
-    console.error(
-      `The canonkit sandbox-placeholders markers in ${plain(file)} are missing one end, duplicated or altered; nothing was changed. Fix or delete those marker lines by hand.`,
-    );
-    return 1;
-  }
-  if (!remove && (await anyNullPlaceholder(SANDBOX_PLACEHOLDERS.map((c) => path.join(project, ...c.name.split("/")))))) {
-    console.error(
-      "Inside the Claude Code sandbox, git-ignore-sandbox-files changed nothing and left any existing block as it is. Run it from your own terminal; --remove still works here.",
-    );
-    return 0;
-  }
-  ctx.log(
-    `Exclude file: ${plain(file)}${where === "worktree" ? " (shared by the main repository and its worktrees)" : where === "submodule" ? " (this submodule's own exclude file)" : ""}`,
-  );
-
-  if (remove) {
-    if (parts.block === null) {
-      ctx.log("No sandbox-placeholders block there; nothing to remove.");
-      return 0;
-    }
-    await ctx.writeAtomic(file, dropSandboxBlock(raw));
-    ctx.log(`${ctx.dryRun ? "Would remove" : "Removed"} the sandbox-placeholders block (only the lines between its markers).`);
-    return 0;
-  }
-
-  const observed = await observeSandboxPlaceholders(project, gitRun);
-  const outside = addressedNames(parts.outside);
-  const mine = observed.filter((c) => !outside.has(c.name));
-  const skipped = observed.filter((c) => outside.has(c.name)).map((c) => c.name);
-
-  let body = null;
-  if (mine.length) {
-    body = [
-      "# 0-byte placeholders left by the Claude Code sandbox; reduces noise in git status.",
-      "# Managed by canonkit git-ignore-sandbox-files (re-run it to reconcile, or use --remove).",
-      ...mine.flatMap(sandboxLines),
-    ].join("\n");
-  }
-  let text;
-  if (body === null) text = parts.block === null ? (raw ?? "") : dropSandboxBlock(raw);
-  else text = replaceProjectBlock(raw ?? "", SANDBOX_MARKERS, body).text;
-
-  if (skipped.length) ctx.log(`Skipped, already addressed by a line outside the block (yours win): ${skipped.join(", ")}`);
-  if (mine.length) ctx.log(`Hiding ${mine.length} placeholder${mine.length === 1 ? "" : "s"}: ${mine.map((c) => c.name).join(", ")}`);
-  else if (skipped.length)
-    ctx.log(
-      `All ${skipped.length} placeholder${skipped.length === 1 ? "" : "s"} found ${skipped.length === 1 ? "is" : "are"} already addressed by your own exclude lines; nothing to add.`,
-    );
-  else ctx.log("No 0-byte untracked sandbox placeholders to hide.");
-  if (observed.length)
-    ctx.log(
-      'The files stay on disk by design: the sandbox recreates them, so deleting them does not stick. To hide them in your editor too, see "Sandbox placeholders, per clone" in canonkit\'s docs/install.md.',
-    );
-  if (text === (raw ?? "")) ctx.log("already current: exclude file");
-  else {
-    await ctx.writeAtomic(file, text);
-    ctx.log(
-      mine.length
-        ? `${ctx.dryRun ? "Would write" : "Wrote"} the sandbox-placeholders block.`
-        : `${ctx.dryRun ? "Would remove" : "Removed"} the sandbox-placeholders block: nothing left to hide.`,
-    );
-  }
-  ctx.log("Note: this only hides these paths from git status, by path; it reduces noise and protects nothing. Files git already tracks stay tracked.");
-  ctx.log(
-    "If you later put real content in one of the file names (.mcp.json, .claude/settings.local.json, ...), it stays hidden until you run `canonkit git-ignore-sandbox-files` again (reconcile) or `canonkit git-ignore-sandbox-files --remove`.",
-  );
-  return 0;
-}
-
-/**
- * Doctor, read-only: placeholders present and not excluded, and names the block
- * hides that now hold content. Decided from the disk; nothing found, no row.
- */
-async function sandboxPlaceholderDiagnosis() {
-  const rows = [];
-  try {
-    const project = realpathSync.native(process.cwd());
-    const gitRun = sandboxGit(project);
-    if (!gitRun) return rows;
-    const target = await sandboxExcludeTarget(project, gitRun);
-    if (!target.file) return rows;
-    const observed = await observeSandboxPlaceholders(project, gitRun);
-    if (observed.length) {
-      const ignored = gitRun(["check-ignore", "--", ...observed.map((c) => c.name)]);
-      const hidden = new Set(
-        ignored.status === 0
-          ? ignored.stdout
-              .split("\n")
-              .map((l) => l.trim())
-              .filter(Boolean)
-          : [],
-      );
-      const open = observed.filter((c) => !hidden.has(c.name)).map((c) => c.name);
-      if (open.length)
-        rows.push({
-          status: "WARN",
-          check: "sandbox placeholders",
-          detail: `0-byte untracked files the Claude Code sandbox leaves show in git status and can be committed by accident (${open.join(", ")}); to hide them from git status here, run: canonkit git-ignore-sandbox-files`,
-          more: [],
-          scope: "project",
-        });
-    }
-    const { block } = splitSandboxBlock(await readExclude(target.file));
-    if (block) {
-      const listed = new Set(addressedNames(block));
-      const withContent = [];
-      for (const c of SANDBOX_PLACEHOLDERS.filter((x) => listed.has(x.name))) {
-        let st;
-        try {
-          st = await lstat(path.join(project, ...c.name.split("/")));
-        } catch {
-          continue;
-        }
-        // Inside the sandbox the file reads as /dev/null (1:3): still a placeholder, not content.
-        if (isNullDeviceStat(st)) continue;
-        // Still a placeholder only as a 0-byte regular file (or, for the names that can be one, a real directory).
-        const placeholder = (st.isFile() && st.size === 0) || (c.dir && st.isDirectory());
-        if (st.isSymbolicLink() || !placeholder) withContent.push(c.name);
-      }
-      if (withContent.length)
-        rows.push({
-          status: "WARN",
-          check: "sandbox placeholders",
-          detail: `hidden from git status by canonkit's block in ${plain(target.file)} but now have content or are no longer an empty file: ${withContent.join(", ")}; re-run canonkit git-ignore-sandbox-files to reconcile, or canonkit git-ignore-sandbox-files --remove`,
-          more: [],
-          scope: "project",
-        });
-    }
-  } catch {
-    /* a read-only check never fails doctor */
-  }
-  return rows;
-}
-
-/* -------------------------------------------------------------------- main */
-
-// Only this catalog authorizes global destinations. A path found in a manifest
-// is checked against it, never used as authority to read, write or delete.
-// Before retiring a distributed artifact, retain its descriptor here (including
-// owners/markers/undo). Old receipts must remain readable; never learn a path
-// from the manifest to compensate for a removed package file.
-const RETIRED_GLOBAL_ARTIFACTS = [
-  // Pre-build dashboard versions installed dashboard/index.html. Keep its
-  // descriptor so existing manifests remain valid; the running server now
-  // serves the compiled dist/index.html, and this legacy copy is left intact.
-  {
-    id: "claude:file:canonkit-dashboard/index.html",
-    root: "claude",
-    relative: "canonkit-dashboard/index.html",
-    kind: "file",
-    owners: ["claude"],
-    public: true,
-  },
-];
-async function installCatalog(agents) {
-  const roots = {
-    home: path.resolve(os.homedir()),
-    claude: claudeHome(),
-    codex: codexHome(),
-    opencode: path.resolve(opencodeDir()),
-    copilot: copilotHome(),
-    skills: path.join(os.homedir(), ".agents", "skills"),
-  };
-  const catalog = [];
-  const add = (root, relative, kind, owners, extra = {}) => {
-    relative = relative.split(path.sep).join("/");
-    catalog.push({ id: `${root}:${kind}:${relative}`, root, relative, kind, owners, public: kind === "file", ...extra });
-  };
-  for (const harness of TARGETS) {
-    const suffix = { claude: "md", codex: "toml", opencode: "md", copilot: "agent.md" }[harness];
-    for (const agent of core(agents)) add(harness, `agents/${agent.name}.${suffix}`, "file", [harness]);
-    for (const file of HOOK_FILES[harness] ?? []) add(harness, `${harness === "claude" ? "hooks" : "canonkit"}/${file}`, "file", [harness]);
-  }
-  add("opencode", OPENCODE_PLUGIN.to, "file", ["opencode"], { plugin: true });
-  add("claude", "hooks/meu-time-hook.js", "file", ["claude"]);
-  for (const file of await dashboardDistributionFiles()) add("claude", `canonkit-dashboard/${file}`, "file", ["claude"]);
-  for (const name of (await readdir(SKILLS_DIR, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name)) {
-    if (!existsSync(path.join(SKILLS_DIR, name, "SKILL.md"))) continue;
-    for (const file of await filesUnder(path.join(SKILLS_DIR, name))) {
-      add("claude", `skills/${name}/${file}`, "file", ["claude"]);
-      add("skills", `${name}/${file}`, "file", ["codex", "opencode"]);
-      add("copilot", `skills/${name}/${file}`, "file", ["copilot"]);
-    }
-  }
-  add("home", "AGENTS.md", "block", TARGETS, { markers: ROSTER });
-  for (const [harness, file, markers] of [
-    ["claude", "CLAUDE.md", ROUTING],
-    ["codex", "AGENTS.md", CODEX],
-    ["opencode", "AGENTS.md", OPENCODE],
-  ]) {
-    add(harness, file, "block", [harness], { markers });
-  }
-  add("claude", "settings.json", "json", ["claude"], {
-    securityOwnership: networkSecurityOwnership,
-    undo: (before, after, current, entry) => undoNetworkSecurity(before, after, unwireTrackedHooks(before, after, current, "claude"), entry),
-  });
-  add("codex", "hooks.json", "json", ["codex"], { undo: (before, after, current) => unwireTrackedHooks(before, after, current, "codex") });
-  add("opencode", "opencode.json", "json", ["opencode"], { undo: unwireTrackedPermissions });
-  for (const entry of RETIRED_GLOBAL_ARTIFACTS) {
-    if (!catalog.some((current) => current.id === entry.id)) catalog.push(entry);
-  }
-  return { roots, catalog };
-}
-
-async function globalManifest(ctx, targets) {
-  return new InstallManifest({
-    home: os.homedir(),
-    ...(await installCatalog(await readAgents())),
-    targets,
-    dryRun: ctx.dryRun,
-    log: ctx.log,
-    onChange: ctx.onChange,
-  });
 }
 
 async function trackedGlobal(ctx, targets, action) {

@@ -1,7 +1,7 @@
 {
   "bin/cli.js": {
     "complexity": {
-      "count": 21
+      "count": 19
     }
   },
   "bin/exec.js": {
@@ -27,6 +27,11 @@
   "bin/models-command.js": {
     "complexity": {
       "count": 7
+    }
+  },
+  "bin/sandbox-files.js": {
+    "complexity": {
+      "count": 2
     }
   },
   "bin/security.js": {
