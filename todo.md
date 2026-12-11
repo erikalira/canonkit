@@ -115,7 +115,7 @@ Earlier items:
   migrations, as its own change with Gard and Pipe
   ([handoff](docs/plans/ecc-skills-knowledge-groups-handoff.md), item 2).
 
-- [x] **Allow rules for the OpenSpec skills** (decided 2026-11-16, target the
+- [ ] **Allow rules for the OpenSpec skills** (decided 2026-11-16, target the
   next release, not 3.2.1). When `canonkit tool add openspec` sets up Claude,
   write `Skill(<name>)` allow rules with exact names for the five skills
   (`openspec-propose`, `-apply-change`, `-archive-change`, `-explore`,
@@ -127,6 +127,7 @@ Earlier items:
   receipt so `uninstall` removes the rules and `doctor` does not count them as
   `saved-approvals` (bin/security.js:617); update the README and
   `docs/install.md`. MEDIUM: implementation by Bob, review by Gard.
+  - Implemented and reverted on 2026-12-11 by user decision: all five skills declare `allowed-tools: Bash(openspec:*)`, so the rules would let openspec commands run unprompted.
 
 - [ ] **Trim subagent startup context** (discussed
   2026-11-17). `access` cut the tool-schema share; what is left is the agent

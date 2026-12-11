@@ -7,7 +7,6 @@ import { TOOLS_DIR, PACKAGE_ROOT, PROJECT_TOOLS, plain } from "./paths.js";
 import { readOwned, readProjectBlock, readProjectAgents, replaceProjectBlock, readRegularText, toLf, esc } from "./managed-files.js";
 import { sandboxGit, toolExec } from "./sandbox-files.js";
 import { shortPath } from "./install-report.js";
-import { claudeSkillRules, readToolSettings, addSkillRules, removeSkillRules } from "./tool-rules.js";
 
 /**
  * Optional third-party tools a project can turn on: `canonkit tool add <name>`.
@@ -80,7 +79,7 @@ function parseTool(file, text) {
     }
   }
 
-  const lists = ["install", "setup", "touches", "notes", "undo", "env", "gitignore", "harness", "claudeskills"];
+  const lists = ["install", "setup", "touches", "notes", "undo", "env", "gitignore", "harness"];
   for (const key of lists) {
     if (front[key] !== undefined && !Array.isArray(front[key])) throw new Error(`${where}: ${key} must be a list`);
   }
@@ -160,8 +159,6 @@ function parseTool(file, text) {
       throw new Error(`${where}: gitignore pattern ${JSON.stringify(p)} is not a plain relative path`);
     }
   }
-  // Skills the setup generates for Claude Code; each becomes an exact Skill(name) allow rule.
-  if ((front.claudeskills ?? []).some((skill) => !/^[a-z0-9][a-z0-9-]*$/.test(skill))) throw new Error(`${where}: claudeskills must be plain skill names`);
   if (!rules.length || rules.length > 3) throw new Error(`${where}: the block takes 1 to 3 rule lines, found ${rules.length}`);
   if (rules.some((l) => l.includes(front.pin))) throw new Error(`${where}: the pin lives only in the frontmatter`);
 
@@ -180,7 +177,6 @@ function parseTool(file, text) {
     undo: front.undo ?? [],
     env: Object.fromEntries((front.env ?? []).map((kv) => kv.split(/=(.*)/s).slice(0, 2))),
     gitignore: front.gitignore ?? [],
-    claudeSkills: front.claudeskills ?? [],
     rules,
   };
 }
@@ -685,8 +681,6 @@ async function toolPreflight(ctx, name, { yes, withGitHooks, given, prompt, inte
     console.error(`${err.message} Nothing was run.`);
     return null;
   }
-  const skillRules = claudeSkillRules(tool, choice?.keys);
-  if (skillRules.length && !(await settingsAcceptRules(project))) return null;
   const base = choice ? composeSetup(tool.setupTemplate, choice.keys) : tool.setup;
   const setup = withGitHooks ? [["hook", "install"], ...base] : base;
 
@@ -702,30 +696,14 @@ async function toolPreflight(ctx, name, { yes, withGitHooks, given, prompt, inte
       }
     }
   }
-  return { name, tools, tool, project, exec, abs, choice, setup, version, hooks, withGitHooks, skillRules };
+  return { name, tools, tool, project, exec, abs, choice, setup, version, hooks, withGitHooks };
 }
-
-/** Before anything runs: settings that cannot be rewritten safely are found now, not after the tool wrote. */
-async function settingsAcceptRules(project) {
-  try {
-    await readToolSettings(project);
-    return true;
-  } catch (err) {
-    console.error(`Refusing: cannot add skill allow rules to .claude/settings.json (${err.message}). Nothing was run.`);
-    return false;
-  }
-}
-
-// What a Skill rule opens is not only the invoke prompt: Claude Code grants the skill's own allowed-tools.
-const SKILL_RULE_EFFECT =
-  "each lets Claude Code start that skill without asking, and the skill's own allowed-tools then apply (OpenSpec 1.14.0: Bash(openspec:*))";
 
 /** What canonkit would write for a tool, from its registry entry and the harnesses chosen. */
 function toolWriteTargets(tool, keys) {
   const targets = [...tool.touches, ...keys.map((k) => tool.harness.touches[k])]
     .map((item) => /^(\.\/[A-Za-z0-9_./*-]+|\.?[A-Za-z0-9_-]+\/)/.exec(item)?.[1])
     .filter((item, index, all) => item && all.indexOf(item) === index);
-  if (claudeSkillRules(tool, keys).length) targets.push(".claude/settings.json");
   if (tool.gitignore.length) targets.push(".gitignore");
   targets.push("AGENTS.md");
   return targets;
@@ -795,7 +773,6 @@ function describeTool(plan, { log, dryRun, compactInstall }) {
   const touches = choice ? [...tool.touches, ...choice.keys.map((k) => tool.harness.touches[k]), ...harnessStaticTouches(tool)] : tool.touches;
   touches.forEach((t, i) => log(`  ${i ? "        " : "touches:"} ${t}`));
   if (tool.gitignore.length) log(`  then:    .gitignore — canonkit's ${tool.name} block (${tool.gitignore.join(" ")}), unless it already has rules for them`);
-  if (plan.skillRules.length) log(`  then:    .claude/settings.json — allow rules ${plan.skillRules.join(", ")}; ${SKILL_RULE_EFFECT}`);
   log("  then:    AGENTS.md — canonkit's tools block, written last and only if setup succeeds");
   for (const [k, v] of Object.entries(tool.env)) log(`  env:     ${k}=${v}`);
   for (const n of tool.notes) log(`  note:    ${n}`);
@@ -804,25 +781,22 @@ function describeTool(plan, { log, dryRun, compactInstall }) {
 
 // Inside `install`'s compact report the long preflight is silent: this is what
 // is shown instead, before the confirmation.
-function describeCompact(ctx, { name, tool, project, abs, choice, setup, version, skillRules }, warnings) {
+function describeCompact(ctx, { name, tool, project, abs, choice, setup, version }, warnings) {
   const title = toolTitle(name);
   const commandLines = setup.map((args) => display(abs, args));
-  const allows = skillRules.length ? `${skillRules.join(", ")}; ${SKILL_RULE_EFFECT}` : "";
   if (ctx.dryRun) {
-    ctx.log(`TOOL_SETUP_WOULD: ${title} in ${shortPath(project)}: ${commandLines.join("; ")}${allows ? `; would add allow rules ${allows}` : ""}`);
+    ctx.log(`TOOL_SETUP_WOULD: ${title} in ${shortPath(project)}: ${commandLines.join("; ")}`);
     return;
   }
   console.log(`\n${title} setup`);
   console.log(`  Project: ${shortPath(project)}`);
   console.log(`  Command: ${commandLines.join("; ")}`);
   console.log(`  Writes:  ${toolWriteTargets(tool, choice?.keys ?? []).join(", ")}`);
-  if (allows) console.log(`  Allows:  ${allows}`);
   if (version !== tool.pin) console.log(`  Version: ${version ?? "unknown"} (pinned ${tool.pin})`);
   for (const warning of warnings) console.log(`  Warning: ${warning}`);
 }
 
-function previewToolWrites({ name, tools, tool, project, skillRules }, log) {
-  if (skillRules.length) log(`would add to .claude/settings.json permissions.allow, where missing: ${skillRules.join(", ")}`);
+function previewToolWrites({ name, tools, tool, project }, log) {
   const active = activeTools(readProjectAgents(project), tools);
   const ignore = gitignorePlan(project, tool);
   if (ignore?.own) log(".gitignore already has its own rules for them; would leave it as is");
@@ -867,7 +841,7 @@ function runToolSetup(ctx, { name, tool, project, exec, abs, setup }, { log, com
 }
 
 /** After a setup that succeeded: what it left behind, then canonkit's own writes. */
-async function recordTool(ctx, { name, tools, tool, project, hooks, withGitHooks, skillRules }, claudeBefore) {
+async function recordTool(ctx, { name, tools, tool, project, hooks, withGitHooks }, claudeBefore) {
   if (hooks && withGitHooks) {
     const problems = graphifyHooksProblems(hooks);
     if (problems.length) loud(["graphify's hooks are not what canonkit expected — check before committing:", ...problems]);
@@ -883,12 +857,6 @@ async function recordTool(ctx, { name, tools, tool, project, hooks, withGitHooks
   } catch (err) {
     if (err.code !== "ENOTREG") throw err;
     console.error(`${err.message} The setup above already ran.`);
-    return false;
-  }
-  try {
-    await addSkillRules(ctx, project, name, skillRules);
-  } catch (err) {
-    console.error(`Skill allow rules were not written (${err.message}). The setup above already ran; fix this and run tool add ${name} again.`);
     return false;
   }
   return true;
@@ -969,8 +937,7 @@ async function toolRemove(ctx, name) {
   try {
     active = activeTools(readProjectAgents(project), tools);
     if (!active.has(name)) {
-      // The block may be gone by hand, or a removal below failed last time: recorded rules still go.
-      if (!(await removeSkillRules(ctx, project, name))) ctx.log(`Not active in this project: ${name}`);
+      ctx.log(`Not active in this project: ${name}`);
       return 0;
     }
     active.delete(name);
@@ -978,12 +945,6 @@ async function toolRemove(ctx, name) {
   } catch (err) {
     if (err.code !== "ENOTREG") throw err;
     console.error(`${err.message} Nothing was changed.`);
-    return 1;
-  }
-  try {
-    await removeSkillRules(ctx, project, name);
-  } catch (err) {
-    console.error(`Skill allow rules were not removed (${err.message}). Fix this and run tool remove ${name} again.`);
     return 1;
   }
 

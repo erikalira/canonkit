@@ -56,8 +56,6 @@ import { readChoices, userConfigPath } from "./model-config.js";
 import { modelDiagnosis } from "./models-command.js";
 import { renderDoctorReport } from "./doctor-report.js";
 import { sandboxPlaceholderDiagnosis } from "./sandbox-files.js";
-import { readTools } from "./tools.js";
-import { claudeSkillRules, recordedSkillRules } from "./tool-rules.js";
 
 /* ---------------------------------------------------------------- security */
 
@@ -117,21 +115,9 @@ async function ownedAllowReadItems() {
   return [];
 }
 
-// Skill rules a tool setup added (per the project receipt), limited to names the tool registry can produce.
-async function ownedProjectAllowRules(root) {
-  if (!root) return [];
-  try {
-    const producible = new Set([...(await readTools()).values()].flatMap((tool) => claudeSkillRules(tool, ["claude"])));
-    return (await recordedSkillRules(root)).filter((rule) => producible.has(rule));
-  } catch {
-    return []; // an unreadable receipt silences nothing
-  }
-}
-
-async function checkClaudeControls({ add, evidence, sources, root }) {
+async function checkClaudeControls({ add, evidence, sources }) {
   const ownedAllowRead = await ownedAllowReadItems();
-  const ownedProjectAllow = await ownedProjectAllowRules(root);
-  for (const detail of assessClaude(sources, evidence, { ownedAllowRead, ownedProjectAllow }))
+  for (const detail of assessClaude(sources, evidence, { ownedAllowRead }))
     add(detail.status, `security claude ${detail.control}`, `${detail.coverage}: ${detail.detail}`);
   const profile =
     evidence.platform === "win32"

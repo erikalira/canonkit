@@ -13,12 +13,6 @@ harness:
   - opencode: .opencode/skills/openspec-*, .opencode/commands/opsx-*.md
   - github-copilot: .github/skills/openspec-*, .github/prompts/opsx-*.prompt.md (usually committed; shared with the team)
 defaultharness: claude,codex
-claudeskills:
-  - openspec-propose
-  - openspec-apply-change
-  - openspec-archive-change
-  - openspec-explore
-  - openspec-sync-specs
 touches:
   - openspec/ (config.yaml, specs/, changes/archive/)
   - openspec's own user config ($XDG_CONFIG_HOME/openspec/config.json; %APPDATA% on Windows): not written by a first init; a re-run in an already initialized project writes it

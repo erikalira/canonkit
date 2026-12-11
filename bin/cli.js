@@ -85,7 +85,6 @@ import {
   parseTool,
   gitHooksPreflight,
 } from "./tools.js";
-import { removeAllSkillRules } from "./tool-rules.js";
 import { toolExec, gitIgnoreSandboxFiles, sandboxGit } from "./sandbox-files.js";
 import {
   optionalBytes,
@@ -1860,15 +1859,12 @@ async function uninstallProject(ctx) {
   const manifest = scopedSecurityManifest(ctx, root);
   try {
     if (await manifest.load()) ctx.log(`Project (${root}): reversing tracked project security and Codex core shadows`);
-    // Tool allow rules first: the security undo then works on the settings without them.
-    const retained = await removeAllSkillRules(ctx, manifest, root);
-    const status = await manifest.uninstall({
+    return await manifest.uninstall({
       messages: {
         missing: "No project install manifest for this project: nothing was removed.",
         kept: "Kept: backups and everything at user level (canonkit uninstall removes it).",
       },
     });
-    return status || retained;
   } finally {
     await manifest.close();
   }

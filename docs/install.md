@@ -64,9 +64,6 @@ item flags without a valid target fail before any writes.
 When OpenSpec is selected from the project tool menu, it uses the same harness
 targets selected at the start of install; install does not ask that choice a
 second time. `canonkit tool add openspec` still offers its own harness choice.
-With Claude Code among them, OpenSpec setup also adds five exact
-[skill allow rules](tools.md#openspec-skill-allow-rules-claude-code) to the
-project's `.claude/settings.json`.
 
 For Claude Code and Codex, the next screen shows the recommended model and
 security changes, including `=`, `->`, `+` and `!` markers. Choose the
@@ -719,9 +716,7 @@ npx canonkit uninstall --project --dry-run
 npx canonkit uninstall --project
 ```
 
-Project-only removal also takes out the
-[OpenSpec skill allow rules](tools.md#openspec-skill-allow-rules-claude-code) that
-canonkit added. It leaves user-level distribution, the user-scoped network lock
+Project-only removal leaves user-level distribution, the user-scoped network lock
 and other projects alone. Edited Codex core files and preexisting
 same-name agents stay in the project.
 A user-level uninstall does not enumerate or modify project policies.
@@ -1523,7 +1518,7 @@ canonkit installs skills now.
 npx canonkit uninstall --dry-run       # preview all recorded harnesses
 npx canonkit uninstall --codex         # only the recorded Codex installation
 npx canonkit uninstall                # all recorded harnesses; no install defaults/menu
-npx canonkit uninstall --project       # only current-project security settings and tool allow rules
+npx canonkit uninstall --project       # only current-project security settings
 ```
 
 The first three commands operate on user-level distribution only. `--project` is a

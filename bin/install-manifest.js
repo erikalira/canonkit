@@ -37,14 +37,12 @@ import { setTimeout as delay } from "node:timers/promises";
  * @property {Record<string, any>} [securityChanges]
  */
 /** @typedef {{ id: string, beforeHash: string | null, afterHash: string | null, entry: ManifestEntry | null }} PendingOperation */
-/** @typedef {{ rules: string[], createdFile: boolean, createdPermissions: boolean, createdAllow: boolean }} ToolRuleRecord */
 /**
  * @typedef {object} InstallManifestData The schema-1 receipt on disk.
  * @property {number} schemaVersion
  * @property {Record<string, string>} roots
  * @property {Record<string, ManifestEntry>} entries
  * @property {PendingOperation | null} pending
- * @property {Record<string, ToolRuleRecord>} [toolRules]
  */
 /**
  * @typedef {object} InstallManifestOptions
@@ -227,16 +225,6 @@ async function atomic(file, bytes, { keepMode = false, privateParent = false, pu
   }
 }
 
-// A receipt is data on disk: only exact Skill(...) rules can ever be removed on its word.
-function validateToolRules(toolRules = {}) {
-  const valid = (/** @type {any} */ record) =>
-    Array.isArray(record?.rules) &&
-    record.rules.every((/** @type {unknown} */ rule) => typeof rule === "string" && /^Skill\([a-z0-9][a-z0-9-]*\)$/.test(rule)) &&
-    ["createdFile", "createdPermissions", "createdAllow"].every((key) => typeof record[key] === "boolean");
-  if (typeof toolRules !== "object" || toolRules === null || Array.isArray(toolRules) || !Object.values(toolRules).every(valid))
-    throw new Error("Invalid tool rule ownership; nothing was changed");
-}
-
 /**
  * The CLI builds this catalog from its own shipped file lists, never from disk
  * paths supplied by a manifest. The manifest is evidence, not write authority.
@@ -343,7 +331,6 @@ export class InstallManifest {
         throw new Error("Invalid install manifest root; nothing was changed");
       }
     }
-    validateToolRules(data.toolRules);
     return data;
   }
 
@@ -615,47 +602,6 @@ export class InstallManifest {
         await this.save();
       }
     } else await this.commit(spec, before, after, entry);
-  }
-
-  /**
-   * Writes a tracked settings file for the allow rules of a project tool. Their
-   * ownership is kept apart from `entries`, whose snapshots and undo belong to
-   * the security settings. A null `record` forgets the tool; a null `after`
-   * removes the file. Ownership is recorded before adding and forgotten after
-   * removing, so an interruption never leaves a rule canonkit cannot remove.
-   *
-   * @param {string} tool
-   * @param {string} file
-   * @param {Buffer | null} before
-   * @param {Buffer | null} after
-   * @param {ToolRuleRecord | null} record
-   */
-  async writeToolRules(tool, file, before, after, record) {
-    await this.start();
-    const spec = this.byPath.get(path.resolve(file));
-    if (!spec) throw new Error(`Untracked tool rule write refused: ${file}`);
-    const target = this.target(spec);
-    await regularPath(target);
-    if (digest(await read(target)) !== digest(before)) throw new Error(`Concurrent edit detected: ${target}`);
-    const remember = async (/** @type {ToolRuleRecord | null | undefined} */ value) => {
-      const rest = { ...this.data.toolRules };
-      if (value) rest[tool] = value;
-      else delete rest[tool];
-      this.data.toolRules = rest;
-      await this.save();
-    };
-    const previous = this.data.toolRules?.[tool];
-    if (record) await remember(record);
-    try {
-      if (digest(after) !== digest(before)) {
-        if (after === null) await unlink(target);
-        else await atomic(target, after, { keepMode: true, publicContent: true });
-      }
-    } catch (err) {
-      if (record) await remember(previous);
-      throw err;
-    }
-    if (!record) await remember(null);
   }
 
   /** @param {string} file */

@@ -1111,10 +1111,9 @@ export const undoNetworkSecurity = (
 /**
  * @param {unknown} data
  * @param {string} [original] The text being replaced; its BOM and line endings are kept.
- * @param {number | string} [indent]
  */
-export function serializeSecurity(data, original = "", indent = 2) {
-  const text = JSON.stringify(data, null, indent) + "\n";
+export function serializeSecurity(data, original = "") {
+  const text = JSON.stringify(data, null, 2) + "\n";
   return Buffer.from((original.startsWith("\uFEFF") ? "\uFEFF" : "") + (original.includes("\r\n") ? text.replace(/\n/g, "\r\n") : text));
 }
 
@@ -1172,19 +1171,14 @@ function redundantBashApprovals(sources, sandbox, environment) {
   });
 }
 
-// One copy of each rule canonkit added is not a saved approval; a duplicate or any other rule is.
-const savedApprovals = (/** @type {string[]} */ allow, /** @type {string[]} */ owned) =>
-  allow.filter((rule, index) => !owned.includes(rule) || allow.indexOf(rule) !== index);
-
 // `ownedAllowRead`: allowRead items the user-settings receipt says canonkit appended; they are not
 // "explicit outside exceptions" worth a review warning, user-added entries still are.
-// `ownedProjectAllow`: the same for allow rules the project receipt says a tool setup added.
 /**
  * @param {SettingsSource[]} sources
  * @param {Environment} environment
- * @param {{ ownedAllowRead?: string[], ownedProjectAllow?: string[] }} [options]
+ * @param {{ ownedAllowRead?: string[] }} [options]
  */
-export function assessClaude(sources, environment, { ownedAllowRead = [], ownedProjectAllow = [] } = {}) {
+export function assessClaude(sources, environment, { ownedAllowRead = [] } = {}) {
   const /** @type {Finding[]} */ details = [],
     add = (/** @type {string} */ status, /** @type {string} */ control, /** @type {string} */ coverage, /** @type {string} */ detail) =>
       details.push({ status, control, coverage, detail });
@@ -1216,8 +1210,7 @@ export function assessClaude(sources, environment, { ownedAllowRead = [], ownedP
       sandbox = data.sandbox ?? {},
       network = sandbox.network ?? {},
       filesystem = sandbox.filesystem ?? {};
-    const approvals = savedApprovals(permissions.allow ?? [], label === "project" ? ownedProjectAllow : []);
-    if (approvals.length) add("WARN", "saved-approvals", "partial", `${label}: ${approvals.length} explicit allow rules; no values displayed`);
+    if (permissions.allow?.length) add("WARN", "saved-approvals", "partial", `${label}: ${permissions.allow.length} explicit allow rules; no values displayed`);
     if (permissions.additionalDirectories?.length) add("WARN", "working-directories", "partial", `${label}: additional working directories expand scope`);
     for (const key of ["excludedCommands", "ignoreViolations"])
       if (sandbox[key]?.length) add("WARN", "sandbox-exemptions", "partial", `${label}: sandbox.${key} contains exemptions`);

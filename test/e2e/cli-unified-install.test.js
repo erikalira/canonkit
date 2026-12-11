@@ -1005,12 +1005,8 @@ describe("install project item flags", () => {
       accepted.out,
     );
     assert.equal(accepted.out.match(/· OpenSpec guidance: restart your IDE to refresh commands\./g)?.length, 1, accepted.out);
-    assert.match(accepted.out, /Writes:.*\.claude\/settings\.json.*AGENTS\.md/);
-    assert.match(accepted.out, /Allows: +Skill\(openspec-propose\).*allowed-tools/);
+    assert.match(accepted.out, /Writes:.*AGENTS\.md/);
     assert.equal((await snapshot(project))["openspec-ran.txt"], "ran");
-    // The install wrote the project security settings first; the skill rules are added on top of them.
-    const settings = JSON.parse(await readFile(path.join(project, ".claude", "settings.json"), "utf8"));
-    assert.equal(settings.permissions.allow.filter((rule) => rule.startsWith("Skill(openspec-")).length, 5);
   });
 
   test("verbose install streams tool output and compact failures replay child output", async () => {
