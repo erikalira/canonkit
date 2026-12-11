@@ -1,12 +1,17 @@
 {
   "bin/cli.js": {
     "complexity": {
-      "count": 23
+      "count": 21
     }
   },
   "bin/exec.js": {
     "complexity": {
       "count": 1
+    }
+  },
+  "bin/hook-wiring.js": {
+    "complexity": {
+      "count": 2
     }
   },
   "bin/install-manifest.js": {
