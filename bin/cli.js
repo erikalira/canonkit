@@ -2089,6 +2089,385 @@ function validateProjectSelections(selected, catalog) {
   return null;
 }
 
+function parseArgs(rawArgv) {
+  const { kept: afterHarness, harness } = liftHarness(rawArgv);
+  const { kept: argv, selected, present: selectionFlags } = liftProjectSelections(afterHarness);
+  const flags = argv.filter((a) => a.startsWith("-"));
+  const [command, ...rest] = argv.filter((a) => !a.startsWith("-"));
+  return { command, rest, flags, harness, selected, selectionFlags };
+}
+
+const pickedTargets = (flags) => TARGETS.filter((t) => flags.includes(`--${t}`));
+
+// Which commands take which option. The order matters: the first row that
+// applies decides the one message shown.
+const FLAG_SCOPES = [
+  [({ command, selectionFlags }) => selectionFlags.size > 0 && command !== "install", "--specialist, --stack and --tool are only valid for: canonkit install"],
+  [
+    ({ command, rest, flags }) =>
+      flags.includes("--project") &&
+      !(command === "models" && rest[0] === "setup") &&
+      (command !== "uninstall" || rest.length > 0 || flags.some((flag) => !["--project", "--dry-run"].includes(flag))),
+    "--project is only valid for: canonkit uninstall --project [--dry-run], canonkit models setup --project",
+  ],
+  [({ command, rest, flags }) => flags.includes("--json") && !(command === "models" && rest[0] === "show"), "--json is only valid for: canonkit models show"],
+  [
+    ({ command, rest, flags }) =>
+      flags.includes("--with-git-hooks") && (command !== "tool" || rest.length !== 2 || rest[0] !== "add" || rest[1] !== "graphify"),
+    "--with-git-hooks is only valid for: canonkit tool add graphify",
+  ],
+  [
+    ({ command, rest, harness }) => Boolean(harness) && !(command === "tool" && rest[0] === "add" && rest.length === 2),
+    "--harness is only valid for: canonkit tool add <tool>",
+  ],
+  [
+    ({ command, flags }) => flags.includes("--verbose") && !["install", "doctor"].includes(command),
+    "--verbose is only valid for: canonkit install, canonkit doctor",
+  ],
+  [({ command, flags }) => flags.includes("--wire-hooks") && command !== "install", "--wire-hooks is only valid for: canonkit install"],
+  [
+    ({ command, flags }) => pickedTargets(flags).length > 0 && !["install", "reference", "uninstall", "models"].includes(command),
+    "--claude, --codex, --opencode and --copilot are only valid for: canonkit install, canonkit reference, canonkit uninstall, canonkit models",
+  ],
+];
+
+const flagScopeError = (args) => FLAG_SCOPES.find(([misused]) => misused(args))?.[1] ?? null;
+
+const packageVersion = async () => JSON.parse(await readFile(path.join(PACKAGE_ROOT, "package.json"), "utf8")).version;
+
+/* ----------------------------------------------------------------- install */
+
+/**
+ * What this run installs: the harnesses, whether the project is in scope and
+ * which of its items. Null when it must stop, the reason already printed.
+ */
+async function resolveProjectSelection({ flags, selected, selectionFlags }, { interactive, prompt, resolveProjectTarget, catalogReader }) {
+  const menu = !pickedTargets(flags).length && interactive;
+  if (flags.includes("--no-project") && selectionFlags.size) {
+    console.error("--no-project cannot be combined with --tool, --specialist or --stack; no project items were installed");
+    return null;
+  }
+  const checkProjectTarget = interactive || selectionFlags.size > 0;
+  const projectTarget = checkProjectTarget ? await resolveProjectTarget() : null;
+  if (!projectTarget && selectionFlags.size) {
+    console.error("Project selections require a Git project outside canonkit and HOME. Run install from the project that should receive them.");
+    return null;
+  }
+  const catalog = projectTarget ? await catalogReader({ project: projectTarget }) : { tools: [], specialists: [], stacks: [] };
+  const invalid = validateProjectSelections(selected, catalog);
+  if (invalid) {
+    console.error(invalid);
+    return null;
+  }
+  const targets = await chooseTargets(flags, { interactive, prompt });
+  if (!targets) return null;
+  const projectInScope = await chooseProjectScope(projectTarget, {
+    interactive,
+    noProject: flags.includes("--no-project"),
+    prompt,
+  });
+  if (projectInScope === null) return null;
+  let projectItems = { tools: [], specialists: [], stacks: [], toolHarnesses: {} };
+  if (projectTarget && projectInScope) {
+    projectItems = await chooseProjectItems(catalog, projectTarget, {
+      interactive: menu && selectionFlags.size === 0,
+      explicit: selected,
+      targets,
+      prompt,
+    });
+    if (!projectItems) return null;
+  } else if (menu) {
+    console.log(
+      wrapText(
+        "Project items skipped: from a Git project outside canonkit, run npx canonkit add <specialist-or-stack> or npx canonkit tool add <tool>; see npx canonkit list.",
+      ),
+    );
+  }
+  return { menu, projectTarget, targets, projectInScope, projectItems };
+}
+
+/** The recommended-setup question. Returns the answer, or null when cancelled. */
+async function askRecommendedSetup(preview, modelPlan, security, { projectInScope, prompt }) {
+  const inScopeSecurityRows = [...(security?.global?.rows ?? []), ...(projectInScope ? (security?.project?.rows ?? []) : [])];
+  const hasSecurityChanges = inScopeSecurityRows.some((row) => row.marker !== "=");
+  printRecommendedSetup(preview, modelPlan, security, projectInScope);
+  const choices = [
+    { title: "Yes, use recommended", value: "recommended" },
+    ...(modelPlan.hasExisting || hasSecurityChanges ? [{ title: "No, keep current", value: "keep" }] : []),
+    { title: "No, customize", value: "customize" },
+  ];
+  const answer = await askInstallChoice(prompt, {
+    type: "select",
+    name: "recommended-setup",
+    message: "Use the recommended setup?",
+    choices,
+    initial: 0,
+    hint: "Enter accepts the recommended setup",
+  });
+  return answer.cancelled ? null : answer.value;
+}
+
+/** The model menus, writing nothing yet. `{ cancelled: true }` when abandoned. */
+async function customizeModels(preview, harnesses, { interactive, prompt }) {
+  try {
+    return await setupModels(preview, await readAgents(), {
+      harnesses,
+      ask: prompt,
+      isTTY: interactive,
+      fromInstall: true,
+      deferWrite: true,
+    });
+  } catch (err) {
+    if (/cancelled; nothing was written/.test(err.message)) {
+      console.error("Cancelled: nothing was installed.");
+      return { cancelled: true };
+    }
+    throw err;
+  }
+}
+
+/** Recommended, keep or customize, and the model choices that go with it. Null when cancelled. */
+async function decideSetup(preview, security, run) {
+  const { flags, targets, interactive, givenSecurityAnswer, dryRun } = run;
+  const modelHarnesses = targets.filter((h) => h === "claude" || h === "codex");
+  const recommendedFlag = flags.includes("--recommended");
+  const showSetupQuestion = interactive && !recommendedFlag && !givenSecurityAnswer && modelHarnesses.length > 0;
+  const modelPlan = modelHarnesses.length && (showSetupQuestion || recommendedFlag) ? await prepareRecommendedModels(modelHarnesses, { dryRun }) : null;
+  let customModelPlan = null;
+  let setupAnswer = recommendedFlag ? "recommended" : (givenSecurityAnswer ?? "default");
+  if (showSetupQuestion) {
+    setupAnswer = await askRecommendedSetup(preview, modelPlan, security, run);
+    if (setupAnswer === null) return null;
+  }
+  if (setupAnswer === "customize" && modelHarnesses.length) {
+    customModelPlan = await customizeModels(preview, modelHarnesses, run);
+    if (customModelPlan?.cancelled) return null;
+  }
+  return { setupAnswer, modelPlan, customModelPlan };
+}
+
+async function decideSecurity(preview, security, setupAnswer, { flags, interactive, prompt, givenSecurityAnswer, dryRun }) {
+  if (!security) return { securityAnswer: "default", selectedRows: [] };
+  const review = (options) => reviewSecurity(preview, security, { ...options, prompt });
+  if (setupAnswer === "default") return review({ interactive: interactive && !flags.includes("--yes") && !dryRun, securityAnswer: givenSecurityAnswer });
+  if (setupAnswer === "recommended" || setupAnswer === "keep") return review({ interactive: false, securityAnswer: setupAnswer });
+  if (setupAnswer === "customize") return review({ interactive: true, securityAnswer: "customize" });
+  return { securityAnswer: setupAnswer, selectedRows: [] };
+}
+
+/** The summary and the last question. False when the person does not go on. */
+async function confirmInstall(preview, security, setup, securityDecision, { targets, projectItems, projectInScope, prompt }) {
+  printInstallSummary(preview, { targets, projectItems, projectInScope, ...setup, security, securityDecision });
+  const confirmation = await askInstallChoice(prompt, {
+    type: "select",
+    name: "install-confirmation",
+    message: "Write these changes?",
+    choices: [
+      { title: "Yes, install", value: true },
+      { title: "No, cancel (nothing is written)", value: false },
+    ],
+    initial: 0,
+    hint: "Enter writes the changes listed above.",
+  });
+  if (confirmation.cancelled || !confirmation.value) {
+    if (!confirmation.cancelled) console.log("Cancelled: nothing was installed.");
+    return false;
+  }
+  return true;
+}
+
+async function applyInstall(tracked, plan, { setupAnswer, modelPlan, customModelPlan }, securityDecision, { dryRun }) {
+  const recommended = modelPlan && setupAnswer === "recommended" ? modelPlan : null;
+  if (recommended) {
+    for (const row of recommended.rows)
+      if (row.marker !== "=") tracked.log(fitMenuLine(`${dryRun ? "would apply" : "Applying"} user model choice: ${rowText(row, { padded: false })}`));
+  }
+  await plan.apply(securityDecision, {
+    userModelChoices: recommended ? recommended.document : customModelPlan?.userChoices,
+    userModelCatalog: recommended ? recommended.catalog : customModelPlan?.catalog,
+  });
+  if (recommended && !dryRun) await recommended.apply();
+  if (customModelPlan?.apply) await customModelPlan.apply();
+}
+
+/** The questions, then the writes. False when the person cancelled: nothing was written. */
+async function guidedInstall(preview, tracked, plan, run) {
+  const setup = await decideSetup(preview, plan.security, run);
+  if (!setup) return false;
+  const securityDecision = await decideSecurity(preview, plan.security, setup.setupAnswer, run);
+  if (run.interactive && !run.dryRun && !(await confirmInstall(preview, plan.security, setup, securityDecision, run))) return false;
+  await applyInstall(tracked, plan, setup, securityDecision, run);
+  return true;
+}
+
+// The selected specialists, stacks and tools, each on its own: one that fails
+// marks the run failed and the next one still runs.
+async function installProjectItems(ctx, projectItems, { yes, confirmAction, compactInstall }, outcome) {
+  const attempt = async (name, install) => {
+    try {
+      if (await install()) outcome.failed = true;
+    } catch (err) {
+      outcome.failed = true;
+      ctx.log(`Failed ${name}: ${err.message}`);
+    }
+  };
+  for (const name of [...projectItems.specialists, ...projectItems.stacks]) {
+    await attempt(name, () => changeProject(ctx, [name]));
+  }
+  for (const name of projectItems.tools) {
+    const harness = projectItems.toolHarnesses[name] ? [projectItems.toolHarnesses[name].join(",")] : undefined;
+    await attempt(name, () => toolAdd(ctx, name, { yes, harness, interactive: false, confirmAction, compactInstall }));
+  }
+}
+
+/** The project items still not installed, by category. */
+async function remainingItems(project, catalogReader) {
+  const after = await catalogReader({ project });
+  return {
+    tools: after.tools.filter((item) => !item.active).map((item) => item.name),
+    specialists: after.specialists.filter((item) => item.state !== "installed").map((item) => item.name),
+    stacks: after.stacks.filter((item) => item.state !== "installed").map((item) => item.name),
+  };
+}
+
+// Default output is a short grouped summary, so progress is held back for it;
+// --verbose prints every step as it happens. Changes `ctx` in place.
+function bufferInstallReport(ctx, verbose) {
+  const lines = [];
+  const changed = new Set();
+  if (!verbose) {
+    const tag = ctx.dryRun ? "[dry-run] " : "";
+    ctx.log = (m) => {
+      lines.push(m ? tag + m : "");
+    };
+    ctx.onChange = (file) => changed.add(file);
+  }
+  return { lines, changed };
+}
+
+async function printOutcome({ lines, changed }, { failed, remaining, cancelled }, { dryRun, interactive, verbose }) {
+  if (!verbose) {
+    const version = await packageVersion();
+    console.log(renderInstallReport(lines, { dryRun, version, changed, failed, remaining, interactive, cancelled }).join("\n"));
+  } else if (interactive) {
+    const title = cancelled ? "Installation cancelled" : failed ? "Installation incomplete" : dryRun ? "Dry run" : "Installation complete";
+    console.log("");
+    console.log(interactiveHeading(title));
+  }
+}
+
+async function runInstall(ctx, args, io) {
+  const selection = await resolveProjectSelection(args, io);
+  if (!selection) return 1;
+  const { menu, projectTarget, targets, projectInScope, projectItems } = selection;
+  const { flags, selectionFlags } = args;
+  const { interactive, prompt, givenSecurityAnswer, confirmAction, catalogReader } = io;
+  const verbose = flags.includes("--verbose");
+  const previewLog = ctx.log;
+  const report = bufferInstallReport(ctx, verbose);
+  const outcome = { failed: true, cancelled: false, remaining: null };
+  const run = { flags, interactive, prompt, givenSecurityAnswer, dryRun: ctx.dryRun, targets, projectItems, projectInScope };
+  try {
+    await trackedGlobal(ctx, targets, async (tracked) => {
+      // Decision previews must be visible before prompts, even when install
+      // progress is buffered for the compact report.
+      const preview = interactive ? { ...tracked, log: previewLog } : tracked;
+      const plan = await planInstall(tracked, {
+        reference: !flags.includes("--no-reference"),
+        wireHooks: flags.includes("--wire-hooks"),
+        targets,
+        projectInScope,
+        showProjectHint: !menu && selectionFlags.size === 0,
+      });
+      try {
+        outcome.cancelled = !(await guidedInstall(preview, tracked, plan, run));
+      } finally {
+        await plan.close();
+      }
+    });
+    if (outcome.cancelled) return 1;
+    outcome.failed = false;
+    await installProjectItems(ctx, projectItems, { yes: flags.includes("--yes"), confirmAction, compactInstall: !verbose }, outcome);
+    if (projectTarget) {
+      outcome.remaining = await remainingItems(projectTarget, catalogReader);
+      if (verbose) for (const line of renderRemainingItems(outcome.remaining)) ctx.log(line);
+    }
+  } finally {
+    await printOutcome(report, outcome, { dryRun: ctx.dryRun, interactive, verbose });
+  }
+  return outcome.failed ? 1 : 0;
+}
+
+/* ---------------------------------------------------------- other commands */
+
+async function runUninstall(ctx, { rest, flags }) {
+  if (flags.includes("--project")) return uninstallProject(ctx);
+  if (rest.length || flags.some((flag) => !["--dry-run", "--claude", "--codex", "--opencode", "--copilot"].includes(flag)))
+    throw new Error("uninstall accepts only --dry-run and harness selection flags");
+  return uninstallGlobal(ctx, flags);
+}
+
+// No menu here: reference is the re-sync after editing a block, run from
+// scripts as often as by hand.
+async function runReference(ctx, { flags }) {
+  const targets = await chooseTargets(flags, { interactive: false });
+  await trackedGlobal(ctx, targets, (tracked) => syncReference(tracked, targets));
+  return 0;
+}
+
+async function runChangeProject(ctx, { command, rest, flags }) {
+  if (!rest.length) {
+    console.error(`${command}: name required\n`);
+    console.error(usage());
+    return 1;
+  }
+  return changeProject(ctx, rest, { remove: command === "remove" || flags.includes("--remove") });
+}
+
+async function runSandboxFiles(ctx, { rest, flags }) {
+  if (rest.length || flags.some((flag) => !["--dry-run", "--remove"].includes(flag))) {
+    console.error("Usage: canonkit git-ignore-sandbox-files [--remove] [--dry-run]\n");
+    return 1;
+  }
+  return gitIgnoreSandboxFiles(ctx, { remove: flags.includes("--remove") });
+}
+
+async function runModels(ctx, { rest, flags }) {
+  const [sub, ...extra] = rest;
+  const picked = pickedTargets(flags);
+  if (!["refresh", "show", "setup"].includes(sub) || extra.length) {
+    console.error(`models: expected refresh, show or setup${sub && !extra.length ? `, not '${sub}'` : ""}
+`);
+    console.error(usage());
+    return 1;
+  }
+  const agents = await readAgents();
+  if (sub === "refresh") return refreshModels(ctx, { harnesses: picked.length ? picked : TARGETS });
+  if (sub === "show") return showModels(ctx, agents, { json: flags.includes("--json"), harnesses: picked.length ? picked : TARGETS });
+  return setupModels(ctx, agents, { project: flags.includes("--project"), harnesses: picked.length ? picked : ["claude"] });
+}
+
+// Help, version and an unknown option end the run before any command: the exit
+// code, or null to go on.
+async function earlyExit({ command, flags }) {
+  if (flags.includes("-h") || flags.includes("--help") || (!command && !flags.length)) {
+    console.log(usage());
+    return 0;
+  }
+  if (flags.includes("-v") || flags.includes("--version")) {
+    console.log(await packageVersion());
+    return 0;
+  }
+
+  const unknown = flags.filter((f) => !KNOWN_FLAGS.includes(f));
+  if (unknown.length) {
+    console.error(`Unknown option: ${unknown.join(" ")}\n`);
+    console.error(usage());
+    return 1;
+  }
+  return null;
+}
+
 async function main(
   rawArgv,
   {
@@ -2100,351 +2479,39 @@ async function main(
     catalogReader = readInstallCatalog,
   } = {},
 ) {
-  const { kept: afterHarness, harness } = liftHarness(rawArgv);
-  const { kept: argv, selected, present: projectSelectionFlags } = liftProjectSelections(afterHarness);
-  const flags = argv.filter((a) => a.startsWith("-"));
-  const args = argv.filter((a) => !a.startsWith("-"));
-  const [command, ...rest] = args;
-
-  if (flags.includes("-h") || flags.includes("--help") || (!command && !flags.length)) {
-    console.log(usage());
-    return 0;
-  }
-  if (flags.includes("-v") || flags.includes("--version")) {
-    const pkg = JSON.parse(await readFile(path.join(PACKAGE_ROOT, "package.json"), "utf8"));
-    console.log(pkg.version);
-    return 0;
-  }
-
-  const unknown = flags.filter((f) => !KNOWN_FLAGS.includes(f));
-  if (unknown.length) {
-    console.error(`Unknown option: ${unknown.join(" ")}\n`);
-    console.error(usage());
-    return 1;
-  }
+  const args = parseArgs(rawArgv);
+  const { command, rest, flags, harness } = args;
+  const early = await earlyExit(args);
+  if (early !== null) return early;
 
   const ctx = context(flags.includes("--dry-run"));
-  if (projectSelectionFlags.size && command !== "install") {
-    console.error("--specialist, --stack and --tool are only valid for: canonkit install");
-    return 1;
-  }
-  const modelsSetup = command === "models" && rest[0] === "setup";
-  if (
-    flags.includes("--project") &&
-    !modelsSetup &&
-    (command !== "uninstall" || rest.length || flags.some((flag) => !["--project", "--dry-run"].includes(flag)))
-  ) {
-    console.error("--project is only valid for: canonkit uninstall --project [--dry-run], canonkit models setup --project");
-    return 1;
-  }
-  if (flags.includes("--json") && !(command === "models" && rest[0] === "show")) {
-    console.error("--json is only valid for: canonkit models show");
-    return 1;
-  }
-  if (flags.includes("--with-git-hooks") && (command !== "tool" || rest.length !== 2 || rest[0] !== "add" || rest[1] !== "graphify")) {
-    console.error("--with-git-hooks is only valid for: canonkit tool add graphify");
-    return 1;
-  }
-  if (harness && !(command === "tool" && rest[0] === "add" && rest.length === 2)) {
-    console.error("--harness is only valid for: canonkit tool add <tool>");
-    return 1;
-  }
-  if (flags.includes("--verbose") && !["install", "doctor"].includes(command)) {
-    console.error("--verbose is only valid for: canonkit install, canonkit doctor");
-    return 1;
-  }
-  if (flags.includes("--wire-hooks") && command !== "install") {
-    console.error("--wire-hooks is only valid for: canonkit install");
-    return 1;
-  }
-  if (TARGETS.some((t) => flags.includes(`--${t}`)) && !["install", "reference", "uninstall", "models"].includes(command)) {
-    console.error("--claude, --codex, --opencode and --copilot are only valid for: canonkit install, canonkit reference, canonkit uninstall, canonkit models");
+  const misused = flagScopeError(args);
+  if (misused) {
+    console.error(misused);
     return 1;
   }
 
   switch (command) {
-    case "install": {
-      const menu = !TARGETS.some((t) => flags.includes(`--${t}`)) && interactive;
-      if (flags.includes("--no-project") && projectSelectionFlags.size) {
-        console.error("--no-project cannot be combined with --tool, --specialist or --stack; no project items were installed");
-        return 1;
-      }
-      const checkProjectTarget = interactive || projectSelectionFlags.size > 0;
-      const projectTarget = checkProjectTarget ? await resolveProjectTarget() : null;
-      if (!projectTarget && projectSelectionFlags.size) {
-        console.error("Project selections require a Git project outside canonkit and HOME. Run install from the project that should receive them.");
-        return 1;
-      }
-      const catalog = projectTarget ? await catalogReader({ project: projectTarget }) : { tools: [], specialists: [], stacks: [] };
-      const invalid = validateProjectSelections(selected, catalog);
-      if (invalid) {
-        console.error(invalid);
-        return 1;
-      }
-      const targets = await chooseTargets(flags, { interactive, prompt });
-      if (!targets) return 1;
-      const projectInScope = await chooseProjectScope(projectTarget, {
-        interactive,
-        noProject: flags.includes("--no-project"),
-        prompt,
-      });
-      if (projectInScope === null) return 1;
-      let projectItems = { tools: [], specialists: [], stacks: [], toolHarnesses: {} };
-      if (projectTarget && projectInScope) {
-        projectItems = await chooseProjectItems(catalog, projectTarget, {
-          interactive: menu && projectSelectionFlags.size === 0,
-          explicit: selected,
-          targets,
-          prompt,
-        });
-        if (!projectItems) {
-          return 1;
-        }
-      } else if (menu) {
-        console.log(
-          wrapText(
-            "Project items skipped: from a Git project outside canonkit, run npx canonkit add <specialist-or-stack> or npx canonkit tool add <tool>; see npx canonkit list.",
-          ),
-        );
-      }
-      // Default output is a short grouped summary; --verbose prints every step as it happens.
-      const verbose = flags.includes("--verbose");
-      const previewLog = ctx.log;
-      const lines = [];
-      const changed = new Set();
-      if (!verbose) {
-        const tag = ctx.dryRun ? "[dry-run] " : "";
-        ctx.log = (m) => {
-          lines.push(m ? tag + m : "");
-        };
-        ctx.onChange = (file) => changed.add(file);
-      }
-      let failed = true;
-      let remaining = null;
-      let guidedCancelled = false;
-      try {
-        await trackedGlobal(ctx, targets, async (tracked) => {
-          // Decision previews must be visible before prompts, even when install
-          // progress is buffered for the compact report.
-          const preview = interactive ? { ...tracked, log: previewLog } : tracked;
-          const options = {
-            reference: !flags.includes("--no-reference"),
-            wireHooks: flags.includes("--wire-hooks"),
-            targets,
-            projectInScope,
-            showProjectHint: !menu && projectSelectionFlags.size === 0,
-          };
-          const plan = await planInstall(tracked, options);
-          try {
-            const modelHarnesses = targets.filter((h) => h === "claude" || h === "codex");
-            const recommendedFlag = flags.includes("--recommended");
-            const showSetupQuestion = interactive && !recommendedFlag && !givenSecurityAnswer && modelHarnesses.length > 0;
-            const modelPlan =
-              modelHarnesses.length && (showSetupQuestion || recommendedFlag) ? await prepareRecommendedModels(modelHarnesses, { dryRun: ctx.dryRun }) : null;
-            const inScopeSecurityRows = [...(plan.security?.global?.rows ?? []), ...(projectInScope ? (plan.security?.project?.rows ?? []) : [])];
-            const hasSecurityChanges = inScopeSecurityRows.some((row) => row.marker !== "=");
-            let customModelPlan = null;
-            let setupAnswer = recommendedFlag ? "recommended" : (givenSecurityAnswer ?? "default");
-            if (showSetupQuestion) {
-              printRecommendedSetup(preview, modelPlan, plan.security, projectInScope);
-              const choices = [
-                { title: "Yes, use recommended", value: "recommended" },
-                ...(modelPlan.hasExisting || hasSecurityChanges ? [{ title: "No, keep current", value: "keep" }] : []),
-                { title: "No, customize", value: "customize" },
-              ];
-              const answer = await askInstallChoice(prompt, {
-                type: "select",
-                name: "recommended-setup",
-                message: "Use the recommended setup?",
-                choices,
-                initial: 0,
-                hint: "Enter accepts the recommended setup",
-              });
-              if (answer.cancelled) {
-                guidedCancelled = true;
-                return;
-              }
-              setupAnswer = answer.value;
-            }
-            if (setupAnswer === "customize" && modelHarnesses.length) {
-              try {
-                customModelPlan = await setupModels(preview, await readAgents(), {
-                  harnesses: modelHarnesses,
-                  ask: prompt,
-                  isTTY: interactive,
-                  fromInstall: true,
-                  deferWrite: true,
-                });
-              } catch (err) {
-                if (/cancelled; nothing was written/.test(err.message)) {
-                  console.error("Cancelled: nothing was installed.");
-                  guidedCancelled = true;
-                  return;
-                }
-                throw err;
-              }
-              if (customModelPlan?.cancelled) {
-                guidedCancelled = true;
-                return;
-              }
-            }
-            const securityDecision = plan.security
-              ? setupAnswer === "default"
-                ? await reviewSecurity(preview, plan.security, {
-                    interactive: interactive && !flags.includes("--yes") && !ctx.dryRun,
-                    securityAnswer: givenSecurityAnswer,
-                    prompt,
-                  })
-                : setupAnswer === "recommended"
-                  ? await reviewSecurity(preview, plan.security, { interactive: false, securityAnswer: "recommended", prompt })
-                  : setupAnswer === "keep"
-                    ? await reviewSecurity(preview, plan.security, { interactive: false, securityAnswer: "keep", prompt })
-                    : setupAnswer === "customize"
-                      ? await reviewSecurity(preview, plan.security, { interactive: true, securityAnswer: "customize", prompt })
-                      : { securityAnswer: setupAnswer, selectedRows: [] }
-              : { securityAnswer: "default", selectedRows: [] };
-            if (interactive && !ctx.dryRun) {
-              printInstallSummary(preview, {
-                targets,
-                projectItems,
-                projectInScope,
-                modelPlan,
-                customModelPlan,
-                setupAnswer,
-                security: plan.security,
-                securityDecision,
-              });
-              const confirmation = await askInstallChoice(prompt, {
-                type: "select",
-                name: "install-confirmation",
-                message: "Write these changes?",
-                choices: [
-                  { title: "Yes, install", value: true },
-                  { title: "No, cancel (nothing is written)", value: false },
-                ],
-                initial: 0,
-                hint: "Enter writes the changes listed above.",
-              });
-              if (confirmation.cancelled || !confirmation.value) {
-                if (!confirmation.cancelled) console.log("Cancelled: nothing was installed.");
-                guidedCancelled = true;
-                return;
-              }
-            }
-            if (modelPlan && setupAnswer === "recommended") {
-              for (const row of modelPlan.rows)
-                if (row.marker !== "=")
-                  tracked.log(fitMenuLine(`${ctx.dryRun ? "would apply" : "Applying"} user model choice: ${rowText(row, { padded: false })}`));
-            }
-            await plan.apply(securityDecision, {
-              userModelChoices: modelPlan && setupAnswer === "recommended" ? modelPlan.document : customModelPlan?.userChoices,
-              userModelCatalog: modelPlan && setupAnswer === "recommended" ? modelPlan.catalog : customModelPlan?.catalog,
-            });
-            if (modelPlan && setupAnswer === "recommended" && !ctx.dryRun) await modelPlan.apply();
-            if (customModelPlan?.apply) await customModelPlan.apply();
-          } finally {
-            await plan.close();
-          }
-        });
-        if (guidedCancelled) return 1;
-        failed = false;
-        for (const name of [...projectItems.specialists, ...projectItems.stacks]) {
-          try {
-            const result = await changeProject(ctx, [name]);
-            if (result) failed = true;
-          } catch (err) {
-            failed = true;
-            ctx.log(`Failed ${name}: ${err.message}`);
-          }
-        }
-        for (const name of projectItems.tools) {
-          try {
-            const result = await toolAdd(ctx, name, {
-              yes: flags.includes("--yes"),
-              harness: projectItems.toolHarnesses[name] ? [projectItems.toolHarnesses[name].join(",")] : undefined,
-              interactive: false,
-              confirmAction,
-              compactInstall: !verbose,
-            });
-            if (result) failed = true;
-          } catch (err) {
-            failed = true;
-            ctx.log(`Failed ${name}: ${err.message}`);
-          }
-        }
-        if (projectTarget) {
-          const after = await catalogReader({ project: projectTarget });
-          remaining = {
-            tools: after.tools.filter((item) => !item.active).map((item) => item.name),
-            specialists: after.specialists.filter((item) => item.state !== "installed").map((item) => item.name),
-            stacks: after.stacks.filter((item) => item.state !== "installed").map((item) => item.name),
-          };
-          if (verbose) for (const line of renderRemainingItems(remaining)) ctx.log(line);
-        }
-      } finally {
-        if (!verbose) {
-          const pkg = JSON.parse(await readFile(path.join(PACKAGE_ROOT, "package.json"), "utf8"));
-          console.log(
-            renderInstallReport(lines, { dryRun: ctx.dryRun, version: pkg.version, changed, failed, remaining, interactive, cancelled: guidedCancelled }).join(
-              "\n",
-            ),
-          );
-        } else if (interactive) {
-          const title = guidedCancelled ? "Installation cancelled" : failed ? "Installation incomplete" : ctx.dryRun ? "Dry run" : "Installation complete";
-          console.log("");
-          console.log(interactiveHeading(title));
-        }
-      }
-      return failed ? 1 : 0;
-    }
+    case "install":
+      return runInstall(ctx, args, { interactive, prompt, givenSecurityAnswer, confirmAction, resolveProjectTarget, catalogReader });
     case "uninstall":
-      if (flags.includes("--project")) return uninstallProject(ctx);
-      if (rest.length || flags.some((flag) => !["--dry-run", "--claude", "--codex", "--opencode", "--copilot"].includes(flag)))
-        throw new Error("uninstall accepts only --dry-run and harness selection flags");
-      return uninstallGlobal(ctx, flags);
+      return runUninstall(ctx, args);
     case "doctor":
       return doctor({ verbose: flags.includes("--verbose") });
     case "reference":
-      // No menu here: reference is the re-sync after editing a block, run
-      // from scripts as often as by hand.
-      {
-        const targets = await chooseTargets(flags, { interactive: false });
-        await trackedGlobal(ctx, targets, (tracked) => syncReference(tracked, targets));
-      }
-      return 0;
+      return runReference(ctx, args);
     case "add":
     case "remove":
-      if (!rest.length) {
-        console.error(`${command}: name required\n`);
-        console.error(usage());
-        return 1;
-      }
-      return changeProject(ctx, rest, { remove: command === "remove" || flags.includes("--remove") });
+      return runChangeProject(ctx, args);
     case "list":
       await list(ctx);
       return 0;
     case "tool":
       return toolCommand(ctx, rest, flags, { harness, confirmAction });
     case "git-ignore-sandbox-files":
-      if (rest.length || flags.some((flag) => !["--dry-run", "--remove"].includes(flag))) {
-        console.error("Usage: canonkit git-ignore-sandbox-files [--remove] [--dry-run]\n");
-        return 1;
-      }
-      return gitIgnoreSandboxFiles(ctx, { remove: flags.includes("--remove") });
-    case "models": {
-      const [sub, ...extra] = rest;
-      const picked = TARGETS.filter((t) => flags.includes(`--${t}`));
-      if (!["refresh", "show", "setup"].includes(sub) || extra.length) {
-        console.error(`models: expected refresh, show or setup${sub && !extra.length ? `, not '${sub}'` : ""}
-`);
-        console.error(usage());
-        return 1;
-      }
-      const agents = await readAgents();
-      if (sub === "refresh") return refreshModels(ctx, { harnesses: picked.length ? picked : TARGETS });
-      if (sub === "show") return showModels(ctx, agents, { json: flags.includes("--json"), harnesses: picked.length ? picked : TARGETS });
-      return setupModels(ctx, agents, { project: flags.includes("--project"), harnesses: picked.length ? picked : ["claude"] });
-    }
+      return runSandboxFiles(ctx, args);
+    case "models":
+      return runModels(ctx, args);
     default:
       console.error(`Unknown command: ${command}\n`);
       console.error(usage());
