@@ -947,6 +947,35 @@ export function trustedOwnedAllowRead(items, { home = os.homedir(), env = proces
   return items.filter((item) => producible.has(item) && !isBroadReadEntry(item, { home, platform }));
 }
 
+const BASH_RULE = /^Bash(?:\(.*\))?$/s;
+
+/**
+ * Bash allow rules that no longer decide anything: with the strict sandbox and auto-approval, a
+ * sandboxed command does not prompt. A command in sandbox.excludedCommands runs outside the sandbox,
+ * where the same rules still apply, so that case is said and no rule is matched against it here
+ * (matching is Claude Code's). Report only: personal permissions are never edited.
+ */
+function redundantBashApprovals(sources, sandbox, environment) {
+  const autoApproved =
+    environment.sandboxCapability === "available-unverified" &&
+    sandbox.enabled === true &&
+    sandbox.failIfUnavailable === true &&
+    sandbox.allowUnsandboxedCommands === false &&
+    sandbox.autoAllowBashIfSandboxed === true;
+  // An unreadable scope could turn the sandbox off or exclude commands: claim nothing.
+  if (!autoApproved || sources.some((source) => source.error)) return [];
+  const excluded = sources.some((source) => source.data?.sandbox?.excludedCommands?.length);
+  const caveat = excluded
+    ? " Keep the rules for commands in sandbox.excludedCommands: those run outside the sandbox and still use them."
+    : " No sandbox.excludedCommands entry is configured in the observed settings.";
+  return sources.flatMap(({ label, data }) => {
+    const count = (data?.permissions?.allow ?? []).filter((rule) => BASH_RULE.test(rule)).length;
+    if (!count) return [];
+    const detail = `${label}: ${count} Bash allow rule${count === 1 ? "" : "s"}; sandboxed commands already run without a prompt, and these rules would still pre-approve commands if the sandbox were turned off.${caveat} No values displayed; doctor did not edit settings`;
+    return [{ status: "WARN", control: "redundant-approvals", coverage: "partial", detail }];
+  });
+}
+
 // `ownedAllowRead`: allowRead items the user-settings receipt says canonkit appended; they are not
 // "explicit outside exceptions" worth a review warning, user-added entries still are.
 export function assessClaude(sources, environment, { ownedAllowRead = [] } = {}) {
@@ -1028,6 +1057,7 @@ export function assessClaude(sources, environment, { ownedAllowRead = [] } = {})
   const strictSandbox = observedSandbox.enabled === true && observedSandbox.failIfUnavailable === true && observedSandbox.allowUnsandboxedCommands === false;
   if (observedSandbox.autoAllowBashIfSandboxed === true && !strictSandbox)
     add("WARN", "approval-mode", "partial", "sandbox automatic approval is enabled without the full strict sandbox profile");
+  details.push(...redundantBashApprovals(sources, observedSandbox, environment));
   add(
     readBlocked && atLeast(environment.claudeVersion, SECURITY_VERSION_FLOORS.fileRead) ? "OK" : "WARN",
     "file-reads",

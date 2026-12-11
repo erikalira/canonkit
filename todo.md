@@ -38,7 +38,7 @@ Prettier project-wide", below, belong to this group too.
 
 Earlier items:
 
-- [ ] **Doctor flags Bash allow rules made redundant by the sandbox**:
+- [x] **Doctor flags Bash allow rules made redundant by the sandbox**:
   `assessClaude` in `bin/security.js` (the `saved-approvals` check) only counts
   `permissions.allow` rules. With the strict sandbox and
   `autoAllowBashIfSandboxed: true`, saved `Bash(...)` approvals add nothing and

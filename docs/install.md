@@ -653,6 +653,14 @@ This bounded inspection does not resolve the harness's complete effective policy
 A hidden CLI/managed override or an unsupported
 TOML/JSONC shape stays unknown, not permissive by assumption.
 
+When the observed settings give the strict sandbox with
+`sandbox.autoAllowBashIfSandboxed: true`, saved `Bash(...)` allow rules add no
+approval to sandboxed commands, and they would still pre-approve commands if the
+sandbox were turned off. `doctor` reports how many each scope holds
+(`redundant-approvals`) and says when `sandbox.excludedCommands` is configured:
+those commands run outside the sandbox and still use their rules. It never edits
+or deletes a permission.
+
 Codex and OpenCode security diagnosis is read-only in this release. Codex has
 its own native Windows sandbox implementations; Claude's Windows limitation must
 not be applied to it. OpenCode permissions and subagent policies are not evidence

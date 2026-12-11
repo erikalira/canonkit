@@ -455,6 +455,41 @@ test("diagnosis merges observed strict requirements across scopes and respects e
   assert.ok(blocked.some((row) => row.control === "file-writes" && row.status === "OK"));
 });
 
+test("Bash allow rules are called redundant only under the strict sandbox with auto-approval", () => {
+  const strict = { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: true };
+  const allow = ["Bash", "Bash(npm test)", "Bash(git log:*)", "Read(~/x)", "WebFetch(domain:example.com)", "BashOutput"];
+  const sources = (sandbox, extra = []) => [
+    { label: "user", data: { permissions: { allow } } },
+    { label: "project", data: { sandbox, permissions: { allow: ["Bash(make)"] } } },
+    ...extra,
+  ];
+  const redundant = (list, environment = env("linux")) => assessClaude(list, environment).filter((row) => row.control === "redundant-approvals");
+  const input = sources(strict),
+    before = structuredClone(input);
+  const rows = redundant(input);
+  assert.deepEqual(input, before, "report only");
+  assert.deepEqual(
+    rows.map((row) => [row.status, row.detail.split(";")[0]]),
+    [
+      ["WARN", "user: 3 Bash allow rules"],
+      ["WARN", "project: 1 Bash allow rule"],
+    ],
+  );
+  assert.match(rows[0].detail, /No sandbox\.excludedCommands entry/);
+  assert.doesNotMatch(rows.map((row) => row.detail).join(), /npm test|git log|make/, "no values displayed");
+  const excluded = redundant(sources(strict, [{ label: "project-local", data: { sandbox: { excludedCommands: ["docker *"] } } }]));
+  assert.match(excluded[0].detail, /Keep the rules for commands in sandbox\.excludedCommands/);
+
+  for (const key of Object.keys(strict)) {
+    assert.deepEqual(redundant(sources({ ...strict, [key]: !strict[key] })), [], `${key} flipped`);
+    const missing = { ...strict };
+    delete missing[key];
+    assert.deepEqual(redundant(sources(missing)), [], `${key} unset`);
+  }
+  assert.deepEqual(redundant(sources(strict), env("win32")), [], "no OS sandbox");
+  assert.deepEqual(redundant(sources(strict, [{ label: "project-local", error: true }])), [], "an unreadable scope");
+});
+
 test("an empty settings file reads as an empty object, and malformed JSON still throws", () => {
   for (const empty of [Buffer.alloc(0), Buffer.from("  \n\t"), Buffer.from("\uFEFF"), Buffer.from("\uFEFF \r\n"), ""])
     assert.deepEqual(parseSecuritySettings(empty), {});
