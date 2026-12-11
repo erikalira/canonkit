@@ -6,7 +6,7 @@
  * bytes to a file you already had, and a mocked fs proves nothing about that.
  * Shared fixtures: test/helpers/cli-fixtures.js.
  */
-import { test, describe, before, after } from "node:test";
+import { test, describe, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { rm, mkdir, writeFile, readdir, chmod, symlink, lstat } from "node:fs/promises";

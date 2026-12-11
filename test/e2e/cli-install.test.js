@@ -6,7 +6,7 @@
  * bytes to a file you already had, and a mocked fs proves nothing about that.
  * Shared fixtures: test/helpers/cli-fixtures.js.
  */
-import { test, describe, before, after } from "node:test";
+import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { rm, mkdir, readFile, writeFile, readdir, cp } from "node:fs/promises";
@@ -15,7 +15,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import prompts from "prompts";
 import { REPO, isolatedEnv } from "../helpers/cli-harness.js";
-import { CORE, OC_ASKS, SPECIALISTS, scratch, run, opencodeOnPath, snapshot, read, codexCommand, runIn, ours, backups } from "../helpers/cli-fixtures.js";
+import { CORE, OC_ASKS, SPECIALISTS, scratch, run, opencodeOnPath, snapshot, read, codexCommand, runIn } from "../helpers/cli-fixtures.js";
 import { applyBlock, chooseTargets, readAgents, parseAgent, summaries, HOOK_FILES, codexAgent, copilotAgent, renderRoutingBlock } from "../../bin/cli.js";
 
 /* ----------------------------------------------------------------- roster */

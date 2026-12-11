@@ -1279,7 +1279,7 @@ test("graph model: an active dispatch edge is statically dashed by class, never 
     edges.every((e) => !("animated" in e)),
     "no edge uses the continuous dash animation",
   );
-  const active = sessions.flatMap((s) => s.dispatches.filter((d) => d.executionState === "active").map((d) => `${s.sessionId}`));
+  const active = sessions.flatMap((s) => s.dispatches.filter((d) => d.executionState === "active").map(() => `${s.sessionId}`));
   const classed = edges.filter((e) => e.className === "edge-active");
   assert.ok(active.length > 0, "the fixture has an active dispatch");
   assert.equal(classed.length, active.length, "exactly the active dispatches get the class");

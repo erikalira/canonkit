@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, open, rename, unlink, rmdir, lstat, chmod } from "node:fs/promises";
+import { readFile, mkdir, open, rename, unlink, rmdir, lstat, chmod } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -6,7 +6,6 @@ import { isDeepStrictEqual } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 
 const digest = (bytes) => (bytes === null ? null : createHash("sha256").update(bytes).digest("hex"));
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const absent = (err) => err.code === "ENOENT";
 const read = async (file) => {
   try {

@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, rm, chmod, readdir, symlink, realpath, cp } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import os from "node:os";
 import { projectStateDir, collectEnvironment, classifyEnvironment, TELEMETRY_READ_ITEM, TELEMETRY_EXPOSURE } from "../../bin/security.js";

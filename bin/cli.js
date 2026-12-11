@@ -834,13 +834,6 @@ const actionRowText = (action, row) => {
   const prefix = `${action} `;
   return `${prefix}${rowText({ ...row, label: row.path }, { padded: false, limit: 78 - prefix.length })}`;
 };
-const dottedSet = (data, key, value) => {
-  const parts = key.split(".");
-  let at = data;
-  for (const part of parts.slice(0, -1)) at = at[part] ??= {};
-  at[parts.at(-1)] = value;
-};
-
 function applySecurityAnswer(security, { securityAnswer = "default", selectedRows = [] } = {}) {
   if (!security || securityAnswer === "default") return security;
   if (securityAnswer === "keep") {
@@ -1248,16 +1241,6 @@ async function planInstall(ctx, options = {}) {
       }
     },
   };
-}
-
-async function install(ctx, options = {}) {
-  const plan = await planInstall(ctx, options);
-  try {
-    const securityDecision = await reviewSecurity(ctx, plan.security, options.review);
-    await plan.apply(securityDecision);
-  } finally {
-    await plan.close();
-  }
 }
 
 function interactiveHeading(title) {
@@ -3399,12 +3382,10 @@ async function doctor({ verbose = false } = {}) {
   // read as well: the runtime merges it, so a hook wired there runs.
   const hooks = {};
   const bad = [];
-  let anySettings = false;
   for (const f of ["settings.json", "settings.local.json"]) {
     const raw = text(path.join(claudeDir, f));
     if (raw === null) continue;
     if (f === "settings.local.json" && raw === "") continue; // empty: a sandbox placeholder, nothing wired
-    anySettings = true;
     let parsed;
     try {
       parsed = JSON.parse(readSettingsText(raw));
@@ -4629,7 +4610,6 @@ async function toolRemove(ctx, name) {
 async function toolList(ctx) {
   const project = realpathSync.native(process.cwd());
   const catalog = await readInstallCatalog({ project, checkToolVersions: true, dryRun: ctx.dryRun });
-  const target = path.join(project, "AGENTS.md");
   const active = new Set(catalog.tools.filter((tool) => tool.active).map((tool) => tool.name));
 
   ctx.log(`Optional tools (this project: ${project})`);
@@ -5557,8 +5537,6 @@ async function main(
     prompt,
     securityAnswer: givenSecurityAnswer,
     confirmAction,
-    choose,
-    readLine,
     resolveProjectTarget = resolveInstallProjectTarget,
     catalogReader = readInstallCatalog,
   } = {},

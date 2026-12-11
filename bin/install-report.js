@@ -32,7 +32,7 @@ export function tildeText(text, home = os.homedir()) {
   return text.replace(new RegExp(`(?:${forms})(?=$|[\\\\/\\s)'"\`,;:])`, flags), "~");
 }
 
-function harnessOfDir(dir, home) {
+function harnessOfDir(dir) {
   const d = norm(dir);
   if (d.includes("/.claude/")) return "claude";
   if (d.includes("/.codex/")) return "codex";
@@ -81,7 +81,6 @@ export function renderInstallReport(
   const toolResults = [];
   let hookHint = false;
   let hookCount = 0;
-  let dashboard = false;
   let opencodeAgentsMd = false;
   let stale = null;
   const tracked = {};
@@ -92,7 +91,7 @@ export function renderInstallReport(
     if (!line.trim()) continue;
     let m;
     if ((m = /^Installed (\d+) agents -> (.+)$/.exec(line))) {
-      const h = harnessOfDir(m[2] + "/", home);
+      const h = harnessOfDir(m[2] + "/");
       if (h) {
         const r = row(h);
         r.items.push(plural(+m[1], "agent"));
@@ -112,12 +111,11 @@ export function renderInstallReport(
       if (!r.items.includes("plugin")) r.items.push("plugin");
       r.touched ||= touchedUnder(path.dirname(m[2] ?? m[1]));
     } else if ((m = /^Installed dashboard -> (.+?)(\s{2}\(run: .*)?$/.exec(line))) {
-      dashboard = true;
       const r = row("claude");
       r.items.push("dashboard");
       r.touched ||= touchedUnder(m[1]);
     } else if ((m = /^Installed (\d+) skills? \(.*\) -> (.+)$/.exec(line))) {
-      const h = harnessOfDir(m[2] + "/", home);
+      const h = harnessOfDir(m[2] + "/");
       const targetsFor = h === "agents" ? ["codex", "opencode"].filter((k) => rows.has(k)) : [h];
       for (const k of targetsFor.length ? targetsFor : [h])
         if (k) {
@@ -188,7 +186,6 @@ export function renderInstallReport(
   }
 
   const out = [];
-  const verb = dryRun ? "would be" : "";
   if (interactive) {
     const title = cancelled ? "Installation cancelled" : failed ? "Installation incomplete" : dryRun ? "Dry run" : "Installation complete";
     const heading = `── ${title} ──────────`;

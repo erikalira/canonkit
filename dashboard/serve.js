@@ -18,7 +18,6 @@ const os = require("os");
 const { executionSnapshot } = require("./execution-model");
 
 const PORT = 4317;
-const HTML = path.join(__dirname, "dist", "index.html");
 const ACTIVITY_HTML = path.join(__dirname, "activity.html");
 const STATIC_ROOT = path.join(__dirname, "dist");
 const LOG = path.join(os.homedir(), ".claude", "canonkit-activity", "events.jsonl");

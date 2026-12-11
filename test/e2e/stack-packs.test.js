@@ -1,7 +1,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, readdir, rm, symlink, readlink, lstat, cp } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, readdir, rm, symlink, readlink, cp } from "node:fs/promises";
 import { realpathSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import os from "node:os";
@@ -369,7 +369,7 @@ describe("project stack packs", () => {
     await assert.rejects(
       fresh
         .store({
-          checkpoint: async (at, id) => {
+          checkpoint: async (at) => {
             if (at === "before-file") {
               await mkdir(path.dirname(target(fresh.project)), { recursive: true });
               throw new Error("stop after mkdir");

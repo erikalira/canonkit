@@ -20,7 +20,7 @@ const KEYS = [
   "CLAUDE_CONFIG_DIR",
 ];
 
-export async function runMain(args, { home, cwd, env = {}, interactive = true, prompt, securityAnswer, confirmAction, choose } = {}) {
+export async function runMain(args, { home, cwd, env = {}, interactive = true, prompt, securityAnswer, confirmAction } = {}) {
   const previousCwd = process.cwd();
   const previous = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
   const output = [],
@@ -51,7 +51,6 @@ export async function runMain(args, { home, cwd, env = {}, interactive = true, p
         }),
       securityAnswer,
       confirmAction,
-      choose,
     });
     return { status, out: output.join("\n"), questions };
   } finally {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ACCESS_LEVELS, RESERVED_KEYS, accessProblem, claudeRestriction } from "../bin/agent-access.js";
+import { ACCESS_LEVELS, RESERVED_KEYS, claudeRestriction } from "../bin/agent-access.js";
 import { parseAgent, claudeAgent, codexAgent, readAgents } from "../bin/cli.js";
 import { REPO } from "./helpers/cli-harness.js";
 
