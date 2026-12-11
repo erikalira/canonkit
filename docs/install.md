@@ -1375,12 +1375,14 @@ Each runtime reads different things:
 
 Alongside the blocks goes the `orchestrate` skill (`skills/orchestrate/SKILL.md`),
 which holds what only matters at orchestration time: the rationale for naming
-model and effort on every dispatch and the Integration Review procedure. The
-`AGENTS.md` keeps one always-loaded line per rule, pointing to the skill, so the
-rule does not vanish when the skill is not loaded. The skill is installed in
+model and effort on every dispatch, the branch procedure, how to suggest a new session and the
+Integration Review procedure. The
+`AGENTS.md` keeps a short always-loaded rule that points to the skill, so the
+rule does not vanish when the skill is not loaded. Its `roles/` folder holds the
+procedures that Bob, Perry and Pipe read only when a task needs them. The skill is installed in
 `~/.claude/skills/orchestrate/` (Claude Code) and in `~/.agents/skills/orchestrate/`
 (Codex reads skills from `$HOME/.agents/skills`, per OpenAI's official skills
-documentation). The `context-tune`, `learning-loop` and `backlog-cycle` skills
+documentation), and in `~/.copilot/skills/orchestrate/` (GitHub Copilot). The `context-tune`, `learning-loop` and `backlog-cycle` skills
 ship and install the same way, in the same folders; they are described below. A diverged copy is preserved as `<file>.local.bak` before being
 overwritten; existing backups stay intact and the next gets `.local-1.bak`,
 `.local-2.bak`, and so on. Core agents, hooks and dashboard files have the same

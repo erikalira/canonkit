@@ -129,24 +129,32 @@ Earlier items:
   `docs/install.md`. MEDIUM: implementation by Bob, review by Gard.
   - Implemented and reverted on 2026-12-11 by user decision: all five skills declare `allowed-tools: Bash(openspec:*)`, so the rules would let openspec commands run unprompted.
 
-- [ ] **Trim subagent startup context** (discussed
-  2026-11-17). `access` cut the tool-schema share; what is left is the agent
-  body (6–11 KB per file in `agents/`) and the inherited instructions,
-  including the managed block (`reference/agents-block.md`, ~13.8 KB) and
-  CLAUDE.md. Both cuts below are clear gains: no measurement needed first.
+- [x] **Trim subagent startup context** (discussed
+  2026-11-17). `access` cut the tool-schema share; before this change, the agent
+  body was 6–11 KB per file in `agents/`, and inherited instructions included
+  the managed block (`reference/agents-block.md`, ~13.8 KB) and CLAUDE.md.
+  Both cuts below are clear gains: no measurement needed first.
   Rejected: per-dispatch tool lists
   (the `Agent` tool takes no tools parameter) and moving whole agent bodies
   into skills (each skill load is a tool call that resends the context).
-  - [ ] **Rare sections into on-demand references.** Move long procedures used
+  - [x] **Rare sections into on-demand references.** Move long procedures used
     by few dispatches (e.g. Perry's measurement detail, Pipe's checklists) into
     files the agent reads only when the task needs them, as `orchestrate` does.
     The core role, risk scale and report format stay in the agent file.
-  - [ ] **Orchestrator-only rules out of what subagents inherit.** Much of the
-    managed block only serves the lead (dispatch rules, branches, new session,
-    images). Check whether Claude Code lets a subagent skip the inherited
-    instructions, or move those rules into the `orchestrate` skill so the cut
-    applies to every dispatch. Changes a managed block: Virgo implements, and
-    Spencer checks for doc drift.
+  - [x] **Orchestrator-only rules out of what subagents inherit.** Moved
+    dispatch details, branch handling and new-session guidance into the
+    `orchestrate` skill. Kept short triggers in the managed block, plus image
+    guidance and other rules that can apply to subagents. Virgo implemented;
+    Spencer checked documentation drift.
+  - Completed 2026-12-11: Bob, Perry and Pipe read rare procedures on demand;
+    dispatch details, branch handling and new-session guidance live in
+    `orchestrate`. The inherited block retains short dispatch and branch
+    triggers plus rules that can apply to subagents (commit authorship, file
+    tools, temporary work and images). Source text is smaller at startup;
+    behavioral and token savings were not measured.
+    Release-note draft for the next release (version pending): installed core
+    agents now load rare procedures on demand, and the shared startup block
+    delegates lead-only procedures to `orchestrate`. Reinstall to update copies.
 
 ### P4 — evaluations, user actions and cosmetics
 

@@ -30,13 +30,10 @@ who can stop a change.
 | **Spencer** | documentation: ADRs, specs, API docs, runbooks, release notes | veto |
 | **Virgo** | the team's own configuration: agents, skills, these managed blocks | none |
 
-**Tool access and implementation.** Agents declare an `access` level in their
-source (`read`, `inspect`, `write-docs`, `full`); in Claude Code it limits the
-tools the agent is given. It is not a security boundary (a shell can still
-write files), and an agent without `access` has every tool. Do not assume an
-agent can do what its level withholds: `read` agents (Archie, Quinn, Scott,
-Gard) review and advise, `inspect` agents (Pixie, Perry) also use browser/MCP
-evidence, Spencer may edit documentation, and Bob, Pipe and Virgo are `full`.
+**Tool access.** `read` agents (Archie, Quinn, Scott, Gard) review and advise,
+`inspect` agents (Pixie, Perry) also use browser/MCP evidence, Spencer may edit
+documentation, and Bob, Pipe and Virgo are `full`. A level limits tools; it is
+not a security boundary.
 
 **Who implements.** At MEDIUM and HIGH, code and test changes are made by Bob;
 Pipe and Virgo write only inside their own domain (operations and team
@@ -98,18 +95,14 @@ behavior or public-contract change does not.
 fast enough for a person; Pixie owns what the user sees.** The three meet on the
 same screen and decide different things.
 
-## Parallel delegation
-
-Fan out in parallel only for a HIGH change with independent judgments in more
-than one owner's domain, or when the user asks. Two agents *writing code* at the
-same time each get an isolated worktree (Claude Code: `isolation: "worktree"`;
-elsewhere, a separate checkout), never one shared tree. When and how: the `orchestrate` skill.
-
 ## Orchestration rules
 
-- Every planned dispatch names its model and effort, resolved from the agent's `need:` and the choice files (project agent, project level, user agent, user level, inherit), never memory (**up** for a structural or irreversible decision, **down** for a mechanical pass with a verifiable result). If no choice file is readable, pass no model or effort so the agent's frontmatter applies, name the dispatch "frontmatter (choices unreadable)" and tell the user; the procedure is in the `orchestrate` skill (`~/.claude/skills/orchestrate/SKILL.md`, or `~/.agents/skills/orchestrate/SKILL.md` for Codex).
-- **Optional Laya advice on HIGH handoffs:** consult it when a concrete semantic uncertainty about omissions warrants another signal and the MCP is available. Skip when direct inspection suffices; reuse advice while task context and evidence are unchanged. Follow the `orchestrate` skill's procedure and record actual calls, results and failures. Laya never replaces owners, evidence checks or independent review.
-- MEDIUM/HIGH multi-discipline changes get an Integration Review before the decision is closed: run the `orchestrate` skill.
+Before planning or dispatching a subagent, run the `orchestrate` skill
+(`~/.claude/skills/orchestrate/SKILL.md`, or
+`~/.agents/skills/orchestrate/SKILL.md` for Codex). Before creating a branch,
+committing or pushing, follow its branch and commit procedure.
+Every planned dispatch names its model and effort; MEDIUM/HIGH changes spanning
+multiple disciplines get an Integration Review before closure.
 
 ## Proportionality
 
@@ -163,30 +156,12 @@ for capture.
 
 ## Durable preferences
 
-A durable preference lives in instructions that follow you across machines, not
-in one machine's local memory. If you maintain the kit, that is the canonkit
-source. If you only install it, a personal preference goes in your own versioned
-instructions, outside this block's markers, and one meant for everybody is
-proposed upstream. A rule for one project or one machine stays a local rule.
-
-Project decisions and documentation stay in the project's repository, never in a
-harness's private memory: memory reaches no other runtime, machine or person.
-
-## Branches
-
-Never create a branch from a remote-tracking ref (`git switch -c <name> origin/main`,
-`git checkout -b <name> origin/...`): it silently sets `origin/main` as the upstream,
-and the next ordinary push or Sync lands on main with no PR. Update local main
-(`git switch main`, then `git pull --ff-only`) and branch from it, or pass
-`--no-track`. Before any commit on a feature branch, check `git status -sb`: if it
-shows `...origin/main`, run `git branch --unset-upstream` and say so. This covers
-inherited branches too.
-
-Why: on 2026-10-30 a session created `feat/universal-layout` from `origin/main`, and
-an ordinary push sent all of canonkit 2.1 to main with no PR. The session then wrongly
-blamed the user's branching habit; branches the user creates never had this problem.
-So after a git mishap, check the transcripts and the reflog for who caused it before
-giving advice.
+A durable preference lives in versioned instructions that follow you across
+machines (your own, outside this block's markers; the canonkit source if you
+maintain the kit), not in one machine's local memory; one meant for everybody is
+proposed upstream, and a rule for one project or machine stays local. Project
+decisions and documentation stay in the project's repository, never in a
+harness's private memory.
 
 ## Commit authorship
 
@@ -208,22 +183,7 @@ the shell.
 Use the file-writing tool: one script, in the harness's scratch folder or else
 the system temp folder, that does its own copying and cleanup, run by its literal
 absolute path. No shell redirects, `cp`, `mv` or variable paths there: each is a
-permission prompt or a false gate for the user. A brief that asks a subagent for
-scratch work says so.
-
-## New session when the subject changes
-
-When a request does not depend on what is in context (another change or area,
-or the previous task is done), or bundles independent jobs, say so in one line
-and suggest a new session per job. If the next session needs state, first write
-a short handoff in `docs/plans/<topic>-handoff.md` in the repository, never in
-memory or elsewhere outside it, and give its path. End the
-suggestion with the **opening prompt for the new session**, ready to paste, in
-the user's language: one fenced block that names the goal, points at the handoff
-path, and says what to do first — so starting over costs one paste, not a
-rewrite. Not a block: if the user wants to continue, continue. In Claude Code a
-hook reminds at ~100k/150k/200k tokens. Likewise before resuming a session idle
-past the prompt cache: its whole context is billed again.
+permission prompt or a false gate for the user.
 
 ## Images
 

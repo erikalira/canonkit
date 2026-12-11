@@ -1,11 +1,31 @@
 ---
 name: orchestrate
-description: Use for change completion; planning or dispatching subagents (model/effort, parallel work, isolated writers), coordinating OpenSpec changes, closing cross-discipline MEDIUM/HIGH changes (Integration Review), or handling concrete incidental findings, including on LOW tasks.
+description: Use for change completion; planning or dispatching subagents (model/effort, parallel work, isolated writers), coordinating OpenSpec changes, closing cross-discipline MEDIUM/HIGH changes (Integration Review), suggesting a new session or writing its handoff, or handling concrete incidental findings, including on LOW tasks.
 ---
 
 # Orchestrate
 
 Orchestration rules whose short form lives in `~/AGENTS.md` and the project's tool block. This is the rationale and the procedure.
+
+## Branches
+
+Never create a branch from a remote-tracking ref (`git switch -c <name> origin/main`,
+`git checkout -b <name> origin/...`): it silently sets `origin/main` as the upstream,
+and the next ordinary push or Sync lands on main with no PR. Update local main
+(`git switch main`, then `git pull --ff-only`) and branch from it, or pass
+`--no-track`. Before any commit on a feature branch, check `git status -sb`: if it
+shows `...origin/main`, run `git branch --unset-upstream` and say so. This covers
+inherited branches too.
+
+After a git mishap, check the transcripts and the reflog for who caused it before
+giving advice.
+
+## Dispatch
+
+Before planning or dispatching a subagent, follow the orchestration rules below:
+resolve model and effort from the configured choices, delegate only to owners
+whose concrete risk is in scope, and use isolated worktrees for parallel writers.
+Optional Laya advice and the Integration Review are covered in their sections.
 
 ## Incidental findings
 
@@ -130,6 +150,11 @@ authorization. Say "sent" only with confirmation from the destination; otherwise
 report an "uncertain result" and do not retry automatically.
 
 ## Briefing by access level
+
+Agents declare an `access` level in their source (`read`, `inspect`,
+`write-docs`, `full`); in Claude Code it limits the tools the agent is given. An
+agent without `access` has every tool. It is not a security boundary (a shell can
+still write files). Do not assume an agent can do what its level withholds.
 
 A reviewer or advisor whose `access` is `read` or `inspect` cannot edit files
 (`canonkit models show` prints each agent's level and effective restriction):
@@ -341,6 +366,20 @@ worktree cleanup, verify ownership, inspect uncommitted/untracked work and obtai
 applicable authorization to remove it; preserve unrelated or unowned work. No
 automatic branch/worktree management is introduced.
 
+## Suggesting a new session
+
+When a request does not depend on what is in context (another change or area, or
+the previous task is done), or bundles independent jobs, say so in one line and
+suggest a new session per job. If the next session needs state, first write a
+short handoff in `docs/plans/<topic>-handoff.md` in the repository, never in
+memory or elsewhere outside it, and give its path. End the suggestion with the
+**opening prompt for the new session**, ready to paste, in the user's language:
+one fenced block that names the goal, points at the handoff path, and says what
+to do first, so starting over costs one paste, not a rewrite. Not a block: if the
+user wants to continue, continue. In Claude Code a hook reminds at
+~100k/150k/200k tokens. Likewise before resuming a session idle past the prompt
+cache: its whole context is billed again.
+
 ## Integration Review
 
 For **MEDIUM/HIGH changes spanning multiple disciplines**, after the specialist
@@ -366,7 +405,7 @@ reports, split those into what the lead can settle from evidence or a sensible
 default (settle it, say so) and what is the user's: scope, a veto to accept or
 overrule, a HIGH-risk choice with no default. Put the user's part in the
 harness's structured question tool, named in its block, in one call (up to 4
-questions, recommended option first), not in a paragraph the user must answer by
-hand. Where the tool is absent or rejected in the current mode, ask in text with
+questions, recommended option first, marked "(Recommended)"), not in a paragraph
+the user must answer by hand. Where the tool is absent or rejected in the current mode, ask in text with
 numbered options and the recommendation first. Ask nothing at LOW or where a
 convention already decides; a question that only seeks reassurance is noise.

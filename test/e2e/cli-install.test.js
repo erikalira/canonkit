@@ -698,6 +698,36 @@ describe("orchestrate skill", () => {
     });
   }
 
+  for (const [runtime, root] of [
+    ["claude", ".claude"],
+    ["codex", ".agents"],
+    ["opencode", ".agents"],
+    ["copilot", ".copilot"],
+  ]) {
+    test(`agent role procedures install where ${runtime} agents cite them and uninstall removes them`, async () => {
+      const { home, project } = await scratch(`role-procedures-${runtime}`);
+      const installed = run(["install", `--${runtime}`], { home, cwd: project });
+      assert.equal(installed.status, 0, installed.out);
+      const cited = new Map();
+      for (const agent of await readAgents()) {
+        for (const [, file] of agent.body.matchAll(/\broles\/([a-z0-9-]+\.md)/g)) {
+          assert.ok(agent.body.includes(`~/${root}/skills/orchestrate/`), `${agent.name}: no path for ${runtime}`);
+          cited.set(file, agent.name);
+        }
+      }
+      assert.ok(cited.size > 0);
+      for (const file of cited.keys()) {
+        const target = path.join(home, root, "skills", "orchestrate", "roles", file);
+        assert.equal(await read(target), await read(path.join(REPO, "skills", "orchestrate", "roles", file)));
+      }
+      const removed = run(["uninstall", `--${runtime}`], { home, cwd: project });
+      assert.equal(removed.status, 0, removed.out);
+      for (const file of cited.keys()) {
+        assert.equal(existsSync(path.join(home, root, "skills", "orchestrate", "roles", file)), false, `${file} left behind`);
+      }
+    });
+  }
+
   test("install writes the skill for Claude Code and for Codex", async () => {
     const { home } = await scratch("skill-install");
     assert.equal(run(["install"], { home }).status, 0);
