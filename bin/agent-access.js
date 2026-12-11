@@ -4,7 +4,7 @@
  * The level limits which tools are exposed to an agent's context. It is NOT a
  * security boundary: an agent with a shell can still write files.
  *
- * Defined once here; bin/cli.js and scripts/validate.mjs both read it.
+ * Defined once here; bin/agents.js and scripts/validate.mjs both read it.
  */
 
 export const ACCESS_LEVELS = ["read", "inspect", "write-docs", "full"];
