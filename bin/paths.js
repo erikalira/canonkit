@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Where things are: the package's own folders, the hook files each runtime
  * receives, the markers of canonkit's managed blocks, each harness's home and
@@ -68,12 +69,14 @@ const opencodeDir = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.
 const opencodeAgentsDir = () => path.join(opencodeDir(), "agents");
 const copilotAgentsDir = () => path.join(copilotHome(), "agents");
 
+/** @param {string} p */
 function pathKey(p) {
   // One key per file however it is reached: HOME through a symlink (macOS's /var
   // is /private/var) and the realpath'd cwd name the same settings.json, and a
   // dry run's planned bytes must stand in for both. The file may not exist yet,
   // so the nearest existing ancestor is resolved and the rest kept as is.
   let dir = path.resolve(p);
+  /** @type {string[]} */
   const rest = [];
   for (;;) {
     try {
@@ -90,8 +93,8 @@ function pathKey(p) {
   return process.platform === "win32" ? key.toLowerCase() : key;
 }
 
-const slash = (p) => p.split(path.sep).join("/");
-const tilde = (p) => {
+const slash = (/** @type {string} */ p) => p.split(path.sep).join("/");
+const tilde = (/** @type {string} */ p) => {
   const home = slash(os.homedir());
   const s = slash(p);
   return s.toLowerCase().startsWith(home.toLowerCase() + "/") ? `~${s.slice(home.length)}` : s;
@@ -102,7 +105,7 @@ const settingsPath = () => path.join(claudeHome(), "settings.json");
 const PROJECT_TOOLS = ["<!-- agent-team-config:complements:start -->", "<!-- agent-team-config:complements:end -->"];
 
 // A PATH entry is attacker-influenced text going to a terminal.
-const plain = (p) => p.replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "?");
+const plain = (/** @type {string} */ p) => p.replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "?");
 
 export {
   PACKAGE_ROOT,

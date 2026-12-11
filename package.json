@@ -31,9 +31,10 @@
     "prepack": "npm run dashboard:build",
     "test": "node --test \"test/*.test.js\" \"test/e2e/*.test.js\"",
     "test:fast": "node --test \"test/*.test.js\"",
-    "validate": "npm run format:check && npm run lint && node scripts/validate.mjs --portable",
-    "validate:portable": "npm run format:check && npm run lint && node scripts/validate.mjs --portable",
-    "validate:full": "npm run format:check && npm run lint && node scripts/validate.mjs --full",
+    "validate": "npm run format:check && npm run lint && npm run typecheck && node scripts/validate.mjs --portable",
+    "validate:portable": "npm run format:check && npm run lint && npm run typecheck && node scripts/validate.mjs --portable",
+    "validate:full": "npm run format:check && npm run lint && npm run typecheck && node scripts/validate.mjs --full",
+    "typecheck": "tsc -p . --noEmit",
     "lint": "eslint .",
     "lint:prune": "eslint . --prune-suppressions",
     "format": "prettier --write \"**/*.{js,mjs,cjs,ts,mts,tsx,css,yml,yaml}\"",
@@ -76,6 +77,7 @@
     "prompts": "2.4.2"
   },
   "devDependencies": {
+    "@types/node": "22.20.8",
     "@types/prompts": "^2.4.9",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

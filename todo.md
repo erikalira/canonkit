@@ -47,7 +47,7 @@ Earlier items:
   permissions). Confidence: medium (optional idea from the exploration). Next
   step: decide whether it is wanted; if so, open an OpenSpec change for
   `security-diagnostics`.
-- [ ] **Type checking for the CLI** (JSDoc + `checkJs`, no build step). The CLI
+- [x] **Type checking for the CLI** (JSDoc + `checkJs`, no build step). The CLI
   (~8.1k lines in `bin/`, `bin/cli.js` alone ~4.4k) has no static type
   checking: no `tsconfig`/`jsconfig`, and almost no JSDoc. A full `.ts`
   migration is not recommended for now: Node does not strip types inside

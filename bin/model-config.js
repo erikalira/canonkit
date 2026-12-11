@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The person's model and effort choices, and how they resolve per agent.
  *
@@ -30,6 +31,24 @@ import path from "node:path";
 import os from "node:os";
 import { repositoryRoot } from "./security.js";
 
+/**
+ * @typedef {object} ChoiceEntry One level or agent entry.
+ * @property {string} [model]
+ * @property {string} [effort]
+ * @property {boolean} [unverified]
+ */
+/**
+ * @typedef {object} HarnessChoices
+ * @property {Record<string, ChoiceEntry>} [levels] Keyed by need level.
+ * @property {Record<string, ChoiceEntry>} [agents] Keyed by agent name.
+ */
+/**
+ * @typedef {object} ModelChoices A models.json document; unknown keys are kept.
+ * @property {number} version
+ * @property {Record<string, HarnessChoices>} [harnesses]
+ */
+/** @typedef {{ value: string | null, source: string, unverified: boolean }} ResolvedField */
+
 const CONFIG_VERSION = 1;
 // Two small documents; anything larger is not one canonkit wrote.
 const MAX_BYTES = 64 * 1024;
@@ -40,6 +59,8 @@ const MAX_BYTES = 64 * 1024;
  * only into a field listed here; a field is added only with its source and
  * the date it was checked. The other harnesses get theirs in the change that
  * adds their discovery adapter.
+ *
+ * @type {Record<string, string[]>}
  */
 const HONORED_FIELDS = {
   // code.claude.com/docs/en/sub-agents, "Frontmatter reference", checked
@@ -56,7 +77,7 @@ const HONORED_FIELDS = {
   copilot: [],
 };
 const APPLIED = Object.keys(HONORED_FIELDS).filter((h) => HONORED_FIELDS[h].length);
-const FIELDS = ["model", "effort"];
+const FIELDS = /** @type {const} */ (["model", "effort"]);
 // A model or effort is passed to a harness as a parameter and written into
 // generated files. It is serialized safely there; this keeps it a short,
 // printable string so a cloned project's file cannot smuggle structure in.
@@ -66,10 +87,16 @@ const VALUE = /^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,127}$/;
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const userConfigPath = (home = os.homedir()) => path.join(home, ".canonkit", "models.json");
-const projectConfigPath = (root) => path.join(root, ".canonkit", "models.json");
+const projectConfigPath = (/** @type {string} */ root) => path.join(root, ".canonkit", "models.json");
 
+/** @returns {ModelChoices} */
 const empty = () => ({ version: CONFIG_VERSION, harnesses: {} });
 
+/**
+ * @param {string} file
+ * @param {string} where
+ * @param {any} entry Unchecked input.
+ */
 function checkEntry(file, where, entry) {
   if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new Error(`${file}: ${where} must be an object`);
   for (const field of FIELDS) {
@@ -80,7 +107,13 @@ function checkEntry(file, where, entry) {
   if (entry.unverified !== undefined && typeof entry.unverified !== "boolean") throw new Error(`${file}: ${where}.unverified must be true or false`);
 }
 
-/** Throws on anything resolve() could not use as-is. */
+/**
+ * Throws on anything resolve() could not use as-is.
+ *
+ * @param {string} file
+ * @param {any} data Unchecked input.
+ * @returns {ModelChoices}
+ */
 function validate(file, data) {
   if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error(`${file}: not a JSON object`);
   if (data.version !== CONFIG_VERSION) {
@@ -110,6 +143,8 @@ function validate(file, data) {
 /**
  * Refuse a project path that is, or sits in a `.canonkit` folder that is, a
  * link: a cloned repository could point it at a file of the person's.
+ *
+ * @param {string} file
  */
 async function refuseProjectLinks(file) {
   for (const p of [path.dirname(file), file]) {
@@ -127,6 +162,9 @@ async function refuseProjectLinks(file) {
  * dotfile manager), but it must still be a small regular file. A leading
  * U+FEFF is ignored, and a file that is empty or only whitespace/BOM counts
  * as missing.
+ *
+ * @param {string} file
+ * @param {{ project?: boolean }} [options]
  */
 async function readChoices(file, { project = false } = {}) {
   if (project) await refuseProjectLinks(file);
@@ -151,7 +189,13 @@ async function readChoices(file, { project = false } = {}) {
   return validate(file, data);
 }
 
-/** Atomic rewrite; the document is validated first, unknown keys included as they are. */
+/**
+ * Atomic rewrite; the document is validated first, unknown keys included as they are.
+ *
+ * @param {string} file
+ * @param {ModelChoices} data
+ * @param {{ project?: boolean }} [options]
+ */
 async function writeChoices(file, data, { project = false } = {}) {
   validate(file, data);
   if (project) await refuseProjectLinks(file);
@@ -170,6 +214,12 @@ async function writeChoices(file, data, { project = false } = {}) {
 /**
  * Set (or with null, clear) one level or agent entry in a loaded document.
  * Keeps the rest of the document, unknown keys included.
+ *
+ * @param {ModelChoices} data
+ * @param {string} harness
+ * @param {"levels" | "agents"} kind
+ * @param {string} name
+ * @param {ChoiceEntry | null} entry
  */
 function setChoice(data, harness, kind, name, entry) {
   if (kind !== "levels" && kind !== "agents") throw new Error(`setChoice: kind must be levels or agents, not ${kind}`);
@@ -205,10 +255,16 @@ const SOURCES = {
  * One agent's effective model and effort for one harness. `project` may be
  * null (outside a project, or for user-level installed agents). Each field is
  * { value, source, unverified }; value is null when it resolves to inherit.
+ *
+ * @param {{ name: string, need: string }} agent
+ * @param {string} harness
+ * @param {{ user?: ModelChoices, project?: ModelChoices | null }} [documents]
+ * @returns {{ model: ResolvedField, effort: ResolvedField }}
  */
 function resolve(agent, harness, { user = empty(), project = null } = {}) {
+  /** @type {{ entry: ChoiceEntry, source: string }[]} */
   const layers = [];
-  const add = (doc, kind, name, source) => {
+  const add = (/** @type {ModelChoices | null} */ doc, /** @type {"levels" | "agents"} */ kind, /** @type {string} */ name, /** @type {string} */ source) => {
     const entry = doc?.harnesses?.[harness]?.[kind]?.[name];
     if (entry) layers.push({ entry, source });
   };
@@ -216,11 +272,11 @@ function resolve(agent, harness, { user = empty(), project = null } = {}) {
   add(project, "levels", agent.need, SOURCES.projectLevel);
   add(user, "agents", agent.name, SOURCES.userAgent);
   add(user, "levels", agent.need, SOURCES.userLevel);
-  const out = {};
+  const out = /** @type {{ model: ResolvedField, effort: ResolvedField }} */ ({});
   for (const field of FIELDS) {
     const hit = layers.find((l) => l.entry[field] !== undefined);
     out[field] = hit
-      ? { value: hit.entry[field], source: hit.source, unverified: hit.entry.unverified === true }
+      ? { value: /** @type {string} */ (hit.entry[field]), source: hit.source, unverified: hit.entry.unverified === true }
       : { value: null, source: SOURCES.inherit, unverified: false };
   }
   return out;

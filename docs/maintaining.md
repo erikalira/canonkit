@@ -124,8 +124,8 @@ that check as passed. Full validation also requires Bash and checks every
 Set `CANONKIT_PYTHON` or `CANONKIT_BASH` to select an explicit interpreter when
 automatic executable discovery is unsuitable.
 
-The `validate` scripts first run `npm run format:check` and `npm run lint`, so
-run `npm ci` once. `npm run format` applies Prettier to JS, TS, CSS and YAML;
+The `validate` scripts first run `npm run format:check`, `npm run lint` and
+`npm run typecheck`, so run `npm ci` once. `npm run format` applies Prettier to JS, TS, CSS and YAML;
 `.prettierignore` says what stays untouched. List a commit that only reformats in
 `.git-blame-ignore-revs`.
 
@@ -133,6 +133,12 @@ The lint covers unused code, undeclared names, import cycles and complexity.
 `eslint-suppressions.json` records the functions that were already over the
 complexity limit; `eslint.config.js` explains how that ratchet works. After
 simplifying one of them, run `npm run lint:prune`.
+
+The type check covers `bin/` through JSDoc, with no build step. Adoption is file
+by file: only a file that starts with `// @ts-check` reports errors, under the
+options in `tsconfig.json`. To add one, put the comment on top, run
+`npm run typecheck` and annotate until it passes. `@types/node` is pinned to the
+oldest Node major in `engines`.
 
 ### 2. Run validation in PowerShell
 

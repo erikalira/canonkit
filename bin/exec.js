@@ -178,6 +178,10 @@ function projectOnlyHit(name, { env = process.env, platform = process.platform, 
  * project) that live on a Windows root, by directory or by the file's own real
  * path (~/.local/bin/x -> /mnt/c/...), in PATH order: what canonkit ignores, so
  * a caller can say so. With `before`, only those ahead of that candidate.
+ *
+ * @param {string} name
+ * @param {{ env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform, cwd?: string, windowsRoots?: string[], before?: string | null }} [options]
+ * @returns {string[]}
  */
 function windowsOnlyHits(name, { env = process.env, platform = process.platform, cwd = process.cwd(), windowsRoots = [], before = null } = {}) {
   const winRoots = rootSet(windowsRoots, platform);
@@ -223,7 +227,13 @@ function danglingHits(name, { env = process.env, platform = process.platform, cw
   return hits;
 }
 
-/** Absolute path of `name` in safePathDirs, or null. */
+/**
+ * Absolute path of `name` in safePathDirs, or null.
+ *
+ * @param {string} name
+ * @param {{ env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform, cwd?: string, windowsRoots?: string[] }} [options]
+ * @returns {string | null}
+ */
 function resolveBin(name, { env = process.env, platform = process.platform, cwd = process.cwd(), windowsRoots = [] } = {}) {
   if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name)) throw new Error(`resolveBin: not a bare command name: ${name}`);
 
@@ -348,6 +358,10 @@ function runBin(
  * person has confirmed anything, so it runs from the binary's own directory, not
  * the project: nothing reads project files before consent. (Not the temp dir,
  * which anyone can write to on POSIX.)
+ *
+ * @param {string} abs
+ * @param {{ project?: string, env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform, windowsRoots?: string[] }} [options]
+ * @returns {string | null}
  */
 function binVersion(abs, { project, env, platform, windowsRoots } = {}) {
   const cwd = path.dirname(abs);

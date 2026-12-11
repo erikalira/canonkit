@@ -1,3 +1,4 @@
+// @ts-check
 import { readFile, lstat, open } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
@@ -5,10 +6,54 @@ import os from "node:os";
 import { createHash } from "node:crypto";
 import { resolveBin, binVersion, windowsOnlyHits } from "./exec.js";
 
-const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const hash = (x) => createHash("sha256").update(x).digest("hex");
-const absent = (err) => err.code === "ENOENT";
+/**
+ * The keys of a Claude Code settings file that canonkit reads or writes;
+ * parseSecuritySettings checks their shapes and keeps every other key.
+ *
+ * @typedef {Record<string, any> & {
+ *   permissions?: Record<string, any> & {
+ *     allow?: string[],
+ *     additionalDirectories?: string[],
+ *     blockReadsOutsideWorkingDirectories?: boolean,
+ *     blockWritesOutsideWorkingDirectories?: boolean,
+ *   },
+ *   sandbox?: Record<string, any> & {
+ *     enabled?: boolean,
+ *     failIfUnavailable?: boolean,
+ *     allowUnsandboxedCommands?: boolean,
+ *     autoAllowBashIfSandboxed?: boolean,
+ *     excludedCommands?: string[],
+ *     network?: Record<string, any> & { strictAllowlist?: boolean, allowedDomains?: string[] },
+ *     filesystem?: Record<string, any> & { allowRead?: string[], allowWrite?: string[] },
+ *   },
+ * }} SecuritySettings
+ */
+/** @typedef {boolean | Record<string, boolean>} SandboxFlags */
+/**
+ * @typedef {object} Environment What collectEnvironment observed.
+ * @property {NodeJS.Platform} platform
+ * @property {string} wsl "none", "1", "2" or "unknown".
+ * @property {string} container
+ * @property {string[]} containerIndicators
+ * @property {{ bwrap: boolean, socat: boolean }} dependencies
+ * @property {string} sandboxCapability "available-unverified" or "unavailable".
+ * @property {string} runtimeCoverage
+ * @property {string | null} [claudeVersion]
+ * @property {string} [versionEvidence]
+ * @property {string} [ignoredWindowsBinary]
+ */
+/** @typedef {{ cwd?: string, env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform, windowsRoots?: string[] }} LookupOptions */
+/** @typedef {{ home: string, platform?: NodeJS.Platform }} ReadPathOptions */
+/** @typedef {{ item: string, label: string }} RuntimeRoot */
+/** @typedef {{ roots: RuntimeRoot[], unhandled: RuntimeRoot[] }} DetectedRoots */
+/** @typedef {{ status: string, control: string, coverage: string, detail: string }} Finding */
+/** @typedef {{ label: string, data?: SecuritySettings | null, error?: unknown }} SettingsSource */
+/** @typedef {{ lstat?: (file: string) => Promise<import("node:fs").Stats>, platform?: NodeJS.Platform }} StatOptions */
+
+const object = (/** @type {unknown} */ x) => x !== null && typeof x === "object" && !Array.isArray(x);
+const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
+const hash = (/** @type {string | Buffer} */ x) => createHash("sha256").update(x).digest("hex");
+const absent = (/** @type {any} */ err) => err.code === "ENOENT";
 export const SECURITY_VERSION_FLOORS = Object.freeze({
   fileRead: "2.1.257",
   fileWrite: "2.1.314",
@@ -18,6 +63,7 @@ export const SECURITY_VERSION_FLOORS = Object.freeze({
 });
 export const MAX_SECURITY_BYTES = 1024 * 1024;
 
+/** @param {string} file */
 export async function readSecurityBytes(file) {
   let handle;
   try {
@@ -46,11 +92,17 @@ export async function readSecurityBytes(file) {
  * /dev/null (character device 1:3) bind-mounted over the real file. Exactly
  * that device, on Linux, from lstat (never a symlink to it). Not for writers:
  * safePath and readSecurityBytes still require a regular file.
+ *
+ * @param {import("node:fs").Stats} info
  */
 export function isNullDeviceStat(info, platform = process.platform) {
   return platform === "linux" && info.isCharacterDevice() && info.rdev === 259; // makedev(1, 3)
 }
 
+/**
+ * @param {string} file
+ * @param {StatOptions} [options]
+ */
 export async function isSandboxNullPlaceholder(file, { lstat: stat = lstat, platform = process.platform } = {}) {
   if (platform !== "linux") return false;
   await safePath(path.dirname(file));
@@ -65,6 +117,9 @@ export async function isSandboxNullPlaceholder(file, { lstat: stat = lstat, plat
 /**
  * True when any of the files is, by lstat, the sandbox's /dev/null placeholder
  * (1:3). Absent paths and paths under a non-directory are simply not one.
+ *
+ * @param {string[]} files
+ * @param {StatOptions} [options]
  */
 export async function anyNullPlaceholder(files, { lstat: stat = lstat, platform = process.platform } = {}) {
   if (platform !== "linux") return false;
@@ -81,6 +136,8 @@ export async function anyNullPlaceholder(files, { lstat: stat = lstat, platform 
 /**
  * What blocks a directory that is not one: "device" (a character device, the
  * sandbox's write-protection), "empty" (a 0-byte regular file), else null.
+ *
+ * @param {import("node:fs").Stats} info
  */
 export function directoryBlocker(info) {
   if (info.isCharacterDevice()) return "device";
@@ -88,14 +145,29 @@ export function directoryBlocker(info) {
   return null;
 }
 
+/**
+ * @param {string | null | undefined} version
+ * @param {string} minimum
+ */
 export function atLeast(version, minimum) {
   if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) return false;
-  const a = version.split(".").map(Number),
+  const a = /** @type {string} */ (version).split(".").map(Number),
     b = minimum.split(".").map(Number);
   return a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] >= b[2];
 }
 
 // Deliberately independently represented: a container can run inside WSL2.
+/**
+ * @param {object} [observed]
+ * @param {NodeJS.Platform} [observed.platform]
+ * @param {string} [observed.release]
+ * @param {string} [observed.procVersion]
+ * @param {NodeJS.ProcessEnv} [observed.env]
+ * @param {boolean} [observed.dockerMarker]
+ * @param {unknown} [observed.bwrap] Only its truthiness is used.
+ * @param {unknown} [observed.socat]
+ * @returns {Environment}
+ */
 export function classifyEnvironment({
   platform = process.platform,
   release = os.release(),
@@ -109,12 +181,11 @@ export function classifyEnvironment({
   let wsl = "none";
   if (platform === "linux" && /microsoft|wsl/i.test(kernel)) wsl = /wsl2|microsoft-standard/i.test(kernel) ? "2" : "1";
   else if (platform === "linux" && env.WSL_DISTRO_NAME) wsl = "unknown";
-  const containerIndicators = [
-    dockerMarker && "docker-marker",
-    env.REMOTE_CONTAINERS && "remote-containers",
-    env.CODESPACES && "codespaces",
-    env.DEVCONTAINER && "devcontainer",
-  ].filter(Boolean);
+  const containerIndicators = /** @type {string[]} */ (
+    [dockerMarker && "docker-marker", env.REMOTE_CONTAINERS && "remote-containers", env.CODESPACES && "codespaces", env.DEVCONTAINER && "devcontainer"].filter(
+      Boolean,
+    )
+  );
   const supported = platform === "darwin" || (platform === "linux" && wsl !== "1" && wsl !== "unknown" && bwrap && socat);
   return {
     platform,
@@ -131,6 +202,21 @@ export function classifyEnvironment({
 // Every probe of a harness binary (here and in model-discovery.js) drops them.
 export const LOADER_ENV = /^(?:NODE_OPTIONS|NODE_PATH|PYTHONPATH|PYTHONSTARTUP|BASH_ENV|ENV|RUBYOPT|PERL5OPT|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_.*)$/i;
 
+/**
+ * @param {object} [options] The functions are injectable for tests.
+ * @param {string} [options.cwd]
+ * @param {NodeJS.ProcessEnv} [options.env]
+ * @param {NodeJS.Platform} [options.platform]
+ * @param {string} [options.release]
+ * @param {boolean} [options.dryRun]
+ * @param {(file: string, encoding: "utf8") => Promise<string>} [options.read]
+ * @param {(file: string) => boolean} [options.exists]
+ * @param {typeof resolveBin} [options.resolve]
+ * @param {typeof binVersion} [options.version]
+ * @param {typeof windowsOnlyHits} [options.windowsOnly]
+ * @param {string[]} [options.windowsRoots]
+ * @returns {Promise<Environment>}
+ */
 export async function collectEnvironment({
   cwd = process.cwd(),
   env = process.env,
@@ -194,6 +280,7 @@ export async function collectEnvironment({
 
 // No process execution is needed to find a working tree, including a linked
 // worktree. Do not infer a repository from CLAUDE_PROJECT_DIR or a config file.
+/** @param {string} file */
 export async function safePath(file) {
   const absolute = path.resolve(file);
   let cursor = path.parse(absolute).root;
@@ -241,6 +328,10 @@ export async function repositoryRoot(cwd = process.cwd()) {
   }
 }
 
+/**
+ * @param {string} home
+ * @param {string} root
+ */
 export function projectStateDir(home, root, platform = process.platform) {
   const canonical = platform === "win32" ? root.toLowerCase() : root;
   return path.join(home, ".canonkit", "projects", hash(canonical));
@@ -251,12 +342,18 @@ export function projectStateDir(home, root, platform = process.platform) {
  * stripped, and no text at all (0 bytes, whitespace, BOM only) reads as an
  * empty object. Anything else is returned as is; malformed JSON still throws
  * where it is parsed.
+ *
+ * @param {Buffer | string} bytes
  */
 export function readSettingsText(bytes) {
   const text = (Buffer.isBuffer(bytes) ? bytes.toString("utf8") : String(bytes)).replace(/^\uFEFF/, "");
   return text.trim() === "" ? "{}" : text;
 }
 
+/**
+ * @param {Buffer | string | null} bytes
+ * @returns {SecuritySettings}
+ */
 export function parseSecuritySettings(bytes, label = "settings") {
   if (bytes === null) return {};
   if (Buffer.byteLength(bytes) > MAX_SECURITY_BYTES) throw new Error(`Configuration exceeds the safety limit in ${label}; nothing was written`);
@@ -313,12 +410,16 @@ export function parseSecuritySettings(bytes, label = "settings") {
     throw new Error(`Invalid sandbox.network.strictAllowlist shape in ${label}; nothing was written`);
   if (
     data.sandbox?.excludedCommands !== undefined &&
-    (!Array.isArray(data.sandbox.excludedCommands) || data.sandbox.excludedCommands.some((item) => typeof item !== "string"))
+    (!Array.isArray(data.sandbox.excludedCommands) || data.sandbox.excludedCommands.some((/** @type {unknown} */ item) => typeof item !== "string"))
   )
     throw new Error(`Invalid sandbox.excludedCommands shape in ${label}; nothing was written`);
   return data;
 }
 
+/**
+ * @param {Buffer | null} bytes
+ * @returns {{ settings: SecuritySettings, known: boolean }}
+ */
 export function parseProjectLocalSandboxSettings(bytes, { placeholder = false } = {}) {
   if (placeholder) return { settings: {}, known: false };
   if (bytes === null || bytes.length === 0) return { settings: {}, known: true };
@@ -332,6 +433,7 @@ export function parseProjectLocalSandboxSettings(bytes, { placeholder = false } 
   if (!object(value)) return { settings: {}, known: false };
   if (value.sandbox === undefined) return { settings: {}, known: true };
   if (!object(value.sandbox)) return { settings: {}, known: false };
+  /** @type {Record<string, boolean>} */
   const sandbox = {};
   for (const key of ["enabled", "failIfUnavailable", "allowUnsandboxedCommands", "autoAllowBashIfSandboxed"]) {
     if (value.sandbox[key] === undefined) continue;
@@ -390,17 +492,17 @@ export const SECURITY_SETTINGS = Object.freeze([
 ]);
 const REPOSITORY_RECOMMENDED = Object.fromEntries(SECURITY_SETTINGS.filter((row) => row.scope === "project").map((row) => [row.key, row.value]));
 
-const dottedGet = (data, key) => key.split(".").reduce((value, part) => value?.[part], data);
-const dottedSetSecurity = (data, key, value) => {
+const dottedGet = (/** @type {any} */ data, /** @type {string} */ key) => key.split(".").reduce((value, part) => value?.[part], data);
+const dottedSetSecurity = (/** @type {any} */ data, /** @type {string} */ key, /** @type {unknown} */ value) => {
   const parts = key.split(".");
   let at = data;
   for (const part of parts.slice(0, -1)) at = at[part] ??= {};
-  at[parts.at(-1)] = value;
+  at[/** @type {string} */ (parts.at(-1))] = value;
 };
-const settingReasonFor = (key) => SECURITY_SETTINGS.find((row) => row.key === key)?.reason ?? "";
-const dottedDelete = (data, key) => {
+const settingReasonFor = (/** @type {string} */ key) => SECURITY_SETTINGS.find((row) => row.key === key)?.reason ?? "";
+const dottedDelete = (/** @type {any} */ data, /** @type {string} */ key) => {
   const parts = key.split("."),
-    leaf = parts.pop();
+    leaf = /** @type {string} */ (parts.pop());
   const parent = parts.reduce((value, part) => value?.[part], data);
   if (!parent) return;
   delete parent[leaf];
@@ -410,20 +512,35 @@ const dottedDelete = (data, key) => {
   }
 };
 
+/**
+ * @param {SecuritySettings} data
+ * @param {Environment} environment
+ * @param {object} [context]
+ * @param {SecuritySettings} [context.userSettings]
+ * @param {SecuritySettings} [context.projectLocalSettings]
+ * @param {boolean} [context.projectLocalSettingsKnown]
+ * @param {Map<string, boolean> | Record<string, boolean>} [context.answers] Per settings path.
+ */
 export function compileSecurity(data, environment, { userSettings = {}, projectLocalSettings = {}, projectLocalSettingsKnown = true, answers } = {}) {
   const original = structuredClone(data),
     out = structuredClone(data),
+    /** @type {string[]} */
     changes = [],
+    /** @type {string[]} */
     gaps = [],
+    /** @type {{ path: string, current: unknown, recommended: unknown, source: string }[]} */
     weaker = [],
+    /** @type {{ path: string, current: unknown, recommended: unknown, marker: string, reason: string, source: string, selectable: boolean }[]} */
     rows = [],
+    /** @type {typeof rows} */
     unapplied = [];
   let autoApprovalDefaulted = false;
-  const reportWeaker = (key, current, source) => weaker.push({ path: key, current, recommended: REPOSITORY_RECOMMENDED[key], source });
-  const set = (keys, value) => {
+  const reportWeaker = (/** @type {string} */ key, /** @type {unknown} */ current, /** @type {string} */ source) =>
+    weaker.push({ path: key, current, recommended: REPOSITORY_RECOMMENDED[key], source });
+  const set = (/** @type {string[]} */ keys, /** @type {unknown} */ value) => {
     let at = out;
     for (const key of keys.slice(0, -1)) at = at[key] ??= {};
-    const key = keys.at(-1);
+    const key = /** @type {string} */ (keys.at(-1));
     if (!same(at[key], value)) {
       at[key] = value;
       changes.push(keys.join("."));
@@ -434,7 +551,7 @@ export function compileSecurity(data, environment, { userSettings = {}, projectL
   const localWeakensStrictProfile =
     localSandbox.enabled === false || localSandbox.failIfUnavailable === false || localSandbox.allowUnsandboxedCommands === true;
   const autoApprovalDefaultEligible = environment.sandboxCapability === "available-unverified" && projectLocalSettingsKnown && !localWeakensStrictProfile;
-  const compileStrict = (key, supported, value) => {
+  const compileStrict = (/** @type {string} */ key, /** @type {boolean} */ supported, /** @type {unknown} */ value) => {
     if (!supported) return;
     const current = dottedGet(original, key);
     const marker = current === undefined ? "+" : same(current, value) ? "=" : "->";
@@ -522,7 +639,7 @@ export function compileSecurity(data, environment, { userSettings = {}, projectL
     // guess runtime paths.
     gaps.push("shell-runtime-boundary-unverified");
   } else gaps.push(environment.platform === "win32" ? "native-windows-shell-unsandboxed" : "sandbox-unavailable-or-version-unverified");
-  const answerFor = (key) => (answers instanceof Map ? answers.get(key) : answers?.[key]);
+  const answerFor = (/** @type {string} */ key) => (answers instanceof Map ? answers.get(key) : answers?.[key]);
   for (const row of rows) {
     if (!row.selectable) continue;
     if (row.path === "sandbox.autoAllowBashIfSandboxed" && answerFor(row.path) === true) {
@@ -591,9 +708,15 @@ const OWNED = [
   ["sandbox", "allowUnsandboxedCommands"],
   ["sandbox", "autoAllowBashIfSandboxed"],
 ];
+/**
+ * @param {SecuritySettings} data
+ * @param {Environment} environment
+ */
 export function compileNetworkSecurity(data, environment) {
   const out = structuredClone(data),
+    /** @type {string[]} */
     changes = [],
+    /** @type {string[]} */
     gaps = [];
   if (atLeast(environment.claudeVersion, SECURITY_VERSION_FLOORS.network)) {
     out.sandbox ??= {};
@@ -609,13 +732,19 @@ export function compileNetworkSecurity(data, environment) {
 
 // Runtime read exceptions (user scope). Everything here is path arithmetic on
 // strings given by the caller, except detectRuntimeRoots, which looks at PATH.
-const pathFor = (platform) => (platform === "win32" ? path.win32 : path.posix);
+const pathFor = (/** @type {NodeJS.Platform} */ platform) => (platform === "win32" ? path.win32 : path.posix);
 
-/** Absolute, normalized form of an allowRead entry (or null when it is not a plain path). Case folds on Windows. */
-export function normalizeReadPath(entry, { home, platform = process.platform } = {}) {
+/**
+ * Absolute, normalized form of an allowRead entry (or null when it is not a plain path). Case folds on Windows.
+ *
+ * @param {unknown} entry
+ * @param {ReadPathOptions} options
+ * @returns {string | null}
+ */
+export function normalizeReadPath(entry, { home, platform = process.platform } = /** @type {ReadPathOptions} */ ({})) {
   if (typeof entry !== "string" || !entry) return null;
   const P = pathFor(platform),
-    fold = (p) => (platform === "win32" ? p.toLowerCase() : p);
+    fold = (/** @type {string} */ p) => (platform === "win32" ? p.toLowerCase() : p);
   let expanded = entry;
   if (entry === "~") expanded = home;
   else if (entry.startsWith("~/") || (platform === "win32" && entry.startsWith("~\\"))) expanded = P.join(home, entry.slice(2));
@@ -623,7 +752,13 @@ export function normalizeReadPath(entry, { home, platform = process.platform } =
   return fold(P.resolve(expanded));
 }
 
-/** True when `entry` is `candidate` or a folder above it. Both are allowRead-style paths. */
+/**
+ * True when `entry` is `candidate` or a folder above it. Both are allowRead-style paths.
+ *
+ * @param {unknown} entry
+ * @param {string} candidate
+ * @param {ReadPathOptions} options
+ */
 export function readEntryCovers(entry, candidate, options) {
   const a = normalizeReadPath(entry, options),
     b = normalizeReadPath(candidate, options);
@@ -634,13 +769,16 @@ export function readEntryCovers(entry, candidate, options) {
 }
 
 /** An entry equal to home, or a folder above it, reopens the whole home directory. */
-export const isBroadReadEntry = (entry, options) => readEntryCovers(entry, "~", options);
+export const isBroadReadEntry = (/** @type {unknown} */ entry, /** @type {ReadPathOptions} */ options) => readEntryCovers(entry, "~", options);
 
 /**
  * The fixed D1 table. Resolves each program with the Windows-PATH-filtered
  * lookup and its realpath, and maps it to a known root under home. A location
  * under home that is not in the table is returned as `unhandled`, never
  * generalized to a parent; locations outside home need no entry.
+ *
+ * @param {LookupOptions & { home?: string, resolve?: typeof resolveBin, realpath?: (p: string) => string }} [options]
+ * @returns {DetectedRoots}
  */
 export function detectRuntimeRoots({
   cwd = process.cwd(),
@@ -651,10 +789,11 @@ export function detectRuntimeRoots({
   resolve = resolveBin,
   realpath = (p) => realpathSync.native(p),
 } = {}) {
-  const roots = [],
+  const /** @type {RuntimeRoot[]} */ roots = [],
+    /** @type {RuntimeRoot[]} */
     unhandled = [];
   if (platform === "win32") return { roots, unhandled };
-  const tryReal = (p) => {
+  const tryReal = (/** @type {string} */ p) => {
     try {
       return realpath(p);
     } catch {
@@ -662,22 +801,22 @@ export function detectRuntimeRoots({
     }
   };
   const homes = [...new Set([path.resolve(home), tryReal(home)])];
-  const within = (p, root) => {
+  const within = (/** @type {string} */ p, /** @type {string} */ root) => {
     const rel = path.relative(root, p);
     return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
   };
-  const tilde = (p) => {
+  const tilde = (/** @type {string} */ p) => {
     for (const h of homes) if (within(p, h)) return `~/${path.relative(h, p).split(path.sep).join("/")}`;
     return null;
   };
-  const find = (name) => {
+  const find = (/** @type {string} */ name) => {
     try {
       return resolve(name, { cwd, env, platform, windowsRoots });
     } catch {
       return null;
     }
   };
-  const add = (item, label) => {
+  const add = (/** @type {string} */ item, /** @type {string} */ label) => {
     if (!roots.some((root) => root.item === item)) roots.push({ item, label });
   };
 
@@ -686,10 +825,10 @@ export function detectRuntimeRoots({
     const real = tryReal(node),
       nvmDir = path.resolve(env.NVM_DIR || path.join(home, ".nvm"));
     // nvm keeps every node under $NVM_DIR/versions/: an environment variable alone never widens the grant.
-    const underVersions = (root) => within(real, path.join(root, "versions"));
+    const underVersions = (/** @type {string} */ root) => within(real, path.join(root, "versions"));
     const item = underVersions(tryReal(nvmDir)) || underVersions(nvmDir) ? (tilde(nvmDir) ?? tilde(tryReal(nvmDir))) : null;
     if (item) add(item, "node (nvm)");
-    else if (tilde(real)) unhandled.push({ item: tilde(real), label: "node" });
+    else if (tilde(real)) unhandled.push({ item: /** @type {string} */ (tilde(real)), label: "node" });
   }
   const graphify = find("graphify");
   if (graphify) {
@@ -701,7 +840,7 @@ export function detectRuntimeRoots({
     if (pipx && (binItem === "~/.local/bin" || (!binItem && !homes.some((h) => binDir === h)))) {
       if (binItem) add(binItem, "graphify (pipx)");
       add(pipx, "graphify (pipx)");
-    } else if (tilde(real)) unhandled.push({ item: tilde(real), label: "graphify" });
+    } else if (tilde(real)) unhandled.push({ item: /** @type {string} */ (tilde(real)), label: "graphify" });
   }
   return { roots, unhandled };
 }
@@ -714,6 +853,9 @@ export const MODELS_READ_ITEM = "~/.canonkit/models.json";
  * `models show` does not silently see no file and report "inherit". Granted
  * even before the file exists: install writes it after this plan is made, and
  * `models setup` may create it later.
+ *
+ * @template {DetectedRoots | null | undefined} T
+ * @param {T} detected
  */
 export function withModelsRead(detected) {
   if (!detected) return detected;
@@ -725,8 +867,13 @@ export function withModelsRead(detected) {
  * entries, item by item. Pure: it never changes `data`; applyRuntimeReads does,
  * after the user confirmed. Gated like the sandbox itself: a capable platform,
  * not native Windows, and Claude at the sandbox floor.
+ *
+ * @param {SecuritySettings} data
+ * @param {Environment} environment
+ * @param {{ detected?: DetectedRoots, home?: string, platform?: NodeJS.Platform }} [options]
  */
 export function compileRuntimeReads(data, environment, { detected = { roots: [], unhandled: [] }, home = os.homedir(), platform = environment.platform } = {}) {
+  /** @type {{ proposed: RuntimeRoot[], unhandled: RuntimeRoot[], broad: string[], covered: RuntimeRoot[], gaps: string[], conditional?: boolean }} */
   const result = { proposed: [], unhandled: [], broad: [], covered: [], gaps: [] };
   if (environment.sandboxCapability !== "available-unverified" || platform === "win32") return result;
   const options = { home, platform },
@@ -767,6 +914,9 @@ export const TELEMETRY_EXPOSURE =
  * target. Only an absent path (ENOENT) is fine; any other lstat error (ENOTDIR, EACCES, ...) fails
  * closed, so the entry is not offered. The home folder and its parents are deliberately not checked:
  * a linked home is a normal setup, and `~/...` then still resolves to the folder the hooks write.
+ *
+ * @param {string} [home]
+ * @param {StatOptions} [options]
  */
 export async function telemetryReadSymlink(home = os.homedir(), { lstat: stat = lstat } = {}) {
   for (const target of [path.join(home, ".claude"), path.join(home, ".claude", "canonkit-activity")]) {
@@ -783,12 +933,17 @@ export async function telemetryReadSymlink(home = os.homedir(), { lstat: stat = 
  * Whether to offer the telemetry folder as a read exception. Pure: `symlinked` comes from
  * telemetryReadSymlink. Same gating and coverage as compileRuntimeReads (it is called with this one
  * item), so a look-alike path never covers it. `proposed` is a boolean here.
+ *
+ * @param {SecuritySettings} data
+ * @param {Environment} environment
+ * @param {{ claudeInstalled?: boolean, symlinked?: boolean, home?: string, platform?: NodeJS.Platform }} [options]
  */
 export function compileTelemetryRead(
   data,
   environment,
   { claudeInstalled = false, symlinked = false, home = os.homedir(), platform = environment.platform } = {},
 ) {
+  /** @type {{ proposed: boolean, covered: boolean, gaps: string[], conditional?: boolean }} */
   const result = { proposed: false, covered: false, gaps: [] };
   if (!claudeInstalled) return result;
   const runtime = compileRuntimeReads(data, environment, {
@@ -806,7 +961,12 @@ export function compileTelemetryRead(
   return result;
 }
 
-/** Appends items after the existing allowRead entries; nothing existing is reordered or dropped. */
+/**
+ * Appends items after the existing allowRead entries; nothing existing is reordered or dropped.
+ *
+ * @param {SecuritySettings} data
+ * @param {string[]} items
+ */
 export function applyRuntimeReads(data, items) {
   const out = structuredClone(data);
   out.sandbox ??= {};
@@ -820,22 +980,26 @@ export function applyRuntimeReads(data, items) {
 // string arrays (`arrays`: key paths). An array record lists only the items
 // canonkit appended, so undo can leave everything the user added or edited.
 const ALLOW_READ = ["sandbox", "filesystem", "allowRead"];
+/**
+ * @param {string[][]} scalars
+ * @param {string[][]} [arrays]
+ */
 function securityOwnership(scalars, arrays = []) {
   const allowed = new Set(scalars.map((parts) => parts.join(".")));
   const allowedArrays = new Set(arrays.map((parts) => parts.join(".")));
-  const get = (data, parts) => parts.reduce((value, key) => value?.[key], data);
-  const validArray = (record) =>
+  const get = (/** @type {any} */ data, /** @type {string[]} */ parts) => parts.reduce((value, key) => value?.[key], data);
+  const validArray = (/** @type {any} */ record) =>
     object(record) &&
     Object.keys(record).length === 3 &&
     typeof record.beforePresent === "boolean" &&
     typeof record.parentPresent === "boolean" &&
     Array.isArray(record.appendedItems) &&
     record.appendedItems.length > 0 &&
-    record.appendedItems.every((item) => typeof item === "string" && item.length > 0) &&
+    record.appendedItems.every((/** @type {unknown} */ item) => typeof item === "string" && item.length > 0) &&
     new Set(record.appendedItems).size === record.appendedItems.length;
-  const validate = (metadata) => {
+  const validate = (/** @type {any} */ metadata) => {
     if (!object(metadata)) throw new Error("Invalid security ownership metadata");
-    for (const [key, record] of Object.entries(metadata)) {
+    for (const [key, record] of Object.entries(/** @type {Record<string, any>} */ (metadata))) {
       if (allowedArrays.has(key)) {
         if (!validArray(record)) throw new Error("Invalid security ownership metadata");
         continue;
@@ -853,7 +1017,7 @@ function securityOwnership(scalars, arrays = []) {
   };
   return {
     validate,
-    capture: (beforeBytes, afterBytes, old) => {
+    capture: (/** @type {Buffer | null} */ beforeBytes, /** @type {Buffer} */ afterBytes, /** @type {any} */ old) => {
       validate(old);
       const before = parseSecuritySettings(beforeBytes),
         after = parseSecuritySettings(afterBytes),
@@ -876,7 +1040,7 @@ function securityOwnership(scalars, arrays = []) {
         const added = installed.filter((item) => !priorItems.includes(item));
         if (!added.length) continue;
         // A later install adds to what an earlier one appended; the baseline stays the first one.
-        const carried = (old[key]?.appendedItems ?? []).filter((item) => priorItems.includes(item));
+        const carried = (old[key]?.appendedItems ?? []).filter((/** @type {string} */ item) => priorItems.includes(item));
         metadata[key] = carried.length
           ? { beforePresent: old[key].beforePresent, parentPresent: old[key].parentPresent, appendedItems: [...carried, ...added] }
           : { beforePresent: Array.isArray(prior), parentPresent: object(get(before, parts.slice(0, -1))), appendedItems: added };
@@ -888,20 +1052,27 @@ function securityOwnership(scalars, arrays = []) {
 export const projectSecurityOwnership = securityOwnership(OWNED);
 export const networkSecurityOwnership = securityOwnership([["sandbox", "network", "strictAllowlist"]], [ALLOW_READ]);
 
+/**
+ * @param {Buffer | null} beforeBytes
+ * @param {Buffer | null} _afterBytes
+ * @param {Buffer} currentBytes
+ * @param {ReturnType<typeof securityOwnership>} ownership
+ * @param {Record<string, any>} metadata
+ */
 function undoOwned(beforeBytes, _afterBytes, currentBytes, ownership, metadata) {
   ownership.validate(metadata);
   const current = parseSecuritySettings(currentBytes);
-  const get = (data, keys) => keys.reduce((value, key) => value?.[key], data);
+  const get = (/** @type {any} */ data, /** @type {string[]} */ keys) => keys.reduce((value, key) => value?.[key], data);
   for (const [key, record] of Object.entries(metadata)) {
     const keys = key.split(".");
     if (Object.hasOwn(record, "appendedItems")) {
       const parent = get(current, keys.slice(0, -1)),
-        list = parent?.[keys.at(-1)];
+        list = parent?.[/** @type {string} */ (keys.at(-1))];
       if (!Array.isArray(list)) continue;
       // Only an item that is still there exactly once, unchanged, was provably appended by canonkit.
       for (const item of record.appendedItems) if (list.filter((entry) => entry === item).length === 1) list.splice(list.indexOf(item), 1);
       if (!list.length && !record.beforePresent) {
-        delete parent[keys.at(-1)];
+        delete parent[/** @type {string} */ (keys.at(-1))];
         if (!record.parentPresent && !Object.keys(parent).length) {
           delete current[keys[0]].filesystem;
           if (!Object.keys(current[keys[0]]).length) delete current[keys[0]];
@@ -913,8 +1084,8 @@ function undoOwned(beforeBytes, _afterBytes, currentBytes, ownership, metadata) 
     if (!same(now, record.afterValue)) continue;
     const parent = get(current, keys.slice(0, -1));
     if (!parent) continue;
-    if (!record.beforePresent) delete parent[keys.at(-1)];
-    else parent[keys.at(-1)] = record.beforeValue;
+    if (!record.beforePresent) delete parent[/** @type {string} */ (keys.at(-1))];
+    else parent[/** @type {string} */ (keys.at(-1))] = record.beforeValue;
     for (let depth = keys.length - 1; depth > 0; depth--) {
       const ancestor = get(current, keys.slice(0, depth - 1));
       if (object(ancestor?.[keys[depth - 1]]) && !Object.keys(ancestor[keys[depth - 1]]).length) delete ancestor[keys[depth - 1]];
@@ -923,10 +1094,25 @@ function undoOwned(beforeBytes, _afterBytes, currentBytes, ownership, metadata) 
   if (beforeBytes === null && Object.keys(current).length === 0) return null;
   return serializeSecurity(current, currentBytes?.toString("utf8"));
 }
-export const undoSecurity = (before, after, current, entry = {}) => undoOwned(before, after, current, projectSecurityOwnership, entry.securityChanges ?? {});
-export const undoNetworkSecurity = (before, after, current, entry = {}) =>
-  undoOwned(before, after, current, networkSecurityOwnership, entry.securityChanges ?? {});
+/** @typedef {{ securityChanges?: Record<string, any> }} OwnedEntry */
+export const undoSecurity = (
+  /** @type {Buffer | null} */ before,
+  /** @type {Buffer | null} */ after,
+  /** @type {Buffer} */ current,
+  /** @type {OwnedEntry} */ entry = {},
+) => undoOwned(before, after, current, projectSecurityOwnership, entry.securityChanges ?? {});
+export const undoNetworkSecurity = (
+  /** @type {Buffer | null} */ before,
+  /** @type {Buffer | null} */ after,
+  /** @type {Buffer} */ current,
+  /** @type {OwnedEntry} */ entry = {},
+) => undoOwned(before, after, current, networkSecurityOwnership, entry.securityChanges ?? {});
 
+/**
+ * @param {unknown} data
+ * @param {string} [original] The text being replaced; its BOM and line endings are kept.
+ * @param {number | string} [indent]
+ */
 export function serializeSecurity(data, original = "", indent = 2) {
   const text = JSON.stringify(data, null, indent) + "\n";
   return Buffer.from((original.startsWith("\uFEFF") ? "\uFEFF" : "") + (original.includes("\r\n") ? text.replace(/\n/g, "\r\n") : text));
@@ -937,6 +1123,10 @@ export function serializeSecurity(data, original = "", indent = 2) {
  * before it can silence a warning: an array of strings, none broad, each one a
  * value the runtime table can produce (nvm folder, ~/.local/bin, pipx roots).
  * Anything else is ignored, never an error.
+ *
+ * @param {unknown} items
+ * @param {{ home?: string, env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform }} [options]
+ * @returns {string[]}
  */
 export function trustedOwnedAllowRead(items, { home = os.homedir(), env = process.env, platform = process.platform } = {}) {
   if (!Array.isArray(items) || items.some((item) => typeof item !== "string")) return [];
@@ -955,6 +1145,11 @@ const BASH_RULE = /^Bash(?:\(.*\))?$/s;
  * sandboxed command does not prompt. A command in sandbox.excludedCommands runs outside the sandbox,
  * where the same rules still apply, so that case is said and no rule is matched against it here
  * (matching is Claude Code's). Report only: personal permissions are never edited.
+ *
+ * @param {SettingsSource[]} sources
+ * @param {Record<string, boolean>} sandbox The merged sandbox booleans.
+ * @param {Environment} environment
+ * @returns {Finding[]}
  */
 function redundantBashApprovals(sources, sandbox, environment) {
   const autoApproved =
@@ -978,16 +1173,24 @@ function redundantBashApprovals(sources, sandbox, environment) {
 }
 
 // One copy of each rule canonkit added is not a saved approval; a duplicate or any other rule is.
-const savedApprovals = (allow, owned) => allow.filter((rule, index) => !owned.includes(rule) || allow.indexOf(rule) !== index);
+const savedApprovals = (/** @type {string[]} */ allow, /** @type {string[]} */ owned) =>
+  allow.filter((rule, index) => !owned.includes(rule) || allow.indexOf(rule) !== index);
 
 // `ownedAllowRead`: allowRead items the user-settings receipt says canonkit appended; they are not
 // "explicit outside exceptions" worth a review warning, user-added entries still are.
 // `ownedProjectAllow`: the same for allow rules the project receipt says a tool setup added.
+/**
+ * @param {SettingsSource[]} sources
+ * @param {Environment} environment
+ * @param {{ ownedAllowRead?: string[], ownedProjectAllow?: string[] }} [options]
+ */
 export function assessClaude(sources, environment, { ownedAllowRead = [], ownedProjectAllow = [] } = {}) {
-  const details = [],
-    add = (status, control, coverage, detail) => details.push({ status, control, coverage, detail });
+  const /** @type {Finding[]} */ details = [],
+    add = (/** @type {string} */ status, /** @type {string} */ control, /** @type {string} */ coverage, /** @type {string} */ detail) =>
+      details.push({ status, control, coverage, detail });
   let readBlocked = false,
     writeBlocked = false;
+  /** @type {Record<string, boolean>} */
   const observedSandbox = {};
   for (const { label, data, error } of sources) {
     if (error) {
@@ -1095,9 +1298,10 @@ export function assessClaude(sources, environment, { ownedAllowRead = [], ownedP
 
 // Only a deliberately small TOML subset is interpreted; anything else is
 // unknown rather than guessed. This is reporting, never write authority.
+/** @param {string | null} text */
 export function inspectCodex(text) {
   if (text === null) return { coverage: "unknown", detail: "config not observed; no enforcement changed" };
-  const values = {},
+  const /** @type {Record<string, string | boolean>} */ values = {},
     allowed = new Set([
       "default_permissions",
       "sandbox_mode",
@@ -1123,7 +1327,7 @@ export function inspectCodex(text) {
       values[key] = entry[2] ?? entry[3] === "true";
     }
   }
-  const known = (value, choices) => (choices.includes(value) ? value : "unknown");
+  const known = (/** @type {any} */ value, /** @type {string[]} */ choices) => (choices.includes(value) ? value : "unknown");
   const profile = known(values.default_permissions, [":workspace", ":read-only", ":danger-full-access"]);
   const legacy = known(values.sandbox_mode, ["workspace-write", "read-only", "danger-full-access"]);
   const approval = known(values.approval_policy, ["never", "on-request", "on-failure", "untrusted"]);
@@ -1137,6 +1341,7 @@ export function inspectCodex(text) {
   return { coverage: "partial", detail: `${summary.join("; ")}; CLI/managed/runtime policy unknown; no enforcement changed` };
 }
 
+/** @param {string | null} text */
 export function inspectOpencode(text, jsonc = false) {
   if (text === null) return { coverage: "unknown", detail: "config not observed; no enforcement changed" };
   if (jsonc) return { coverage: "unknown", detail: "JSONC requires harness resolution; no enforcement changed" };
@@ -1146,7 +1351,10 @@ export function inspectOpencode(text, jsonc = false) {
   } catch {
     return { coverage: "unknown", detail: "invalid configuration; no enforcement changed" };
   }
-  if (!object(data) || (data.permissions !== undefined && (!Array.isArray(data.permissions) || data.permissions.some((x) => !object(x)))))
+  if (
+    !object(data) ||
+    (data.permissions !== undefined && (!Array.isArray(data.permissions) || data.permissions.some((/** @type {unknown} */ x) => !object(x))))
+  )
     return { coverage: "unknown", detail: "unsupported permission shape; no enforcement changed" };
   return {
     coverage: "partial",

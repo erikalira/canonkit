@@ -1,5 +1,14 @@
+// @ts-check
 /** Recommended per-harness choices. These names stay in each vendor's catalog. */
+
+/** @typedef {import("./model-config.js").ModelChoices} ModelChoices */
+/** @typedef {import("./model-config.js").ChoiceEntry} ChoiceEntry */
+/** @typedef {{ id: string, efforts?: string[] }} DiscoveredModel */
+/** @typedef {{ harnesses?: Record<string, { status?: string, reason?: string, models?: DiscoveredModel[] }> }} ModelCatalog */
+/** @typedef {{ harness: string, choices: Record<string, ChoiceEntry>, unset: { level: string, field?: string, reason: string }[] }} Recommendation */
+
 const NEEDS = ["deep", "standard", "light"];
+/** @type {Record<string, Record<string, { model?: string, tier?: string, effort: string }>>} */
 const PRESETS = {
   claude: {
     deep: { model: "opus", effort: "medium" },
@@ -13,6 +22,10 @@ const PRESETS = {
   },
 };
 
+/**
+ * @param {string} a
+ * @param {string} b
+ */
 function compareVersions(a, b) {
   const left = a.split(".").map(Number);
   const right = b.split(".").map(Number);
@@ -23,13 +36,16 @@ function compareVersions(a, b) {
   return 0;
 }
 
+/** @param {DiscoveredModel[] | null | undefined} models */
 function codexTiers(models) {
+  /** @type {Record<string, (DiscoveredModel & { version: string })[]>} */
   const found = { sol: [], luna: [], terra: [] };
   for (const model of models ?? []) {
     const match = /^gpt-(\d+(?:\.\d+)*?)-(sol|luna|terra)$/.exec(model?.id ?? "");
     if (!match) continue;
     found[match[2]].push({ ...model, version: match[1] });
   }
+  /** @type {Record<string, DiscoveredModel & { version: string }>} */
   const out = {};
   for (const [tier, items] of Object.entries(found)) {
     items.sort((a, b) => compareVersions(b.version, a.version) || a.id.localeCompare(b.id));
@@ -38,18 +54,29 @@ function codexTiers(models) {
   return out;
 }
 
+/**
+ * @param {ModelCatalog | null | undefined} catalog
+ * @param {string} harness
+ * @returns {Recommendation}
+ */
 function resolveRecommended(catalog, harness) {
   if (!Object.hasOwn(PRESETS, harness)) throw new Error(`no recommended model preset for ${harness}`);
   const record = catalog?.harnesses?.[harness];
   const models = record?.status === "discovered" && Array.isArray(record.models) ? record.models : [];
   const byId = new Map(models.map((model) => [model.id, model]));
   const tiers = harness === "codex" ? codexTiers(models) : null;
+  /** @type {Recommendation["choices"]} */
   const choices = {};
+  /** @type {Recommendation["unset"]} */
   const unset = [];
 
   for (const need of NEEDS) {
     const preset = PRESETS[harness][need];
-    const model = harness === "codex" ? tiers[preset.tier] : byId.get(preset.model);
+    // A codex preset names a tier, every other preset a model; `tiers` exists only for codex.
+    const model =
+      harness === "codex"
+        ? /** @type {ReturnType<typeof codexTiers>} */ (tiers)[/** @type {string} */ (preset.tier)]
+        : byId.get(/** @type {string} */ (preset.model));
     if (!model) {
       const reason =
         record?.status === "discovered"
@@ -60,6 +87,7 @@ function resolveRecommended(catalog, harness) {
       unset.push({ level: need, reason });
       continue;
     }
+    /** @type {ChoiceEntry} */
     const entry = { model: model.id };
     if (model.efforts?.includes(preset.effort)) entry.effort = preset.effort;
     else unset.push({ level: need, field: "effort", reason: `recommended effort ${preset.effort} was not reported for ${model.id}` });
@@ -69,7 +97,12 @@ function resolveRecommended(catalog, harness) {
   return { harness, choices, unset };
 }
 
-/** Apply resolved levels while retaining unresolved choices and agent overrides. */
+/**
+ * Apply resolved levels while retaining unresolved choices and agent overrides.
+ *
+ * @param {ModelChoices} document
+ * @param {Pick<Recommendation, "harness"> & { choices?: Recommendation["choices"] }} recommendation
+ */
 function applyRecommendedChoices(document, recommendation) {
   const { harness, choices } = recommendation;
   const data = document;
@@ -84,6 +117,11 @@ function applyRecommendedChoices(document, recommendation) {
   return data;
 }
 
+/**
+ * @param {ModelChoices} document
+ * @param {ModelCatalog | null | undefined} catalog
+ * @param {string} harness
+ */
 function applyRecommendedForHarness(document, catalog, harness) {
   return applyRecommendedChoices(document, resolveRecommended(catalog, harness));
 }

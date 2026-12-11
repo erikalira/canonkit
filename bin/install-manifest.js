@@ -1,3 +1,4 @@
+// @ts-check
 import { readFile, mkdir, open, rename, unlink, rmdir, lstat, chmod } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -5,9 +6,62 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 
-const digest = (bytes) => (bytes === null ? null : createHash("sha256").update(bytes).digest("hex"));
-const absent = (err) => err.code === "ENOENT";
-const read = async (file) => {
+/**
+ * @typedef {object} CatalogEntry A destination canonkit may write, built by the CLI.
+ * @property {string} id
+ * @property {string} root Key into the manifest's `roots`.
+ * @property {string} relative
+ * @property {string} kind "file", "block" or "json".
+ * @property {string[]} owners Harnesses that can own it.
+ * @property {boolean} [public]
+ * @property {boolean} [plugin]
+ * @property {boolean} [preserveModified]
+ * @property {string[]} [markers] Start and end marker of a "block" entry.
+ * @property {{ validate: (metadata: any) => void, capture: (before: Buffer | null, after: Buffer, old: any) => Record<string, any> }} [securityOwnership]
+ * @property {(before: Buffer | null, after: Buffer | null, current: Buffer, entry: ManifestEntry) => Buffer | null | Promise<Buffer | null>} [undo]
+ *   Restores a "json" entry.
+ */
+/**
+ * @typedef {object} ManifestEntry What the receipt records for one destination.
+ * @property {string} id
+ * @property {string} kind
+ * @property {string} root
+ * @property {string} relative
+ * @property {string[]} owners
+ * @property {string} provenance "created", "modified" or "observed".
+ * @property {string | null} hash SHA-256 of the file or managed block.
+ * @property {string} [backup]
+ * @property {string | null} [beforeSnapshot]
+ * @property {string | null} [beforeHash]
+ * @property {string | null} [afterSnapshot]
+ * @property {Record<string, any>} [securityChanges]
+ */
+/** @typedef {{ id: string, beforeHash: string | null, afterHash: string | null, entry: ManifestEntry | null }} PendingOperation */
+/** @typedef {{ rules: string[], createdFile: boolean, createdPermissions: boolean, createdAllow: boolean }} ToolRuleRecord */
+/**
+ * @typedef {object} InstallManifestData The schema-1 receipt on disk.
+ * @property {number} schemaVersion
+ * @property {Record<string, string>} roots
+ * @property {Record<string, ManifestEntry>} entries
+ * @property {PendingOperation | null} pending
+ * @property {Record<string, ToolRuleRecord>} [toolRules]
+ */
+/**
+ * @typedef {object} InstallManifestOptions
+ * @property {string} home
+ * @property {Record<string, string>} roots
+ * @property {CatalogEntry[]} catalog
+ * @property {string[]} targets
+ * @property {string} [stateDir]
+ * @property {boolean} [dryRun]
+ * @property {(message: string) => void} [log]
+ * @property {(phase: string, id: string) => Promise<void>} [checkpoint]
+ * @property {((target: string) => void) | null} [onChange]
+ */
+
+const digest = (/** @type {Buffer | null} */ bytes) => (bytes === null ? null : createHash("sha256").update(bytes).digest("hex"));
+const absent = (/** @type {any} */ err) => err.code === "ENOENT";
+const read = async (/** @type {string} */ file) => {
   try {
     return await readFile(file);
   } catch (err) {
@@ -18,6 +72,11 @@ const read = async (file) => {
 
 // Byte-oriented helpers for content managed inside a user's file. Removal must
 // never normalize line endings, a BOM, or whitespace outside the markers.
+/**
+ * @param {Buffer} bytes
+ * @param {string[]} markers
+ * @returns {{ bytes: Buffer, block: Buffer | null }}
+ */
 export function removeManagedBlock(bytes, markers) {
   if (
     !Buffer.isBuffer(bytes) ||
@@ -51,7 +110,9 @@ export function removeManagedBlock(bytes, markers) {
 
 // On Windows chmod alone does not restrict an ACL. Use the OS tools by absolute
 // path, with literal arguments, before putting any private bytes in a new file.
+/** @type {string | false | undefined} */
 let windowsSid;
+/** @param {string} file */
 function restrictWindows(file, directory = false) {
   if (process.platform !== "win32") return;
   const system = path.join(process.env.SystemRoot || "C:\\Windows", "System32");
@@ -91,6 +152,7 @@ foreach ($sid in $sids) { $acl.AddAccessRule([System.Security.AccessControl.File
   if (result.status !== 0) throw new Error("Cannot restrict access to a canonkit state file or backup; no content was written");
 }
 
+/** @param {string} file */
 async function regularPath(file) {
   const absolute = path.resolve(file);
   let cursor = path.parse(absolute).root;
@@ -109,6 +171,11 @@ async function regularPath(file) {
   }
 }
 
+/**
+ * @param {string} file
+ * @param {Buffer} bytes
+ * @param {{ privateParent?: boolean, publicContent?: boolean }} [options]
+ */
 async function exclusivePrivate(file, bytes, { privateParent = false, publicContent = false } = {}) {
   await regularPath(file);
   const handle = await open(file, "wx", 0o600);
@@ -121,6 +188,11 @@ async function exclusivePrivate(file, bytes, { privateParent = false, publicCont
   }
 }
 
+/**
+ * @param {string} file
+ * @param {Buffer} bytes
+ * @param {{ keepMode?: boolean, privateParent?: boolean, publicContent?: boolean }} [options]
+ */
 async function atomic(file, bytes, { keepMode = false, privateParent = false, publicContent = false } = {}) {
   await regularPath(file);
   const beforeHash = digest(await read(file));
@@ -157,9 +229,9 @@ async function atomic(file, bytes, { keepMode = false, privateParent = false, pu
 
 // A receipt is data on disk: only exact Skill(...) rules can ever be removed on its word.
 function validateToolRules(toolRules = {}) {
-  const valid = (record) =>
+  const valid = (/** @type {any} */ record) =>
     Array.isArray(record?.rules) &&
-    record.rules.every((rule) => typeof rule === "string" && /^Skill\([a-z0-9][a-z0-9-]*\)$/.test(rule)) &&
+    record.rules.every((/** @type {unknown} */ rule) => typeof rule === "string" && /^Skill\([a-z0-9][a-z0-9-]*\)$/.test(rule)) &&
     ["createdFile", "createdPermissions", "createdAllow"].every((key) => typeof record[key] === "boolean");
   if (typeof toolRules !== "object" || toolRules === null || Array.isArray(toolRules) || !Object.values(toolRules).every(valid))
     throw new Error("Invalid tool rule ownership; nothing was changed");
@@ -171,6 +243,7 @@ function validateToolRules(toolRules = {}) {
  * Only global install/reference use this store; project tools own their setup.
  */
 export class InstallManifest {
+  /** @param {InstallManifestOptions} options */
   constructor({ home, roots, catalog, targets, stateDir, dryRun = false, log = () => {}, checkpoint = async () => {}, onChange = null }) {
     this.home = path.resolve(home);
     this.roots = roots;
@@ -188,11 +261,15 @@ export class InstallManifest {
     }
     this.file = path.join(this.dir, "install-manifest.json");
     this.lock = path.join(this.dir, "install.lock");
+    /** @type {InstallManifestData} */
     this.data = { schemaVersion: 1, roots: { ...roots }, entries: {}, pending: null };
+    /** @type {string | null} */
     this.lockToken = null;
+    /** @type {Set<string>} */
     this.privateDirectories = new Set();
   }
 
+  /** @param {Pick<ManifestEntry, "id" | "kind" | "root" | "relative">} entry */
   target(entry) {
     const spec = this.catalog.get(entry.id);
     if (!spec || spec.kind !== entry.kind || spec.root !== entry.root || spec.relative !== entry.relative) {
@@ -204,8 +281,12 @@ export class InstallManifest {
     return path.resolve(this.roots[spec.root], spec.relative);
   }
 
+  /**
+   * @param {any} data Unchecked input.
+   * @returns {InstallManifestData}
+   */
   validate(data) {
-    const hash = (value) => value === null || (typeof value === "string" && /^[a-f0-9]{64}$/.test(value));
+    const hash = (/** @type {unknown} */ value) => value === null || (typeof value === "string" && /^[a-f0-9]{64}$/.test(value));
     if (
       !data ||
       data.schemaVersion !== 1 ||
@@ -219,7 +300,7 @@ export class InstallManifest {
     ) {
       throw new Error("Invalid or unsupported install manifest; nothing was changed");
     }
-    const validateEntry = (entry, id) => {
+    const validateEntry = (/** @type {any} */ entry, /** @type {string} */ id) => {
       const spec = this.catalog.get(id);
       if (
         !spec ||
@@ -230,7 +311,7 @@ export class InstallManifest {
         entry.relative !== spec.relative ||
         !Array.isArray(entry.owners) ||
         !entry.owners.length ||
-        entry.owners.some((owner) => !spec.owners.includes(owner)) ||
+        entry.owners.some((/** @type {string} */ owner) => !spec.owners.includes(owner)) ||
         !["created", "modified", "observed"].includes(entry.provenance) ||
         !hash(entry.hash)
       ) {
@@ -257,7 +338,7 @@ export class InstallManifest {
       const pending = data.pending;
       if (!this.catalog.has(pending.id) || !hash(pending.beforeHash) || !hash(pending.afterHash)) throw new Error("Invalid pending install operation");
       if (pending.entry !== null) validateEntry(pending.entry, pending.id);
-      const root = this.catalog.get(pending.id).root;
+      const root = /** @type {CatalogEntry} */ (this.catalog.get(pending.id)).root;
       if (typeof data.roots[root] !== "string" || !path.isAbsolute(data.roots[root])) {
         throw new Error("Invalid install manifest root; nothing was changed");
       }
@@ -271,12 +352,15 @@ export class InstallManifest {
     const bytes = await read(this.file);
     if (bytes !== null) {
       try {
-        this.data = this.validate(JSON.parse(bytes));
+        this.data = this.validate(JSON.parse(/** @type {any} */ (bytes)));
       } catch (err) {
         throw new Error(`Cannot read install manifest: ${err.message}`);
       }
       for (const root of Object.keys(this.roots)) {
-        if (!Object.values(this.data.entries).some((entry) => entry.root === root) && this.catalog.get(this.data.pending?.id)?.root !== root) {
+        if (
+          !Object.values(this.data.entries).some((entry) => entry.root === root) &&
+          this.catalog.get(/** @type {string} */ (this.data.pending?.id))?.root !== root
+        ) {
           this.data.roots[root] = this.roots[root];
         }
       }
@@ -301,7 +385,7 @@ export class InstallManifest {
       if (previous) {
         let record;
         try {
-          record = JSON.parse(previous);
+          record = JSON.parse(/** @type {any} */ (previous));
         } catch {
           throw new Error("Unrecognized install lock; inspect it before retrying");
         }
@@ -349,7 +433,7 @@ export class InstallManifest {
     if (record?.length) {
       let parsed;
       try {
-        parsed = JSON.parse(record);
+        parsed = JSON.parse(/** @type {any} */ (record));
       } catch {
         return;
       }
@@ -362,8 +446,8 @@ export class InstallManifest {
   }
 
   async recover() {
-    const pending = this.data.pending;
-    const spec = this.catalog.get(pending.id);
+    const pending = /** @type {PendingOperation} */ (this.data.pending);
+    const spec = /** @type {CatalogEntry} */ (this.catalog.get(pending.id));
     const file = this.target(spec);
     await regularPath(file);
     const actual = digest(await read(file));
@@ -378,6 +462,7 @@ export class InstallManifest {
     this.log("Recovered the interrupted canonkit operation.");
   }
 
+  /** @param {Buffer | null} bytes */
   async snapshot(bytes) {
     if (bytes === null) return null;
     const dir = path.join(this.dir, "backups");
@@ -387,6 +472,7 @@ export class InstallManifest {
     return name;
   }
 
+  /** @param {string} dir */
   async privateDirectory(dir) {
     if (this.privateDirectories.has(dir)) return;
     await regularPath(dir);
@@ -396,6 +482,10 @@ export class InstallManifest {
     this.privateDirectories.add(dir);
   }
 
+  /**
+   * @param {string | null | undefined} name
+   * @param {string | null | undefined} hash
+   */
   async snapshotBytes(name, hash) {
     if (!name) {
       if (hash !== null) throw new Error("Missing private snapshot");
@@ -408,6 +498,11 @@ export class InstallManifest {
     return bytes;
   }
 
+  /**
+   * @param {string} file
+   * @param {{ dated?: boolean }} [options]
+   * @returns {Promise<string | null>}
+   */
   async backup(file, { dated = false } = {}) {
     if (this.dryRun) return null;
     await regularPath(file);
@@ -415,7 +510,7 @@ export class InstallManifest {
     if (bytes === null) return null;
     // OpenCode discovers every file in plugins/. A backup there is executable.
     const spec = this.byPath.get(path.resolve(file));
-    if (spec?.plugin || spec?.root === "project") return path.join(this.dir, "backups", await this.snapshot(bytes));
+    if (spec?.plugin || spec?.root === "project") return path.join(this.dir, "backups", /** @type {string} */ (await this.snapshot(bytes)));
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     for (let n = 0; ; n++) {
       const suffix = dated ? `.canonkit-${stamp}${n ? `-${n}` : ""}.bak` : `.local${n ? `-${n}` : ""}.bak`;
@@ -429,6 +524,12 @@ export class InstallManifest {
     }
   }
 
+  /**
+   * @param {CatalogEntry} spec
+   * @param {Buffer | null} before
+   * @param {Buffer | null} after
+   * @param {ManifestEntry | null} entry
+   */
   async commit(spec, before, after, entry) {
     const file = this.target(spec);
     await regularPath(file);
@@ -448,6 +549,10 @@ export class InstallManifest {
     await this.save();
   }
 
+  /**
+   * @param {string} file
+   * @param {Buffer | string} value
+   */
   async write(file, value) {
     await this.start();
     const spec = this.byPath.get(path.resolve(file));
@@ -459,11 +564,12 @@ export class InstallManifest {
     const old = this.data.entries[spec.id];
     const owners = [...new Set([...(old?.owners ?? []), ...this.targets.filter((owner) => spec.owners.includes(owner))])].sort();
     if (!owners.length) throw new Error("No selected harness owns this write");
-    const oldBlock = spec.kind === "block" ? removeManagedBlock(before ?? Buffer.alloc(0), spec.markers).block : before;
-    const newBlock = spec.kind === "block" ? removeManagedBlock(after, spec.markers).block : after;
+    const oldBlock = spec.kind === "block" ? removeManagedBlock(before ?? Buffer.alloc(0), /** @type {string[]} */ (spec.markers)).block : before;
+    const newBlock = spec.kind === "block" ? removeManagedBlock(after, /** @type {string[]} */ (spec.markers)).block : after;
     if (spec.kind === "block" && !newBlock) throw new Error("Managed block missing from planned install");
     const changed = digest(before) !== digest(after);
     if (changed) this.onChange?.(target);
+    /** @type {ManifestEntry} */
     const entry = {
       id: spec.id,
       kind: spec.kind,
@@ -479,7 +585,8 @@ export class InstallManifest {
       // This hash authenticates afterSnapshot, not later unrelated user edits.
       // Observing without a write must preserve that recorded pair.
       if (!changed) entry.hash = old.hash;
-      for (const key of ["beforeSnapshot", "beforeHash", "afterSnapshot"]) if (old[key] !== undefined) entry[key] = old[key];
+      for (const key of /** @type {const} */ (["beforeSnapshot", "beforeHash", "afterSnapshot"]))
+        if (old[key] !== undefined) entry[key] = /** @type {string} */ (old[key]);
     }
     if (spec.securityOwnership) {
       const owned = spec.securityOwnership.capture(before, after, old?.securityChanges ?? {});
@@ -492,7 +599,7 @@ export class InstallManifest {
     }
     if (changed && before !== null && spec.kind !== "json" && (!old || digest(oldBlock) !== old.hash)) {
       const backup = await this.backup(target);
-      entry.backup ??= path.basename(backup);
+      entry.backup ??= path.basename(/** @type {string} */ (backup));
       this.log(`  ${path.basename(target)} differed — previous copy kept as ${backup}`);
     }
     if (spec.kind === "json" && changed) {
@@ -516,6 +623,12 @@ export class InstallManifest {
    * the security settings. A null `record` forgets the tool; a null `after`
    * removes the file. Ownership is recorded before adding and forgotten after
    * removing, so an interruption never leaves a rule canonkit cannot remove.
+   *
+   * @param {string} tool
+   * @param {string} file
+   * @param {Buffer | null} before
+   * @param {Buffer | null} after
+   * @param {ToolRuleRecord | null} record
    */
   async writeToolRules(tool, file, before, after, record) {
     await this.start();
@@ -524,7 +637,7 @@ export class InstallManifest {
     const target = this.target(spec);
     await regularPath(target);
     if (digest(await read(target)) !== digest(before)) throw new Error(`Concurrent edit detected: ${target}`);
-    const remember = async (value) => {
+    const remember = async (/** @type {ToolRuleRecord | null | undefined} */ value) => {
       const rest = { ...this.data.toolRules };
       if (value) rest[tool] = value;
       else delete rest[tool];
@@ -545,13 +658,18 @@ export class InstallManifest {
     if (!record) await remember(null);
   }
 
+  /** @param {string} file */
   async observe(file) {
     await regularPath(file);
     const bytes = await read(file);
     if (bytes !== null) await this.write(file, bytes);
   }
 
-  /** Retire a generated project file only while its receipt still matches. */
+  /**
+   * Retire a generated project file only while its receipt still matches.
+   *
+   * @param {string} file
+   */
   async retire(file) {
     await this.start();
     const spec = this.byPath.get(path.resolve(file));
@@ -574,19 +692,20 @@ export class InstallManifest {
     return true;
   }
 
+  /** @param {Record<string, any>} ctx The CLI's file operations, replaced here by tracked ones. */
   wrap(ctx) {
     return {
       ...ctx,
       manifest: this,
       historyContext: ctx,
-      write: (file, bytes) => this.write(file, bytes),
-      writeAtomic: (file, bytes) => this.write(file, bytes),
-      copy: async (source, file) => this.write(file, await readFile(source)),
-      backup: async (file) => {
+      write: (/** @type {string} */ file, /** @type {Buffer | string} */ bytes) => this.write(file, bytes),
+      writeAtomic: (/** @type {string} */ file, /** @type {Buffer | string} */ bytes) => this.write(file, bytes),
+      copy: async (/** @type {string} */ source, /** @type {string} */ file) => this.write(file, await readFile(source)),
+      backup: async (/** @type {string} */ file) => {
         await this.start();
         return this.backup(file, { dated: true });
       },
-      mkdir: async (dir) => {
+      mkdir: async (/** @type {string} */ dir) => {
         if (!this.dryRun) {
           await this.start();
           await regularPath(dir);
@@ -596,7 +715,13 @@ export class InstallManifest {
     };
   }
 
-  /** Preflight each harness, then detach its configuration before its files. */
+  /**
+   * Preflight each harness, then detach its configuration before its files.
+   *
+   * @param {object} [options]
+   * @param {(owner: string, configs: Map<string, Buffer | null>) => Promise<string[]>} [options.references]
+   * @param {{ missing?: string, kept?: string }} [options.messages]
+   */
   async uninstall({ references = async () => [], messages = {} } = {}) {
     const {
       missing = "No user-level install manifest: nothing was removed. Follow docs/install.md#uninstalling for pre-manifest installations.",
@@ -610,6 +735,7 @@ export class InstallManifest {
     await this.start();
     const selected = new Set(this.targets);
     const blocked = new Set();
+    /** @type {Map<string, Buffer | null>} */
     const configs = new Map();
     const configInputs = new Map();
     for (const owner of selected) {
@@ -624,12 +750,16 @@ export class InstallManifest {
             if (current !== null) {
               const before = await this.snapshotBytes(entry.beforeSnapshot, entry.beforeHash);
               const after = await this.snapshotBytes(entry.afterSnapshot, entry.hash);
-              configs.set(file, await this.catalog.get(entry.id).undo(before, after, current, entry));
+              configs.set(
+                file,
+                await /** @type {Required<CatalogEntry>} */ (this.catalog.get(entry.id)).undo(before, /** @type {Buffer | null} */ (after), current, entry),
+              );
             }
           }
-          if (this.catalog.get(entry.id).plugin && entry.provenance === "observed" && (await read(file)) !== null)
+          if (/** @type {CatalogEntry} */ (this.catalog.get(entry.id)).plugin && entry.provenance === "observed" && (await read(file)) !== null)
             throw new Error("The preexisting OpenCode plugin is observed, so its runtime must stay");
-          if (entry.kind === "block") removeManagedBlock((await read(file)) ?? Buffer.alloc(0), this.catalog.get(entry.id).markers);
+          if (entry.kind === "block")
+            removeManagedBlock((await read(file)) ?? Buffer.alloc(0), /** @type {Required<CatalogEntry>} */ (this.catalog.get(entry.id)).markers);
         }
         const residual = await references(owner, configs);
         if (residual.length) throw new Error(`References remain: ${residual.join(", ")}`);
@@ -645,12 +775,14 @@ export class InstallManifest {
     }
     const active = new Set([...selected].filter((owner) => !blocked.has(owner)));
     const entries = Object.values(this.data.entries).sort(
-      (a, b) => (a.kind === "json" ? 0 : this.catalog.get(a.id).plugin ? 1 : 2) - (b.kind === "json" ? 0 : this.catalog.get(b.id).plugin ? 1 : 2),
+      (a, b) =>
+        (a.kind === "json" ? 0 : /** @type {CatalogEntry} */ (this.catalog.get(a.id)).plugin ? 1 : 2) -
+        (b.kind === "json" ? 0 : /** @type {CatalogEntry} */ (this.catalog.get(b.id)).plugin ? 1 : 2),
     );
     for (const entry of entries) {
       if (!entry.owners.some((owner) => active.has(owner))) continue;
       const owners = entry.owners.filter((owner) => !active.has(owner));
-      const spec = this.catalog.get(entry.id);
+      const spec = /** @type {CatalogEntry} */ (this.catalog.get(entry.id));
       const file = this.target(entry);
       await regularPath(file);
       const current = await read(file);
@@ -682,12 +814,12 @@ export class InstallManifest {
         }
         continue;
       }
-      if (entry.kind === "json") after = current === null ? null : configs.has(file) ? configs.get(file) : current;
-      else if (entry.kind === "block") after = removeManagedBlock(current ?? Buffer.alloc(0), spec.markers).bytes;
+      if (entry.kind === "json") after = current === null ? null : configs.has(file) ? /** @type {Buffer | null} */ (configs.get(file)) : current;
+      else if (entry.kind === "block") after = removeManagedBlock(current ?? Buffer.alloc(0), /** @type {string[]} */ (spec.markers)).bytes;
       this.log(`${this.dryRun ? "would remove" : "Removing"} ${entry.id}`);
       if (this.dryRun) continue;
       if (current !== null) {
-        const relevant = entry.kind === "block" ? removeManagedBlock(current, spec.markers).block : current;
+        const relevant = entry.kind === "block" ? removeManagedBlock(current, /** @type {string[]} */ (spec.markers)).block : current;
         if (entry.kind === "json" ? digest(current) !== digest(after) : relevant !== null && digest(relevant) !== entry.hash) {
           await this.backup(file, { dated: entry.kind === "json" });
         }
