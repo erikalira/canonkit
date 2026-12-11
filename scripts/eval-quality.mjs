@@ -29,7 +29,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseAgent } from "../bin/cli.js";
+import { parseAgent } from "../bin/agents.js";
 import { STACK_PACK_IDS, readStackPack, validateStackPacks } from "../bin/stack-packs.js";
 import { TEAM, parseRun, removeTempDir, runClaude, writeFixture } from "./eval-routing.mjs";
 

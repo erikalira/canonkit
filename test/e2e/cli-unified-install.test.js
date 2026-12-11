@@ -474,6 +474,36 @@ describe("unified install catalog and target", () => {
     assert.match(customized.out, /Cancelled: nothing was installed/);
     assert.deepEqual(await snapshot(home), beforeHome, "customized model choices must remain deferred until confirmation");
     assert.deepEqual(await snapshot(project), beforeProject, "customized project choices must remain deferred until confirmation");
+
+    for (const [label, answerSetup, modelMenu] of [
+      ["setup-cancel", undefined, undefined],
+      ["setup-eof", {}, undefined],
+      ["models-cancel", { "recommended-setup": "customize" }, undefined],
+    ]) {
+      const beforeHome = await snapshot(home),
+        beforeProject = await snapshot(project);
+      let reachedModels = false;
+      const result = await runInstall(["install", "--claude", "--no-reference"], {
+        home,
+        cwd: project,
+        env: { PATH: emptyPath },
+        interactive: true,
+        prompt: async (question) => {
+          if (question.name === "project-scope") return { "project-scope": true };
+          if (["tools", "specialists", "stacks"].includes(question.name)) return { [question.name]: [] };
+          if (question.name === "recommended-setup") return answerSetup;
+          if (question.name === "install-confirmation") throw new Error(`${label}: reached confirmation`);
+          // The model menus: abandon the first one (undefined is Ctrl-C there).
+          reachedModels = true;
+          return modelMenu;
+        },
+      });
+      assert.equal(result.status, 1, `${label}: ${result.out}`);
+      assert.match(result.out, /Cancelled: nothing was installed|Input closed: nothing was installed/, label);
+      assert.equal(reachedModels, label === "models-cancel", label);
+      assert.deepEqual(await snapshot(home), beforeHome, label);
+      assert.deepEqual(await snapshot(project), beforeProject, label);
+    }
   });
 
   test("recommended setup screen lists model and security rows before accepting Yes", async () => {

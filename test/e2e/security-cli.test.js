@@ -1588,17 +1588,19 @@ test("telemetry read: a folder that becomes a link after the choice is not added
   const elsewhere = path.join(f.root, "elsewhere");
   await mkdir(elsewhere);
   await mkdir(path.join(f.home, ".claude"), { recursive: true });
-  let linked = false;
+  let linkError = null;
   const result = await customize(f, async (q) => {
     try {
       await symlink(elsewhere, path.join(f.home, ".claude", "canonkit-activity"), "dir");
-      linked = true;
     } catch (error) {
-      t.diagnostic(`symlinks unavailable here (${error.code}); skipped`);
+      linkError = error;
     }
     return { [q.name]: true };
   });
-  if (!linked) return;
+  if (linkError) {
+    t.skip(`symlinks unavailable here (${linkError.code})`);
+    return;
+  }
   assert.equal(result.status, 0, result.out);
   assert.match(result.out, /WARN security telemetry-read: not added: .*became a symbolic link/);
   assert.doesNotMatch(result.out, /^Applying user Claude setting: sandbox\.filesystem\.allowRead \+=/m);

@@ -10,7 +10,7 @@
  *   - be in GATE_KINDS or RECORD_KINDS (hooks/canonkit-hook.js), and
  *   - be `enforce` in that block's adapter (routing -> claude, codex -> codex,
  *     opencode -> opencode). Adapters are discovered the way test/hook-core.test.js
- *     does: every .js file HOOK_FILES (bin/cli.js) ships, every *_GATE_MODES export.
+ *     does: every .js file HOOK_FILES (bin/paths.js) ships, every *_GATE_MODES export.
  * A block with `[ENFORCED]` items and no adapter fails. A non-Claude block with
  * `[ENFORCED]` items also needs a "Verified on" row in docs/hooks.md: a table row
  * whose first cell is `Verified on`, whose second cell is the harness name
@@ -26,7 +26,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { HOOK_FILES } from "../bin/cli.js";
+import { HOOK_FILES } from "../bin/paths.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(process.argv[2] ?? REPO);
