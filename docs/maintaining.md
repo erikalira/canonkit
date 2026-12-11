@@ -162,7 +162,8 @@ automatic executable discovery is unsuitable.
 The `validate` scripts first run `npm run format:check`, `npm run lint` and
 `npm run typecheck`, so run `npm ci` once. `npm run format` applies Prettier to JS, TS, CSS and YAML;
 `.prettierignore` says what stays untouched. List a commit that only reformats in
-`.git-blame-ignore-revs`.
+`.git-blame-ignore-revs`, by its hash on main: merge that pull request with a merge
+commit, or after a squash or rebase merge replace the listed hash with the new one.
 
 The lint covers unused code, undeclared names, import cycles and complexity.
 `eslint-suppressions.json` records the functions that were already over the
