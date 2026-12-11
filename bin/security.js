@@ -759,18 +759,19 @@ export const TELEMETRY_READ_ITEM = "~/.claude/canonkit-activity";
 
 /** What opening the folder exposes. One sentence, used verbatim by the install menu and by doctor. */
 export const TELEMETRY_EXPOSURE =
-  "Every sandboxed command could read your activity history: session IDs, project names, agent names, and the paths of files that gates flagged, including secret-looking files. Older records can also hold the first 80 characters of commands and dispatch descriptions. It holds no prompts and no tool output.";
+  "Every sandboxed command could read your activity history: session IDs, project names, agent names, tool names, models, token and size counts, timestamps, and the paths of files that gates flagged, including secret-looking files. Older records can also hold the first 80 characters of commands and dispatch descriptions. It holds no prompts and no tool output.";
 
 /**
  * True when `~/.claude` or the telemetry folder is a symbolic link, or could not be checked. The
  * sandbox resolves links while normalizeReadPath is lexical, so an entry could expose the link's
  * target. Only an absent path (ENOENT) is fine; any other lstat error (ENOTDIR, EACCES, ...) fails
- * closed, so the entry is not offered.
+ * closed, so the entry is not offered. The home folder and its parents are deliberately not checked:
+ * a linked home is a normal setup, and `~/...` then still resolves to the folder the hooks write.
  */
-export async function telemetryReadSymlink(home = os.homedir()) {
+export async function telemetryReadSymlink(home = os.homedir(), { lstat: stat = lstat } = {}) {
   for (const target of [path.join(home, ".claude"), path.join(home, ".claude", "canonkit-activity")]) {
     try {
-      if ((await lstat(target)).isSymbolicLink()) return true;
+      if ((await stat(target)).isSymbolicLink()) return true;
     } catch (err) {
       if (err?.code !== "ENOENT") return true;
     }

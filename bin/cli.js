@@ -532,11 +532,25 @@ function applySecurityAnswer(security, { securityAnswer = "default", selectedRow
   }
   // Opt-in only: the customize menu's own answer. Never through checked() (which "recommended" satisfies) and never by path.
   if (securityAnswer === "customize" && global.telemetryRead?.proposed && selectedRows.includes(TELEMETRY_ANSWER)) {
+    global.withoutTelemetry = { data: global.data, changes: [...global.changes] };
     global.data = applyRuntimeReads(global.data, [TELEMETRY_READ_ITEM]);
     global.telemetryApplied = true;
     if (!global.changes.includes("sandbox.filesystem.allowRead")) global.changes.push("sandbox.filesystem.allowRead");
   }
   return security;
+}
+
+/**
+ * The link check of prepareSecurity ran before the prompts, so it is repeated right before the
+ * writes. A folder that became a link (or cannot be checked) drops the telemetry entry only; the
+ * rest of the user plan is still applied.
+ */
+async function recheckTelemetryRead(ctx, global) {
+  if (!global?.telemetryApplied || !(await telemetryReadSymlink())) return;
+  Object.assign(global, global.withoutTelemetry, { telemetryApplied: false });
+  ctx.log(
+    `WARN security telemetry-read: not added: ~/.claude or ${TELEMETRY_READ_ITEM} became a symbolic link, or could not be checked, after you chose it. The sandbox follows links, so the entry could expose the link target.`,
+  );
 }
 
 function allSecurityRows(security) {
@@ -739,6 +753,7 @@ async function planInstall(ctx, options = {}) {
         // Fixed order: global distribution, then the current repository receipt.
         await ctx.manifest?.start();
         await projectManifest?.start();
+        await recheckTelemetryRead(ctx, security?.global);
         const configured = {
           ...ctx,
           networkSecurityPlan: security?.global,
@@ -2576,5 +2591,6 @@ export {
   toolAdd,
   sandboxGit,
   gitHooksPreflight,
+  // Exported only for test/e2e/security-cli.test.js: it is not a consumer API.
   applySecurityAnswer,
 };

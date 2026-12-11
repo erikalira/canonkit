@@ -76,7 +76,7 @@ Earlier items:
   `bin/cli.js`, so reformatting breaks them; make them format-independent
   first. Confidence: high (cause confirmed by the user). MEDIUM (shared tooling
   and CI): Pipe for CI.
-- [ ] **Telemetry read: LOW notes from the 6.2 review** (Gard and Quinn,
+- [x] **Telemetry read: LOW notes from the 6.2 review** (Gard and Quinn,
   2026-11-17; OpenSpec `telemetry-sandbox-read`, approved without blockers).
   Any code change here touches sandbox permissions: Bob implements, Gard
   reviews.
@@ -104,6 +104,11 @@ Earlier items:
   - **Offered when the sandbox is off** (Gard): install offers the read even
     when no scope sets `sandbox.enabled`, where it has no effect. Confusing, not
     harmful. Confidence: medium.
+  - **Not done** (2026-12-11): the last bullet, because the question comes before
+    the answers that decide whether the sandbox ends up on, install does not read
+    every scope, and the accepted spec requires the offer; and the home/parent
+    link check, because a linked home is a normal setup and `~/...` still reaches
+    the folder the hooks write.
 - [ ] **Graphify/OpenSpec pins and hooks**: waits for your decision and the
   ADR 0001 stability window ([handoff](docs/plans/tool-pins-update-handoff.md)).
 - [ ] **Deferred ECC decisions**: generic gate for destructive commands or

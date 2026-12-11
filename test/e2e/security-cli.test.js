@@ -1415,7 +1415,8 @@ test("telemetry read: customize asks a separate question with Keep closed presel
   // Existing entries and their order are kept; the telemetry item is appended after them.
   assert.deepEqual(await allowRead(f), ["~/mine", "~/.canonkit/models.json", TELEMETRY_READ_ITEM]);
   assert.ok((await receiptItems(f)).includes(TELEMETRY_READ_ITEM));
-  assert.match(first.out, /sandbox\.filesystem\.allowRead \+= ~\/\.claude\/canonkit-activity|allowRead: ~\/\.claude\/canonkit-activity/);
+  assert.match(first.out, /^ {2}\+ sandbox\.filesystem\.allowRead: ~\/\.claude\/canonkit-activity \(sandboxed commands can read your activity history\)$/m);
+  assert.match(first.out, /^Applying user Claude setting: sandbox\.filesystem\.allowRead \+= ~\/\.claude\/canonkit-activity$/m);
 
   // Re-install: not offered, file untouched, ownership kept.
   const settled = await fileBytes(f.global);
@@ -1550,6 +1551,13 @@ test("telemetry read: covered, unsupported or symlinked folders are not offered,
   assert.ok(!coveredResult.out.includes("telemetry-read"));
   assert.ok((await allowRead(covered)).includes(`${covered.home}/.claude/canonkit-activity/`));
 
+  // With nothing else to change in user settings, an already-covered folder leaves the file byte for byte.
+  const settled = await json(covered.global);
+  await put(covered.global, JSON.stringify(settled));
+  const before = await fileBytes(covered.global);
+  assert.equal((await customize(covered, never)).status, 0);
+  assert.deepEqual(await fileBytes(covered.global), before);
+
   const old = await telemetryFixture(t, "2.1.301");
   if (old) {
     const result = await customize(old, never);
@@ -1572,6 +1580,31 @@ test("telemetry read: covered, unsupported or symlinked folders are not offered,
   assert.match(result.out, /WARN security telemetry-read: not offered: .*symbolic link/);
   assert.ok(result.out.includes(TELEMETRY_SNIPPET));
   assert.ok(!(await allowRead(linked)).includes(TELEMETRY_READ_ITEM));
+});
+
+test("telemetry read: a folder that becomes a link after the choice is not added, and the rest of the user plan is", async (t) => {
+  const f = await telemetryFixture(t);
+  if (!f) return;
+  const elsewhere = path.join(f.root, "elsewhere");
+  await mkdir(elsewhere);
+  await mkdir(path.join(f.home, ".claude"), { recursive: true });
+  let linked = false;
+  const result = await customize(f, async (q) => {
+    try {
+      await symlink(elsewhere, path.join(f.home, ".claude", "canonkit-activity"), "dir");
+      linked = true;
+    } catch (error) {
+      t.diagnostic(`symlinks unavailable here (${error.code}); skipped`);
+    }
+    return { [q.name]: true };
+  });
+  if (!linked) return;
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.out, /WARN security telemetry-read: not added: .*became a symbolic link/);
+  assert.doesNotMatch(result.out, /^Applying user Claude setting: sandbox\.filesystem\.allowRead \+=/m);
+  assert.deepEqual(await allowRead(f), ["~/.canonkit/models.json"]);
+  assert.ok(!(await receiptItems(f)).includes(TELEMETRY_READ_ITEM));
+  assert.equal((await json(f.global)).sandbox.network.strictAllowlist, true);
 });
 
 test("telemetry read: an identical entry the user added is not claimed and survives uninstall", async (t) => {
@@ -1639,6 +1672,16 @@ test("doctor: the telemetry-read row is always OK, names the state, and appears 
   assert.match(ownedDoctor.out, /OK +security claude telemetry-read: .*readable by sandboxed commands/);
   assert.doesNotMatch(ownedDoctor.out, /WARN +security claude filesystem-exceptions/);
   assert.doesNotMatch(ownedDoctor.out, /FAIL +security/);
+});
+
+test("doctor: below the sandbox version floor the telemetry-read row stays silent even with the sandbox on", async (t) => {
+  const f = await telemetryFixture(t, "2.1.301");
+  if (!f) return;
+  await mkdir(path.join(f.home, ".claude", "canonkit-dashboard"), { recursive: true });
+  await put(f.local, STRICT_PROJECT);
+  const result = f.run(["doctor"]);
+  assert.match(result.out, /security claude version: 2\.1\.301/);
+  assert.doesNotMatch(result.out, /security claude telemetry-read/);
 });
 
 test("doctor: an ambiguous user allowRead (not an array of strings) leaves the telemetry-read and runtime-reads rows silent", async (t) => {

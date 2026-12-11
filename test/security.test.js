@@ -997,6 +997,10 @@ test("the exposure sentence names project names and flagged file paths, not only
     "session IDs",
     "project names",
     "agent names",
+    "tool names",
+    "models",
+    "token and size counts",
+    "timestamps",
     "paths of files that gates flagged",
     "secret-looking files",
     "first 80 characters",
@@ -1025,6 +1029,19 @@ test(
     assert.equal(await telemetryReadSymlink(home), true, "linked ~/.claude");
   },
 );
+
+test("telemetryReadSymlink fails closed on EACCES and on an error without a code", async () => {
+  for (const error of [Object.assign(new Error("denied"), { code: "EACCES" }), new Error("no code"), undefined]) {
+    const lstat = async () => {
+      throw error;
+    };
+    assert.equal(await telemetryReadSymlink("/home/x", { lstat }), true, String(error?.code ?? error));
+  }
+  const absent = async () => {
+    throw Object.assign(new Error("absent"), { code: "ENOENT" });
+  };
+  assert.equal(await telemetryReadSymlink("/home/x", { lstat: absent }), false);
+});
 
 test("telemetryReadSymlink fails closed on an lstat error other than ENOENT", { skip: process.platform === "win32" && "POSIX ENOTDIR" }, async (t) => {
   const root = await fixture(t),

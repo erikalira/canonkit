@@ -222,7 +222,7 @@ async function checkTelemetryRead({ add, evidence, sources }, userSources, allow
     add(
       "OK",
       "security claude telemetry-read",
-      `${TELEMETRY_READ_ITEM} is readable by sandboxed commands. The history holds session IDs, project names, agent names and the paths of files that gates flagged (see docs/telemetry.md)`,
+      `${TELEMETRY_READ_ITEM} is readable by sandboxed commands. The history holds session IDs, project names, agent names, usage metadata (tool names, models, token and size counts, timestamps) and the paths of files that gates flagged (see docs/telemetry.md)`,
     );
   else if (telemetry.proposed)
     add(
