@@ -99,10 +99,12 @@ same screen and decide different things.
 
 Before planning or dispatching a subagent, run the `orchestrate` skill
 (`~/.claude/skills/orchestrate/SKILL.md`, or
-`~/.agents/skills/orchestrate/SKILL.md` for Codex). Before creating a branch,
-committing or pushing, follow its branch and commit procedure.
-Every planned dispatch names its model and effort; MEDIUM/HIGH changes spanning
-multiple disciplines get an Integration Review before closure.
+`~/.agents/skills/orchestrate/SKILL.md` for Codex).
+
+- Every planned dispatch names its model and effort, resolved from the choice files (project agent, project level, user agent, user level, inherit), never memory; if none is readable, pass neither and tell the user.
+- Fan out in parallel only for a HIGH change with independent judgments in more than one owner's domain, or when the user asks. Two agents writing code at the same time each get an isolated worktree or checkout, never one shared tree.
+- MEDIUM/HIGH multi-discipline changes get an Integration Review before the decision is closed.
+- Optional Laya advice on HIGH handoffs follows the skill's procedure and never replaces owners, evidence checks or independent review.
 
 ## Proportionality
 
@@ -163,6 +165,17 @@ proposed upstream, and a rule for one project or machine stays local. Project
 decisions and documentation stay in the project's repository, never in a
 harness's private memory.
 
+## Branches
+
+Never create a branch from a remote-tracking ref (`git switch -c <name> origin/main`,
+`git checkout -b <name> origin/...`): it silently sets `origin/main` as the upstream,
+and the next ordinary push or Sync lands on main with no PR. Update local main
+(`git switch main`, then `git pull --ff-only`) and branch from it, or pass
+`--no-track`. Before any commit on a feature branch, check `git status -sb`: if it
+shows `...origin/main`, run `git branch --unset-upstream` and say so. This covers
+inherited branches too. After a git mishap, check the transcripts and the reflog
+for who caused it before giving advice.
+
 ## Commit authorship
 
 Preserve the user's Git-configured author identity when creating commits; do not
@@ -184,6 +197,14 @@ Use the file-writing tool: one script, in the harness's scratch folder or else
 the system temp folder, that does its own copying and cleanup, run by its literal
 absolute path. No shell redirects, `cp`, `mv` or variable paths there: each is a
 permission prompt or a false gate for the user.
+
+## New session when the subject changes
+
+When a request does not depend on what is in context, bundles independent jobs,
+or resumes a session idle past the prompt cache, say so in one line and suggest
+a new session; if the user wants to continue, continue. Write the suggestion with
+the `orchestrate` skill's "Suggesting a new session" (handoff file and opening
+prompt).
 
 ## Images
 

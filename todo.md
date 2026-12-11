@@ -10,7 +10,7 @@ a handoff keep their details there; items without one carry them inline.
 
 From the code-quality principles review (2026-12-06), the weak points:
 
-- [ ] **Split `bin/cli.js` by reason to change.** It has 5,070 lines and about
+- [x] **Split `bin/cli.js` by reason to change.** It has 5,070 lines and about
   135 top-level functions (~4.4k lines in mid-November). Install, doctor, tools,
   specialists and security review change for unrelated reasons in one file.
   Extract one area at a time, behavior unchanged, starting with `doctor`
@@ -18,7 +18,7 @@ From the code-quality principles review (2026-12-06), the weak points:
   in `test/e2e/` that match exact source strings in `bin/cli.js` independent of
   its text, and do "Adopt Prettier project-wide" (P3) before moving code.
   MEDIUM: Archie for the module boundaries, Bob implements.
-- [ ] **Break up the longest functions in `bin/cli.js`**: `main` (~370 lines),
+- [x] **Break up the longest functions in `bin/cli.js`**: `main` (~370 lines),
   `doctor` (~310) and `toolAdd` (~210). Separate argument parsing, decisions and
   output into named steps as each area is extracted, not as a separate pass.
 
@@ -27,7 +27,7 @@ From the code-quality principles review (2026-12-06), the weak points:
 From the same review, the medium points. "Type checking for the CLI" and "Adopt
 Prettier project-wide", below, belong to this group too.
 
-- [ ] **Lint for the repository.** There is no linter. Add a small ESLint config
+- [x] **Lint for the repository.** There is no linter. Add a small ESLint config
   as a devDependency: unused code, undeclared names, import cycles and a
   complexity limit for new code, without forcing a rewrite of existing code. Run
   it in `validate`/CI. Do it after Prettier. MEDIUM: Pipe for CI, Gard for the
@@ -63,7 +63,7 @@ Earlier items:
      model config, security settings).
   3. Add an `npm run typecheck` script (`tsc -p . --noEmit`) and include it in
      `validate`/CI.
-- [ ] **Adopt Prettier project-wide** (decided 2026-11-17). Today the repo has
+- [x] **Adopt Prettier project-wide** (decided 2026-11-17). Today the repo has
   no formatter config, so an editor's format-on-save rewrites a whole file: on
   2026-11-16 one Ctrl+S turned a 51-line change to `bin/cli.js` into a
   5,200-line diff (`be964ea`, undone in `4c23dd7`). To do: add a
@@ -141,17 +141,16 @@ Earlier items:
     by few dispatches (e.g. Perry's measurement detail, Pipe's checklists) into
     files the agent reads only when the task needs them, as `orchestrate` does.
     The core role, risk scale and report format stay in the agent file.
-  - [x] **Orchestrator-only rules out of what subagents inherit.** Moved
-    dispatch details, branch handling and new-session guidance into the
-    `orchestrate` skill. Kept short triggers in the managed block, plus image
-    guidance and other rules that can apply to subagents. Virgo implemented;
-    Spencer checked documentation drift.
-  - Completed 2026-12-11: Bob, Perry and Pipe read rare procedures on demand;
-    dispatch details, branch handling and new-session guidance live in
-    `orchestrate`. The inherited block retains short dispatch and branch
-    triggers plus rules that can apply to subagents (commit authorship, file
-    tools, temporary work and images). Source text is smaller at startup;
-    behavioral and token savings were not measured.
+  - [x] **Orchestrator-only rules out of what subagents inherit.** Claude
+    Code's `omitClaudeMd` drops the whole hierarchy (all-or-nothing, safety
+    rules included), so it is not used; lead-only detail moved into
+    `orchestrate` instead. Virgo implemented; Spencer to check drift.
+  - Completed 2026-12-11: Bob, Perry and Pipe read rare procedures on demand
+    from `skills/orchestrate/roles/`. The inherited block keeps safety and
+    routing rules resident (branches, HIGH routing, no self-merge, authorship,
+    file tools, temporary work, images, model/effort rule, new-session
+    trigger). Source text is smaller at startup; behavioral and token savings
+    were not measured.
     Release-note draft for the next release (version pending): installed core
     agents now load rare procedures on demand, and the shared startup block
     delegates lead-only procedures to `orchestrate`. Reinstall to update copies.

@@ -1375,7 +1375,7 @@ Each runtime reads different things:
 
 Alongside the blocks goes the `orchestrate` skill (`skills/orchestrate/SKILL.md`),
 which holds what only matters at orchestration time: the rationale for naming
-model and effort on every dispatch, the branch procedure, how to suggest a new session and the
+model and effort on every dispatch, how to suggest a new session and the
 Integration Review procedure. The
 `AGENTS.md` keeps a short always-loaded rule that points to the skill, so the
 rule does not vanish when the skill is not loaded. Its `roles/` folder holds the

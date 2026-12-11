@@ -7,26 +7,6 @@ description: Use for change completion; planning or dispatching subagents (model
 
 Orchestration rules whose short form lives in `~/AGENTS.md` and the project's tool block. This is the rationale and the procedure.
 
-## Branches
-
-Never create a branch from a remote-tracking ref (`git switch -c <name> origin/main`,
-`git checkout -b <name> origin/...`): it silently sets `origin/main` as the upstream,
-and the next ordinary push or Sync lands on main with no PR. Update local main
-(`git switch main`, then `git pull --ff-only`) and branch from it, or pass
-`--no-track`. Before any commit on a feature branch, check `git status -sb`: if it
-shows `...origin/main`, run `git branch --unset-upstream` and say so. This covers
-inherited branches too.
-
-After a git mishap, check the transcripts and the reflog for who caused it before
-giving advice.
-
-## Dispatch
-
-Before planning or dispatching a subagent, follow the orchestration rules below:
-resolve model and effort from the configured choices, delegate only to owners
-whose concrete risk is in scope, and use isolated worktrees for parallel writers.
-Optional Laya advice and the Integration Review are covered in their sections.
-
 ## Incidental findings
 
 On any task, including LOW without delegation, when normal work reveals a
