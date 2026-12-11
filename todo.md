@@ -32,7 +32,7 @@ Prettier project-wide", below, belong to this group too.
   complexity limit for new code, without forcing a rewrite of existing code. Run
   it in `validate`/CI. Do it after Prettier. MEDIUM: Pipe for CI, Gard for the
   new packages.
-- [ ] **Module map for `bin/` and `hooks/`.** `docs/maintaining.md` describes only
+- [x] **Module map for `bin/` and `hooks/`.** `docs/maintaining.md` describes only
   `stack-packs.js` and `install-manifest.js`. Add one short table: module, what
   it owns, where its tests are. Write it after the `bin/cli.js` split.
 

@@ -231,6 +231,49 @@ switch for it). The real ACLs are covered, with no stub, by
 tarball carries `bin/`, `agents/`, `reference/`, `hooks/`, `dashboard/`, `skills/`,
 `stack-packs/`, `tools/`, the README and LICENSE. These checks belong to the clone.
 
+## Module map
+
+Test names are files in `test/`, without `.test.js`.
+
+`bin/`, from the bottom layer up. A module imports only from lower-numbered
+layers (JSDoc type imports aside), and no module imports `cli.js`
+(`test/bin-boundaries.test.js`; import cycles fail the lint).
+
+| Layer | Module | Owns | Tests |
+|---|---|---|---|
+| 0 | `paths.js` | package folders, hook file lists, block markers, harness home and settings paths | through the CLI: `e2e/cli-install`, `e2e/cli-hooks` |
+| 0 | `exec.js` | starting another program: safe `PATH` lookup, no shell, Windows binaries on WSL | `exec`, `e2e/cli-wsl-resolvers` |
+| 0 | `agent-access.js` | the `access:` levels of agent sources and their Claude Code restriction | `agent-access` |
+| 0 | `change-rows.js` | rendering current/recommended rows | `recommended-models` |
+| 0 | `recommended-models.js` | recommended model and effort per need level | `recommended-models` |
+| 0 | `claude-hooks.js` | recognizing and migrating canonkit's Claude Code hook entries | `claude-hooks` |
+| 0 | `doctor-report.js` | the short `doctor` report | `doctor-report` |
+| 0 | `install-report.js` | the grouped `install` summary | `install-report` |
+| 0 | `install-manifest.js` | install receipts, lock, backups, recovery and uninstall | `install-manifest`, `e2e/uninstall` |
+| 0 | `stack-packs.js` | the stack pack catalog and its project receipt | `e2e/stack-packs`, `eval` |
+| 1 | `security.js` | security settings: parsing, recommendation, ownership and undo, environment, assessment | `security`, `e2e/security-cli`, `e2e/git-ignore-sandbox-files` |
+| 2 | `managed-files.js` | safe reads, managed blocks, copies that keep a local edit | `e2e/cli-install`, `e2e/cli-doctor` |
+| 2 | `model-config.js` | the person's model choices and how they resolve | `model-config` |
+| 2 | `model-discovery.js` | asking each harness which models it offers | `model-discovery` |
+| 3 | `agents.js` | parsing `agents/*.md` and rendering them per harness | `agent-access`, `e2e/cli-install` |
+| 3 | `hook-wiring.js` | installing, wiring, unwiring and checking the runtime hooks | `e2e/cli-hooks`, `e2e/cli-doctor`, `e2e/uninstall` |
+| 3 | `sandbox-files.js` | sandbox placeholder files, `git-ignore-sandbox-files`, the safe `git` call | `e2e/git-ignore-sandbox-files`, `e2e/cli-tools` |
+| 3 | `models-command.js` | `models refresh`, `show`, `setup` and the model checks of `doctor` | `models-command` |
+| 4 | `tools.js` | `tool add` and `tool remove` over the `tools/` registry | `e2e/cli-tools`, `unsafe-write-root` |
+| 4 | `install-catalog.js` | the only destinations install may write and later remove | `e2e/uninstall`, `e2e/cli-install` |
+| 5 | `doctor.js` | the read-only `doctor` checks | `e2e/cli-doctor`, `e2e/security-cli` |
+| 6 | `cli.js` | argument parsing, the install flow and command dispatch | `e2e/cli-*`, `bin-boundaries` |
+
+`hooks/` is CommonJS (except the OpenCode plugin) and imports nothing from `bin/`:
+it is copied into each harness's folder and runs from there.
+
+| Module | Owns | Tests |
+|---|---|---|
+| `canonkit-hook.js` | the gates and the activity log; the Claude Code entry point | `canonkit-hook`, `hook-core`, `dashboard` |
+| `canonkit-codex.js` | the Codex adapter over that core | `hook-codex` |
+| `canonkit-opencode.js` | the OpenCode adapter over that core | `hook-opencode` |
+| `opencode-plugin.mjs` | the OpenCode plugin that loads the adapter | `hook-opencode` |
+
 ## Stack packs
 
 Edit `stack-packs/<stack>/SKILL.md`, not a consuming project's generated copy.
