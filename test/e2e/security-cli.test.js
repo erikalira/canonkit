@@ -1603,6 +1603,7 @@ test("telemetry read: a folder that becomes a link after the choice is not added
   }
   assert.equal(result.status, 0, result.out);
   assert.match(result.out, /WARN security telemetry-read: not added: .*became a symbolic link/);
+  assert.ok(result.out.includes(TELEMETRY_SNIPPET));
   assert.doesNotMatch(result.out, /^Applying user Claude setting: sandbox\.filesystem\.allowRead \+=/m);
   assert.deepEqual(await allowRead(f), ["~/.canonkit/models.json"]);
   assert.ok(!(await receiptItems(f)).includes(TELEMETRY_READ_ITEM));

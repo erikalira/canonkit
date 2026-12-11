@@ -549,8 +549,9 @@ async function recheckTelemetryRead(ctx, global) {
   if (!global?.telemetryApplied || !(await telemetryReadSymlink())) return;
   Object.assign(global, global.withoutTelemetry, { telemetryApplied: false });
   ctx.log(
-    `WARN security telemetry-read: not added: ~/.claude or ${TELEMETRY_READ_ITEM} became a symbolic link, or could not be checked, after you chose it. The sandbox follows links, so the entry could expose the link target.`,
+    `WARN security telemetry-read: not added: ~/.claude or ${TELEMETRY_READ_ITEM} became a symbolic link, or could not be checked, after you chose it. The sandbox follows links, so the entry could expose the link target. To let sandboxed commands read it anyway, add this to sandbox.filesystem.allowRead in user Claude settings yourself:`,
   );
+  ctx.log(TELEMETRY_SNIPPET);
 }
 
 function allSecurityRows(security) {
