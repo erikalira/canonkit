@@ -36,10 +36,17 @@ Sources, read 2026-12-03/06:
 
 ## What Changes
 
-- **Verify first:** whether `~/AGENTS.md` is ignored in projects that have their
-  own `CLAUDE.md`. If so, fix how the team block reaches Claude Code and correct
-  `reference/routing-block.md`, which claims ancestor loading. This affects users
-  today, with or without an orchestrator.
+- **Team roster delivery (verified 2026-12-11):** Claude Code (v2.1.277+, the
+  installed one is v2.1.332) skips every `AGENTS.md` above the working directory
+  when a `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` exists there or
+  above; `~/.claude/CLAUDE.md` does not count. So a project with its own
+  `CLAUDE.md` (e.g. `~/dev/pitakus`) gets the routing block but not the roster.
+  Fix chosen by the user: the recommended setup writes Project instructions =
+  `claude-md-and-agents-md` to `~/.claude/settings.json` (the only user-level
+  place Claude Code reads it), with the usual consent; `doctor` warns where the
+  roster does not load; the routing block, `bin/cli.js` comment and
+  `docs/install.md` stop claiming unconditional ancestor loading. This affects
+  users today, with or without an orchestrator.
 - **Handoff card** in the `orchestrate` skill: the minimum fields a queue message
   carries (task, project, change or issue, objective, authorized scope,
   acceptance, risk, owners, branch and worktree, base SHA, evidence, state,
@@ -67,6 +74,8 @@ Sources, read 2026-12-03/06:
 ### New Capabilities
 - `orchestrator-compatibility`: what CanonKit guarantees, documents and reports
   when it runs under an external orchestrator, without depending on one.
+- `team-instruction-delivery`: the team roster reaches Claude Code in every
+  project, and CanonKit's text and `doctor` say when it does not.
 
 ### Modified Capabilities
 - `context-continuity`: adds the handoff card, cross-session review tied to a
@@ -75,7 +84,8 @@ Sources, read 2026-12-03/06:
 ## Impact
 
 - `skills/orchestrate/SKILL.md`, `reference/agents-block.md`,
-  `reference/routing-block.md`, possibly `bin/cli.js` (team block delivery).
+  `reference/routing-block.md`, `bin/cli.js` and `bin/security.js` (recommended
+  setup row), `bin/doctor.js` (roster check).
 - New `docs/orchestrators.md` and coverage matrix; `CANONKIT_ROADMAP.md`
   (Phase 14 scope, plan items dropped); `docs/install.md`.
 - Hermetic tests for any installer change; no runtime dependency on OpenBot.
