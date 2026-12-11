@@ -18,89 +18,109 @@
  * an installer that runs before you trust the repo should not ask you to trust
  * a dependency tree first.
  */
-import { readdir, lstat, readFile, writeFile, mkdir, copyFile, rm, rename, chmod } from "node:fs/promises";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync, lstatSync, accessSync, constants as fsc } from "node:fs";
+import { existsSync, realpathSync, readFileSync, statSync, accessSync, constants as fsc, lstatSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { readdir, lstat, readFile, mkdir, writeFile, chmod, rename, rm, copyFile } from "node:fs/promises";
+import os from "node:os";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import path from "node:path";
-import os from "node:os";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { resolveBin, projectOnlyHit, windowsOnlyHits, danglingHits, readWindowsRoots, runBin, binVersion, display, SAFE_ARG } from "./exec.js";
-import { InstallManifest, removeManagedBlock } from "./install-manifest.js";
-import { renderInstallReport, renderRemainingItems, shortPath } from "./install-report.js";
-import { renderDoctorReport } from "./doctor-report.js";
-import { LEGEND, rowText } from "./change-rows.js";
-import { migrateClaudeHooks, isCanonicalClaudeHook } from "./claude-hooks.js";
-import { STACK_PACK_IDS, StackPackStore } from "./stack-packs.js";
-import { show as showModels, refresh as refreshModels, setup as setupModels, prepareRecommendedModels, modelDiagnosis } from "./models-command.js";
-import { HARNESSES as DISCOVERABLE, readCatalog, catalogPath } from "./model-discovery.js";
-import { accessProblem, claudeRestriction, reservedKeyOf } from "./agent-access.js";
-import { HONORED_FIELDS, userConfigPath, projectConfigPath, projectRoot, readChoices, resolve as resolveChoice } from "./model-config.js";
-import { createHash } from "node:crypto";
 import {
-  SECURITY_VERSION_FLOORS,
-  collectEnvironment,
+  DASHBOARD_DIR,
+  HOOK,
+  AGENTS_DIR,
+  REFERENCE_DIR,
+  PACKAGE_ROOT,
+  settingsPath,
+  claudeHome,
+  plain,
+  codexHome,
+  opencodeAgentsDir,
+  copilotAgentsDir,
+  HOOK_FILES,
+  HOOKS_DIR,
+  pathKey,
+  tilde,
+  slash,
+  opencodeDir,
+  OPENCODE_PLUGIN,
+  ROUTING,
+  ROSTER,
+  CODEX,
+  OPENCODE,
+  SKILLS_DIR,
+  copilotHome,
+  PROJECT_SPECIALISTS,
+  TOOLS_DIR,
+  PROJECT_TOOLS,
+} from "./paths.js";
+import {
+  filesUnder,
+  readOwned,
+  optionalBytes,
+  securityDigest,
+  toLf,
+  copyKeepingLocal,
+  readRegularText,
+  readRegularSync,
+  toEol,
+  usesCrlf,
+  esc,
+  applyBlock,
+  syncBlock,
+  readProjectAgents,
+  replaceProjectBlock,
+  readProjectBlock,
+} from "./managed-files.js";
+import { accessProblem, reservedKeyOf, claudeRestriction } from "./agent-access.js";
+import { resolve as resolveChoice, HONORED_FIELDS, readChoices, projectConfigPath, userConfigPath, projectRoot } from "./model-config.js";
+import {
   repositoryRoot,
+  isSandboxNullPlaceholder,
   safePath,
-  projectStateDir,
-  readSecurityBytes,
-  parseSecuritySettings,
-  readSettingsText,
   parseProjectLocalSandboxSettings,
-  compileSecurity,
+  undoSecurity,
+  projectSecurityOwnership,
+  projectStateDir,
+  collectEnvironment,
+  parseSecuritySettings,
   compileNetworkSecurity,
-  compileRuntimeReads,
-  applyRuntimeReads,
-  trustedOwnedAllowRead,
-  detectRuntimeRoots,
   withModelsRead,
-  MODELS_READ_ITEM,
-  TELEMETRY_READ_ITEM,
-  TELEMETRY_EXPOSURE,
+  detectRuntimeRoots,
+  compileRuntimeReads,
   compileTelemetryRead,
   telemetryReadSymlink,
+  compileSecurity,
+  TELEMETRY_READ_ITEM,
   SECURITY_SETTINGS,
-  undoSecurity,
-  undoNetworkSecurity,
-  projectSecurityOwnership,
-  networkSecurityOwnership,
-  isSandboxNullPlaceholder,
-  isNullDeviceStat,
-  anyNullPlaceholder,
-  directoryBlocker,
+  applyRuntimeReads,
+  SECURITY_VERSION_FLOORS,
+  TELEMETRY_EXPOSURE,
   serializeSecurity,
+  readSettingsText,
+  readSecurityBytes,
+  directoryBlocker,
+  trustedOwnedAllowRead,
   assessClaude,
+  MODELS_READ_ITEM,
   inspectCodex,
   inspectOpencode,
+  anyNullPlaceholder,
+  isNullDeviceStat,
+  networkSecurityOwnership,
+  undoNetworkSecurity,
 } from "./security.js";
-
-const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const AGENTS_DIR = path.join(PACKAGE_ROOT, "agents");
-const REFERENCE_DIR = path.join(PACKAGE_ROOT, "reference");
-const HOOKS_DIR = path.join(PACKAGE_ROOT, "hooks");
-// What each runtime adapter receives from hooks/, by name. An explicit list, not
-// "every .js in the folder": the folder will also hold other adapters' files and
-// shared code, and a stray file must not land in a runtime that does not run it.
-// The claude list is exactly what 2.0 copied. Another adapter adds its own key.
-// codex: the adapter, a byte-identical copy of the core it requires, and the
-// {"type":"commonjs"} marker that keeps both CommonJS under a parent package
-// that says "module". installCodexHooks copies it to $CODEX_HOME/canonkit/, the
-// adapter first: the command wired into hooks.json names HOOK_FILES.codex[0].
-// opencode: the same shape as codex, for opencodeDir()/canonkit/, copied there
-// by installOpencodeHooks before the plugin that loads them.
-const HOOK_FILES = {
-  claude: ["canonkit-hook.js"],
-  codex: ["canonkit-codex.js", "canonkit-hook.js", "package.json"],
-  opencode: ["canonkit-opencode.js", "canonkit-hook.js", "package.json"],
-};
-// The OpenCode 2 plugin entry: an ESM file that loads ../canonkit/canonkit-opencode.js.
-// Kept out of HOOK_FILES because its destination differs (opencodeDir()/plugins/,
-// where OpenCode loads every file as a plugin) and it is not CommonJS.
-const OPENCODE_PLUGIN = Object.freeze({ from: "opencode-plugin.mjs", to: "plugins/canonkit.js" });
-const DASHBOARD_DIR = path.join(PACKAGE_ROOT, "dashboard");
-const SKILLS_DIR = path.join(PACKAGE_ROOT, "skills");
-const TOOLS_DIR = path.join(PACKAGE_ROOT, "tools");
+import { InstallManifest, removeManagedBlock } from "./install-manifest.js";
+import { readWindowsRoots, resolveBin, windowsOnlyHits, binVersion, display, SAFE_ARG, projectOnlyHit, danglingHits, runBin } from "./exec.js";
+import { migrateClaudeHooks, isCanonicalClaudeHook } from "./claude-hooks.js";
+import { rowText, LEGEND } from "./change-rows.js";
+import { readCatalog, catalogPath, HARNESSES as DISCOVERABLE } from "./model-discovery.js";
+import { refresh as refreshModels, modelDiagnosis, prepareRecommendedModels, setup as setupModels, show as showModels } from "./models-command.js";
+import { STACK_PACK_IDS, StackPackStore } from "./stack-packs.js";
+import { renderDoctorReport } from "./doctor-report.js";
+import { shortPath, renderRemainingItems, renderInstallReport } from "./install-report.js";
 
 // dashboard/dist is gitignored and built by `npm run dashboard:build` (prepack
 // in a published package). Missing, it is not skipped: the catalog built from
@@ -122,14 +142,12 @@ async function dashboardDistributionFiles() {
     ...(await filesUnder(path.join(DASHBOARD_DIR, "dist"))).map((file) => path.join("dist", file)),
   ];
 }
-
 // Every event each hook must be registered under, with the matcher it needs
 // there (null: no matcher). Checked per event, not per file: a hook wired to
 // some of its events half-works, which hides better than not working — the gates
 // fire, so nobody goes looking for the dispatch metrics that are never written.
 // SendMessage is there for the Stop gate: a reviewer resumed after the last
 // gated edit is a review after it.
-const HOOK = "canonkit-hook.js";
 const HOOK_EVENTS = {
   [HOOK]: {
     PreToolUse: "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Agent|Task|SendMessage",
@@ -139,27 +157,6 @@ const HOOK_EVENTS = {
     Stop: null,
   },
 };
-
-// Two runtimes read different files, and forgetting either one is the failure
-// these markers exist to prevent. Claude Code reads .claude/agents/ and
-// ~/.claude/CLAUDE.md; Codex reads AGENTS.md and never looks at .claude/.
-// OpenCode reads ~/.config/opencode/AGENTS.md, and ~/.claude/CLAUDE.md only
-// while that file does not exist.
-const ROSTER = ["<!-- agent-team-config:start -->", "<!-- agent-team-config:end -->"];
-const ROUTING = ["<!-- agent-team-config:routing:start -->", "<!-- agent-team-config:routing:end -->"];
-const OPENCODE = ["<!-- agent-team-config:opencode:start -->", "<!-- agent-team-config:opencode:end -->"];
-const CODEX = ["<!-- agent-team-config:codex:start -->", "<!-- agent-team-config:codex:end -->"];
-const PROJECT_SPECIALISTS = ["<!-- agent-team-config:specialists:start -->", "<!-- agent-team-config:specialists:end -->"];
-
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-// Files this repo owns, read as text with line endings normalized. A Windows
-// checkout with core.autocrlf on hands every one of them back as CRLF, which
-// made the frontmatter parser below reject every agent ("no frontmatter").
-// Normalizing at the single read boundary keeps newline handling out of the
-// parsing that follows. Files this installer does not own are read raw, so it
-// never reformats a user's AGENTS.md as a side effect of editing one block.
-const readOwned = async (p) => (await readFile(p, "utf8")).replace(/\r\n/g, "\n");
 
 /* ------------------------------------------------------------------ agents */
 
@@ -262,19 +259,6 @@ async function summaries() {
   }
   return out;
 }
-
-/* ------------------------------------------------------------------- codex */
-
-// Codex's own home: $CODEX_HOME when set, else ~/.codex. Every user-level Codex
-// path hangs off it, agents included, so setting it moves them; the
-// project-scoped .codex/agents that `add` writes is relative to the project.
-const codexHome = () => path.resolve(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"));
-const copilotHome = () => path.join(os.homedir(), ".copilot");
-const claudeHome = () => {
-  const override = process.env.CLAUDE_CONFIG_DIR;
-  if (override && !path.isAbsolute(override)) throw new Error("CLAUDE_CONFIG_DIR must be an absolute directory");
-  return path.resolve(override || path.join(os.homedir(), ".claude"));
-};
 
 /**
  * Codex reads standalone TOML files from ~/.codex/agents (personal) and
@@ -401,77 +385,6 @@ description: ${JSON.stringify(agent.description)}
 
 ${agent.body.replace(/\n+$/, "")}
 `;
-}
-
-/* ------------------------------------------------------------ marked blocks */
-
-/**
- * Replace a marked block in a target file, preserving everything outside it.
- *
- * On the first run there are no markers yet and the target may already carry a
- * hand-written copy of the section. What to replace is derived from the block's
- * own first heading rather than from a caller-supplied pattern: the block knows
- * what it is, and a caller-supplied regex is one quoting mistake away from
- * silently appending a duplicate instead of replacing.
- */
-function applyBlock(original, blockText, markers) {
-  const crlf = usesCrlf(original);
-  const result = applyBlockLf(toLf(original), blockText, markers);
-  return { ...result, text: toEol(result.text, crlf) };
-}
-
-/**
- * Line endings are the file's, not the block's. A Windows checkout (git
- * autocrlf) holds CRLF, while the blocks are LF; edited as-is, the pattern that
- * swallows the newlines around a marker leaves a stray "\r" behind and the next
- * write turns it into one more blank line, on every run. Work on LF, then
- * write back in the file's own ending.
- */
-const usesCrlf = (s) => {
-  const crlf = (s.match(/\r\n/g) || []).length;
-  return crlf > (s.match(/\n/g) || []).length - crlf;
-};
-const toLf = (s) => s.replace(/\r\n/g, "\n");
-const toEol = (s, crlf) => (crlf ? s.replace(/\n/g, "\r\n") : s);
-
-function applyBlockLf(original, blockText, markers) {
-  const [start, end] = markers;
-  const block = blockText.trim();
-  const managed = `${start}\n${block}\n${end}`;
-  const marked = new RegExp(`${esc(start)}[\\s\\S]*?${esc(end)}`);
-
-  if (marked.test(original)) {
-    return { text: original.replace(marked, () => managed), action: "updated managed block in" };
-  }
-
-  let text = original;
-  let action = "appended managed block to";
-
-  const heading = /^(#+)\s+(.*)$/.exec(block.split("\n")[0].trim());
-  if (heading) {
-    const level = heading[1].length;
-    const legacy = new RegExp(`^#{1,${level}}\\s+${esc(heading[2])}[\\s\\S]*?(?=^#{1,${level}}\\s|$(?![\\s\\S]))`, "mi");
-    if (legacy.test(text)) {
-      text = text.replace(legacy, "");
-      action = "replaced hand-written section in";
-    }
-  }
-
-  text = text.replace(/\s+$/, "");
-  return { text: (text ? `${text}\n\n` : "") + managed + "\n", action };
-}
-
-async function syncBlock(blockPath, targetPath, markers, ctx, plannedText) {
-  const blockText = plannedText ?? (await readOwned(blockPath));
-  const original = existsSync(targetPath) ? await readFile(targetPath, "utf8") : "";
-  const { text, action } = applyBlock(original, blockText, markers);
-
-  if (text === original) {
-    await ctx.manifest?.observe(targetPath);
-    return ctx.log(`already current: ${targetPath}`);
-  }
-  await ctx.write(targetPath, text);
-  ctx.log(`${action} ${targetPath}`);
 }
 
 /* ---------------------------------------------------------------- commands */
@@ -631,11 +544,6 @@ async function chooseProjectScope(project, { interactive, noProject, prompt } = 
     instructions: false,
   });
   return answer.cancelled ? null : !!answer.value;
-}
-
-const securityDigest = (value) => (value === null ? null : createHash("sha256").update(value).digest("hex"));
-async function optionalBytes(file) {
-  return readSecurityBytes(file);
 }
 
 async function readProjectLocalSandbox(file) {
@@ -1626,12 +1534,6 @@ async function olderCopies(dest, agents, ext) {
     );
 }
 
-// OpenCode's global config folder: $XDG_CONFIG_HOME/opencode, else
-// ~/.config/opencode — on Windows too.
-const opencodeDir = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "opencode");
-const opencodeAgentsDir = () => path.join(opencodeDir(), "agents");
-const copilotAgentsDir = () => path.join(copilotHome(), "agents");
-
 /**
  * Write the core team as OpenCode subagents, with the same split and the same
  * hands-off rule for files this repo does not own as installCodex.
@@ -1899,37 +1801,6 @@ async function mergeLegacyLog(ctx, oldLog, newLog) {
  * Raw bytes, not parsed: a file that is not valid JSON can still run the hook.
  * `override` stands in for a file's planned bytes (a dry run writes nothing).
  */
-function pathKey(p) {
-  // One key per file however it is reached: HOME through a symlink (macOS's /var
-  // is /private/var) and the realpath'd cwd name the same settings.json, and a
-  // dry run's planned bytes must stand in for both. The file may not exist yet,
-  // so the nearest existing ancestor is resolved and the rest kept as is.
-  let dir = path.resolve(p);
-  const rest = [];
-  for (;;) {
-    try {
-      dir = realpathSync.native(dir);
-      break;
-    } catch {
-      const up = path.dirname(dir);
-      if (up === dir) break;
-      rest.unshift(path.basename(dir));
-      dir = up;
-    }
-  }
-  const key = path.join(dir, ...rest);
-  return process.platform === "win32" ? key.toLowerCase() : key;
-}
-
-// readFileSync on a FIFO blocks forever: look first (stat follows a symlink to a
-// regular file, as readFileSync did) and treat anything else as unreadable.
-function readRegularSync(file) {
-  if (!statSync(file).isFile()) throw Object.assign(new Error(`${file} is not a regular file`), { code: "ENOTREG" });
-  return readFileSync(file);
-}
-
-const readRegularText = (file) => readRegularSync(file).toString("utf8");
-
 function legacyRunners(claudeDir, override = {}) {
   const dirs = [claudeDir, ...[process.cwd(), process.env.CLAUDE_PROJECT_DIR].filter(Boolean).map((d) => path.join(d, ".claude"))];
   const seen = new Set();
@@ -1950,13 +1821,6 @@ function legacyRunners(claudeDir, override = {}) {
   }
   return { running, unreadable };
 }
-
-const slash = (p) => p.split(path.sep).join("/");
-const tilde = (p) => {
-  const home = slash(os.homedir());
-  const s = slash(p);
-  return s.toLowerCase().startsWith(home.toLowerCase() + "/") ? `~${s.slice(home.length)}` : s;
-};
 
 /**
  * Under --wire-hooks, after settings.json was rewired: the forwarder goes only
@@ -2003,31 +1867,6 @@ function settingsMention(claudeDir, name) {
     }
   });
 }
-
-/**
- * Editing these files in place is the only workflow they ever had, so an
- * install that silently replaced a divergent copy would destroy the very
- * customization that motivated versioning them. Keep it, then overwrite.
- * A file is a name, or { from, to } when it lands under another name.
- */
-async function copyKeepingLocal(ctx, fromDir, dest, files) {
-  await ctx.mkdir(dest);
-  for (const entry of files) {
-    const [src, file] = typeof entry === "string" ? [entry, entry] : [entry.from, entry.to];
-    const from = path.join(fromDir, src);
-    const to = path.join(dest, file);
-    await ctx.mkdir(path.dirname(to));
-    if (!ctx.manifest && existsSync(to) && (await readOwned(to)) !== (await readOwned(from))) {
-      await ctx.copy(to, `${to}.local.bak`);
-      ctx.log(`  ${file} differed — previous copy kept as ${file}.local.bak`);
-    }
-    await ctx.copy(from, to);
-  }
-}
-
-/* ------------------------------------------------------------ hook wiring */
-
-const settingsPath = () => path.join(claudeHome(), "settings.json");
 const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
 /**
@@ -2685,17 +2524,6 @@ function renderRoutingBlock(source, registered) {
  * in a skill's directory goes, not only SKILL.md: Codex reads its invocation
  * policy from agents/openai.yaml beside it.
  */
-// Relative paths of every file below dir, sorted.
-async function filesUnder(dir, prefix = "") {
-  const out = [];
-  for (const e of await readdir(path.join(dir, prefix), { withFileTypes: true })) {
-    const rel = path.join(prefix, e.name);
-    if (e.isDirectory()) out.push(...(await filesUnder(dir, rel)));
-    else if (e.isFile()) out.push(rel);
-  }
-  return out.sort();
-}
-
 async function installSkills(ctx, targets = DEFAULT_TARGETS) {
   if (!existsSync(SKILLS_DIR)) return;
   const names = (await readdir(SKILLS_DIR, { withFileTypes: true }))
@@ -2896,44 +2724,6 @@ and .github/agents/ are copies the next add overwrites.`;
   if (text === raw) return ctx.log("already current: AGENTS.md");
   await ctx.writeAtomic(target, text);
   ctx.log(`${had ? "Updated" : "Added"} specialist block in AGENTS.md`);
-}
-
-/**
- * Rewrite, add or drop one managed block in a project file the user owns, and
- * nothing else. Two blocks share a project's AGENTS.md (specialists, tools), so
- * the rules live here once: the block is rewritten where it stands, a new one is
- * appended after a blank line, a null body removes it with the blank lines
- * around it, and the file keeps its own line ending (see usesCrlf). Re-running
- * with the same body must leave the file byte-identical.
- */
-function replaceProjectBlock(raw, markers, body) {
-  const [start, end] = markers;
-  const crlf = usesCrlf(raw);
-  const original = toLf(raw);
-  const inPlace = new RegExp(`${esc(start)}[\\s\\S]*?${esc(end)}`);
-  const had = inPlace.test(original);
-
-  if (body === null) {
-    if (!had) return { text: raw, had };
-    // What was on each side stays a separate paragraph: the blank line that
-    // appending put before the block is the one that goes, not the user's.
-    const m = inPlace.exec(original);
-    const before = original.slice(0, m.index).replace(/\n+$/, "");
-    const after = original.slice(m.index + m[0].length).replace(/^\n+/, "");
-    const stripped = (before && after ? `${before}\n\n${after}` : before || after).trim();
-    return { text: toEol(stripped ? `${stripped}\n` : "", crlf), had };
-  }
-
-  const managed = `${start}\n${body.trim()}\n${end}`;
-  const lf = had ? original.replace(inPlace, () => managed) : (original.trim() ? `${original.replace(/\s+$/, "")}\n\n` : "") + managed + "\n";
-  return { text: toEol(lf, crlf), had };
-}
-
-/** The text between a block's markers, or null when the file has no such block. */
-function readProjectBlock(raw, markers) {
-  const [start, end] = markers;
-  const m = new RegExp(`${esc(start)}([\\s\\S]*?)${esc(end)}`).exec(toLf(raw));
-  return m ? m[1] : null;
 }
 
 async function readInstallCatalog({ project = realpathSync.native(process.cwd()), checkToolVersions = false, dryRun = false } = {}) {
@@ -3667,8 +3457,6 @@ async function doctor({ verbose = false } = {}) {
   return failed ? 1 : 0;
 }
 
-/* ------------------------------------------------------------------- tools */
-
 /**
  * Optional third-party tools a project can turn on: `canonkit tool add <name>`.
  * canonkit only integrates them — it never installs one. A missing binary gets
@@ -3679,8 +3467,6 @@ async function doctor({ verbose = false } = {}) {
  * The registry is tools/<name>.md, frontmatter plus the block's rule lines, the
  * same shape as agents/. The pin lives only in the frontmatter.
  */
-const PROJECT_TOOLS = ["<!-- agent-team-config:complements:start -->", "<!-- agent-team-config:complements:end -->"];
-
 const PIN = /^\d+\.\d+\.\d+$/;
 // A setup step may never write a CLAUDE.md (Claude Code would stop reading the
 // project's AGENTS.md) or call a model. Those are graphify's `<platform> install`
@@ -3885,30 +3671,6 @@ project installed; canonkit wrote only this block.
 ${entries}
 
 Managed by canonkit: \`npx canonkit tool add|remove <name>\` changes this list.`;
-}
-
-// The project's AGENTS.md, "" when absent. A FIFO or directory there is refused
-// (code ENOTREG) rather than read: existsSync is true for both and a read of a
-// FIFO blocks forever.
-function readProjectAgents(project) {
-  try {
-    return readRegularText(path.join(project, "AGENTS.md"));
-  } catch (err) {
-    if (err.code === "ENOENT") {
-      // stat follows links: a dangling AGENTS.md symlink also looks absent.
-      // Do not let a later atomic rename replace a link the user put there.
-      try {
-        if (lstatSync(path.join(project, "AGENTS.md")).isSymbolicLink()) {
-          throw Object.assign(new Error("AGENTS.md is a dangling symlink; canonkit did not touch it."), { code: "ENOTREG" });
-        }
-      } catch (linkErr) {
-        if (linkErr.code !== "ENOENT") throw linkErr;
-      }
-      return "";
-    }
-    const why = err.code === "ENOTREG" ? "AGENTS.md is not a regular file" : `AGENTS.md is not a regular file or cannot be read (${err.code ?? "unknown"})`;
-    throw Object.assign(new Error(`${why}; canonkit did not touch it.`), { code: "ENOTREG" });
-  }
 }
 
 async function writeToolsBlock(ctx, project, tools, active) {
@@ -4290,9 +4052,6 @@ function unsafeWriteRootMessage(tool, bad) {
 // with the project open: tool commands resolve from the Linux side only. One
 // value per command, spread into every resolve and run so they cannot disagree.
 const toolExec = () => ({ windowsRoots: readWindowsRoots() });
-
-// A PATH entry is attacker-influenced text going to a terminal.
-const plain = (p) => p.replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "?");
 
 function printMissing(tool, project, exec) {
   const inside = projectOnlyHit(tool.bin, { cwd: project });

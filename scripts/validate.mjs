@@ -255,9 +255,7 @@ function validateFrontmatter(reporter, root = REPO_ROOT) {
 
 function validateNodeSyntax(reporter) {
   for (const file of [
-    "bin/cli.js",
-    "bin/install-manifest.js",
-    "bin/stack-packs.js",
+    ...filesIn(path.join(REPO_ROOT, "bin"), ".js"),
     ...filesIn(path.join(REPO_ROOT, "hooks"), ".mjs"),
     ...filesIn(path.join(REPO_ROOT, "dashboard"), ".js"),
   ]) {
