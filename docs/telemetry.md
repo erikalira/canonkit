@@ -94,7 +94,7 @@ When the sandbox denies reads of your home directory, sandboxed commands (an
 agent that runs the dashboard, or the Learning Loop reading telemetry) cannot
 see it, and canonkit leaves it that way unless you opt in. Opening it means:
 
-> Every sandboxed command could read your activity history: session IDs, project names, agent names, and the paths of files that gates flagged, including secret-looking files. Older records can also hold the first 80 characters of commands and dispatch descriptions. It holds no prompts and no tool output.
+> Every sandboxed command could read your activity history: session IDs, project names, agent names, tool names, models, token and size counts, timestamps, and the paths of files that gates flagged, including secret-looking files. Older records can also hold the first 80 characters of commands and dispatch descriptions. It holds no prompts and no tool output.
 
 That includes a command run by an agent following injected instructions. The
 **No, customize** review of `canonkit install` offers the read exception, with

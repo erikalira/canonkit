@@ -27,24 +27,24 @@
  * to load, which the plugin catches (one line on stderr, no hook registered).
  * Loading runs nothing else.
  */
-const os = require('os');
-const core = require('./canonkit-hook.js');
+const os = require("os");
+const core = require("./canonkit-hook.js");
 
 // What OpenCode does with each kind (the modes are documented beside
 // CLAUDE_GATE_MODES in canonkit-hook.js). The same as Codex: only a deny reaches
 // OpenCode from a plugin hook. The asks become text; the Stop gate, the
 // context-size reminder and the dispatch log are not offered.
 const OPENCODE_GATE_MODES = Object.freeze({
-  'git-bypass': 'enforce',
-  'secret-block': 'enforce',
-  'shell-file-access': 'off',
-  git: 'text',
-  'secret-ask': 'text',
-  'perf-budget': 'text',
-  'high-risk-surface': 'text',
-  'definition-of-done': 'off',
-  'context-size': 'off',
-  'dispatch-log': 'off',
+  "git-bypass": "enforce",
+  "secret-block": "enforce",
+  "shell-file-access": "off",
+  git: "text",
+  "secret-ask": "text",
+  "perf-budget": "text",
+  "high-risk-surface": "text",
+  "definition-of-done": "off",
+  "context-size": "off",
+  "dispatch-log": "off",
 });
 
 // ---- OPENCODE'S INPUT, AS ASSUMED (2.2, from the V2 docs) ----
@@ -78,10 +78,10 @@ const OPENCODE_GATE_MODES = Object.freeze({
 //   other    any other tool (read, subagent, execute, ...) is not gated. A
 //            subagent's own calls reach this hook as their own events, with
 //            the child's sessionID and agent. execute's input is { code }.
-const PATCH_BEGIN = '*** Begin Patch';
+const PATCH_BEGIN = "*** Begin Patch";
 
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v) => (typeof v === 'string' ? v : '');
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const str = (v) => (typeof v === "string" ? v : "");
 const pathOf = (input) => str(input.path) || str(input.filePath);
 
 // The tool's arguments as an object. OpenCode repairs a JSON-string input
@@ -89,7 +89,7 @@ const pathOf = (input) => str(input.path) || str(input.filePath);
 // capture: a string is parsed here, and one that is not JSON for an object
 // gives no event (fail-open).
 function inputOf(input) {
-  if (typeof input !== 'string') return input;
+  if (typeof input !== "string") return input;
   try {
     return JSON.parse(input);
   } catch (_) {
@@ -104,25 +104,25 @@ function normalizeOpencode(event, cwd, { shell, platform = process.platform } = 
   const input = inputOf(event.input);
   if (!isObj(input)) return [];
   const base = {
-    event: 'PreToolUse',
+    event: "PreToolUse",
     cwd: str(cwd),
     session: str(event.sessionID),
     toolUseId: event.id,
   };
-  const patchEvents = (text) => core.patchWrites(text).map((f) => ({ ...base, tool: 'Write', toolInput: { file_path: f.path, content: f.content } }));
+  const patchEvents = (text) => core.patchWrites(text).map((f) => ({ ...base, tool: "Write", toolInput: { file_path: f.path, content: f.content } }));
 
-  if (tool === 'shell' || tool === 'bash') {
+  if (tool === "shell" || tool === "bash") {
     const command = str(input.command);
     const evt = { ...base, tool: core.shellTool(shell, platform), toolInput: { command } };
     return command.includes(PATCH_BEGIN) ? [evt, ...patchEvents(command)] : [evt];
   }
-  if (tool === 'edit') {
-    return [{ ...base, tool: 'Edit', toolInput: { file_path: pathOf(input), new_string: str(input.newString) } }];
+  if (tool === "edit") {
+    return [{ ...base, tool: "Edit", toolInput: { file_path: pathOf(input), new_string: str(input.newString) } }];
   }
-  if (tool === 'write') {
-    return [{ ...base, tool: 'Write', toolInput: { file_path: pathOf(input), content: str(input.content) } }];
+  if (tool === "write") {
+    return [{ ...base, tool: "Write", toolInput: { file_path: pathOf(input), content: str(input.content) } }];
   }
-  if (tool === 'patch') {
+  if (tool === "patch") {
     const text = str(input.patchText);
     return text ? patchEvents(text) : [];
   }
@@ -137,8 +137,8 @@ function opencodeEnv() {
 // The reason to refuse the call with, or null for none. Only a deny of an
 // `enforce` kind refuses: never an ask, which a plugin hook cannot make.
 function opencodeDecision({ decision, kind, reason } = {}) {
-  if (decision !== 'deny' || OPENCODE_GATE_MODES[kind] !== 'enforce') return null;
-  return String(reason || 'canonkit gate: blocked.');
+  if (decision !== "deny" || OPENCODE_GATE_MODES[kind] !== "enforce") return null;
+  return String(reason || "canonkit gate: blocked.");
 }
 
 // Shared file/resolved-shell evaluation. Throws Error(reason) on the first deny of an
@@ -163,10 +163,12 @@ function onShellCreate(invocation) {
   let event, cwd, shell;
   try {
     if (!isObj(invocation)) return;
-    event = { tool: 'shell', input: { command: invocation.command } };
+    event = { tool: "shell", input: { command: invocation.command } };
     cwd = invocation.cwd;
     shell = invocation.shell;
-  } catch (_) { return; }
+  } catch (_) {
+    return;
+  }
   onExecuteBefore(event, cwd, { shell });
 }
 

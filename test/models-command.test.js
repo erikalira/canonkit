@@ -28,10 +28,16 @@ function codexRunner() {
   const run = (name, args) => {
     calls.push([name, ...args].join(" "));
     if (name !== "codex") return { status: null, stdout: "", stderr: "", error: `${name} not found on PATH` };
-    return args[0] === "--version" ? ok("codex-cli 0.166.0\n") : ok(JSON.stringify({ models: [
-      { slug: "gpt-6-luna", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
-      { slug: "gpt-6-astra", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }] },
-    ] }));
+    return args[0] === "--version"
+      ? ok("codex-cli 0.166.0\n")
+      : ok(
+          JSON.stringify({
+            models: [
+              { slug: "gpt-6-luna", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
+              { slug: "gpt-6-astra", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }] },
+            ],
+          }),
+        );
   };
   return { run, calls };
 }
@@ -94,10 +100,15 @@ describe("models show", () => {
   test("text and JSON carry value and source per agent, agent overrides labelled", async () => {
     const s = await scratch();
     try {
-      await writeJson(path.join(s.home, ".canonkit", "models.json"), { version: 1, harnesses: { claude: {
-        levels: { standard: { model: "sonnet", effort: "medium" }, deep: { model: "opus", effort: "high" } },
-        agents: { quinn: { effort: "xhigh" } },
-      } } });
+      await writeJson(path.join(s.home, ".canonkit", "models.json"), {
+        version: 1,
+        harnesses: {
+          claude: {
+            levels: { standard: { model: "sonnet", effort: "medium" }, deep: { model: "opus", effort: "high" } },
+            agents: { quinn: { effort: "xhigh" } },
+          },
+        },
+      });
       await writeJson(path.join(s.project, ".canonkit", "models.json"), { version: 1, harnesses: { claude: { levels: { deep: { model: "fable" } } } } });
 
       const outside = capture();
@@ -105,7 +116,13 @@ describe("models show", () => {
       const o = JSON.parse(outside.text());
       assert.equal(o.project, null);
       assert.equal(o.version, 1);
-      assert.deepEqual(o.harnesses.claude.agents.archie, { need: "deep", access: "read", restriction: "allowlist: Read, Grep, Glob, Bash, WebSearch, WebFetch, Skill", model: { value: "opus", source: "user level", unverified: false, alias: true }, effort: { value: "high", source: "user level", unverified: false } });
+      assert.deepEqual(o.harnesses.claude.agents.archie, {
+        need: "deep",
+        access: "read",
+        restriction: "allowlist: Read, Grep, Glob, Bash, WebSearch, WebFetch, Skill",
+        model: { value: "opus", source: "user level", unverified: false, alias: true },
+        effort: { value: "high", source: "user level", unverified: false },
+      });
       assert.deepEqual(o.harnesses.claude.agents.quinn.effort, { value: "xhigh", source: "user agent override", unverified: false });
       assert.deepEqual(o.harnesses.codex.agents.archie.model, { value: null, source: "inherit", unverified: false, alias: null });
       assert.equal(o.harnesses.codex.applied, true);
@@ -131,9 +148,14 @@ describe("models show", () => {
   test("alias says whether the Agent tool's model parameter can take the value", async () => {
     const s = await scratch();
     try {
-      await writeJson(path.join(s.home, ".canonkit", "models.json"), { version: 1, harnesses: { claude: {
-        levels: { deep: { model: "claude-opus-5-5", unverified: true }, standard: { model: "sonnet", unverified: true } },
-      } } });
+      await writeJson(path.join(s.home, ".canonkit", "models.json"), {
+        version: 1,
+        harnesses: {
+          claude: {
+            levels: { deep: { model: "claude-opus-5-5", unverified: true }, standard: { model: "sonnet", unverified: true } },
+          },
+        },
+      });
       const shown = async () => {
         const c = capture();
         await show(c.ctx, agents, { json: true, home: s.home, cwd: s.home });
@@ -144,12 +166,27 @@ describe("models show", () => {
       assert.equal(a.archie.model.alias, false);
       assert.equal(a.bob.model.alias, true);
       // With a discovery: decided by the discovered list.
-      await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), { version: 1, harnesses: { claude: { status: "discovered", discoveredAt: NOW.toISOString(), models: [{ id: "opus", efforts: ["high"] }] } } });
+      await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), {
+        version: 1,
+        harnesses: { claude: { status: "discovered", discoveredAt: NOW.toISOString(), models: [{ id: "opus", efforts: ["high"] }] } },
+      });
       a = await shown();
       assert.equal(a.archie.model.alias, false);
       assert.equal(a.bob.model.alias, false, "sonnet is not in this discovery");
       // A full ID that availableModels put in the catalog is discovered, but still not an alias.
-      await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), { version: 1, harnesses: { claude: { status: "discovered", discoveredAt: NOW.toISOString(), models: [{ id: "claude-opus-5-5", efforts: ["high"] }, { id: "sonnet", efforts: ["high"] }] } } });
+      await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), {
+        version: 1,
+        harnesses: {
+          claude: {
+            status: "discovered",
+            discoveredAt: NOW.toISOString(),
+            models: [
+              { id: "claude-opus-5-5", efforts: ["high"] },
+              { id: "sonnet", efforts: ["high"] },
+            ],
+          },
+        },
+      });
       a = await shown();
       assert.equal(a.archie.model.alias, false, "a discovered full ID is not a dispatch alias");
       assert.equal(a.bob.model.alias, true);
@@ -161,7 +198,10 @@ describe("models show", () => {
   test("Codex show resolves user and project fields without starting discovery", async () => {
     const s = await scratch();
     try {
-      await writeJson(path.join(s.home, ".canonkit", "models.json"), { version: 1, harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "ultra" } } } } });
+      await writeJson(path.join(s.home, ".canonkit", "models.json"), {
+        version: 1,
+        harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "ultra" } } } },
+      });
       await writeJson(path.join(s.project, ".canonkit", "models.json"), { version: 1, harnesses: { codex: { agents: { archie: { effort: "low" } } } } });
       const c = capture();
       await show(c.ctx, agents, { json: true, home: s.home, cwd: s.project, harnesses: ["codex"] });
@@ -169,7 +209,9 @@ describe("models show", () => {
       assert.equal(result.applied, true);
       assert.deepEqual(result.agents.archie.model, { value: "gpt-6-astra", source: "user level", unverified: false, alias: false });
       assert.deepEqual(result.agents.archie.effort, { value: "low", source: "project agent override", unverified: false });
-    } finally { await s.cleanup(); }
+    } finally {
+      await s.cleanup();
+    }
   });
 
   test("an unsupported project file is reported, not overwritten", async () => {
@@ -233,20 +275,29 @@ describe("models setup", () => {
 
     const codex = await scratch();
     try {
-      await writeJson(userFile(codex), { version: 1, harnesses: { codex: {
-        levels: { deep: { model: "gpt-6-sol", effort: "high" } },
-        agents: { quinn: { effort: "low" } },
-      } } });
+      await writeJson(userFile(codex), {
+        version: 1,
+        harnesses: {
+          codex: {
+            levels: { deep: { model: "gpt-6-sol", effort: "high" } },
+            agents: { quinn: { effort: "low" } },
+          },
+        },
+      });
       const a = asker({});
       const run = (name, args) => {
         if (name !== "codex") return { status: null, stdout: "", stderr: "", error: "not found" };
         if (args[0] === "--version") return ok("codex-cli 0.166.0\\n");
-        return ok(JSON.stringify({ models: [
-          { slug: "gpt-6-sol", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
-          { slug: "gpt-6.1-sol", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
-          { slug: "gpt-6-luna", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
-          { slug: "gpt-6-terra", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
-        ] }));
+        return ok(
+          JSON.stringify({
+            models: [
+              { slug: "gpt-6-sol", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
+              { slug: "gpt-6.1-sol", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
+              { slug: "gpt-6-luna", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
+              { slug: "gpt-6-terra", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }] },
+            ],
+          }),
+        );
       };
       const output = capture();
       await setup(output.ctx, agents, { ask: a.ask, run, now: NOW, home: codex.home, cwd: codex.project, harnesses: ["codex"] });
@@ -270,19 +321,33 @@ describe("models setup", () => {
     const s = await scratch();
     try {
       const { calls, opts, q } = base(s, {
-        "deep-model": "opus", "deep-effort": "high",
-        "standard-model": "sonnet", "standard-effort": "medium",
-        agents: ["quinn"], "quinn-effort": "xhigh",
+        "deep-model": "opus",
+        "deep-effort": "high",
+        "standard-model": "sonnet",
+        "standard-effort": "medium",
+        agents: ["quinn"],
+        "quinn-effort": "xhigh",
       });
       assert.equal(await setup(capture().ctx, agents, opts), 0);
       assert.deepEqual(calls, ["claude --version", "claude --help"]);
-      assert.deepEqual(JSON.parse(await readFile(userFile(s), "utf8")), { version: 1, harnesses: { claude: {
-        levels: { deep: { model: "opus", effort: "high" }, standard: { model: "sonnet", effort: "medium" }, light: { model: "haiku", effort: "low" } },
-        agents: { quinn: { effort: "xhigh" } },
-      } } });
+      assert.deepEqual(JSON.parse(await readFile(userFile(s), "utf8")), {
+        version: 1,
+        harnesses: {
+          claude: {
+            levels: { deep: { model: "opus", effort: "high" }, standard: { model: "sonnet", effort: "medium" }, light: { model: "haiku", effort: "low" } },
+            agents: { quinn: { effort: "xhigh" } },
+          },
+        },
+      });
       // Menus, not typed text: inherit first, then the discovered aliases, then "other…".
-      assert.deepEqual(q("deep-model").choices.map((c) => c.value), ["<none>", "fable", "opus", "sonnet", "haiku", "<other>"]);
-      assert.deepEqual(q("deep-effort").choices.map((c) => c.value), ["<none>", "low", "medium", "high", "xhigh", "max"]);
+      assert.deepEqual(
+        q("deep-model").choices.map((c) => c.value),
+        ["<none>", "fable", "opus", "sonnet", "haiku", "<other>"],
+      );
+      assert.deepEqual(
+        q("deep-effort").choices.map((c) => c.value),
+        ["<none>", "low", "medium", "high", "xhigh", "max"],
+      );
       assert.match(q("deep-model").message, /^deep — archie, iris · model$/);
       assert.match(q("light-model").message, /light — no agent by default/);
       assert.equal(q("quinn-model").choices[0].title, "same as standard");
@@ -296,15 +361,25 @@ describe("models setup", () => {
     const s = await scratch();
     try {
       const file = path.join(s.project, ".canonkit", "models.json");
-      await writeJson(file, { version: 1, note: "kept", harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } }, agents: { quinn: { effort: "max" } } } } });
+      await writeJson(file, {
+        version: 1,
+        note: "kept",
+        harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } }, agents: { quinn: { effort: "max" } } } },
+      });
       const { opts, q } = base(s, { "deep-effort": "<none>" }, { project: true });
       await setup(capture().ctx, agents, opts);
       assert.equal(q("deep-model").choices[q("deep-model").initial].value, "opus");
       // quinn's override was preselected and kept by Enter.
-      assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { version: 1, note: "kept", harnesses: { claude: {
-        levels: { deep: { model: "opus" }, standard: { model: "sonnet", effort: "medium" }, light: { model: "haiku", effort: "low" } },
-        agents: { quinn: { effort: "max" } },
-      } } });
+      assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+        version: 1,
+        note: "kept",
+        harnesses: {
+          claude: {
+            levels: { deep: { model: "opus" }, standard: { model: "sonnet", effort: "medium" }, light: { model: "haiku", effort: "low" } },
+            agents: { quinn: { effort: "max" } },
+          },
+        },
+      });
       assert.equal(existsSync(userFile(s)), false);
     } finally {
       await s.cleanup();
@@ -320,17 +395,24 @@ describe("models setup", () => {
       const written = JSON.parse(await readFile(userFile(s), "utf8"));
       assert.deepEqual(written.harnesses.claude.agents ?? {}, {});
       assert.deepEqual(written.harnesses.claude.levels, {
-        deep: { model: "opus", effort: "medium" }, standard: { model: "sonnet", effort: "medium" }, light: { model: "haiku", effort: "low" },
+        deep: { model: "opus", effort: "medium" },
+        standard: { model: "sonnet", effort: "medium" },
+        light: { model: "haiku", effort: "low" },
       });
     } finally {
       await s.cleanup();
     }
   });
 
-  test("\"other…\" takes a typed alias or model ID, validated and recorded unverified", async () => {
+  test('"other…" takes a typed alias or model ID, validated and recorded unverified', async () => {
     const s = await scratch();
     try {
-      const { opts, q } = base(s, { "deep-model": "<other>", "deep-model-other": "claude-x-1", "standard-model": "<other>", "standard-model-other": "sonnet[1m]" });
+      const { opts, q } = base(s, {
+        "deep-model": "<other>",
+        "deep-model-other": "claude-x-1",
+        "standard-model": "<other>",
+        "standard-model-other": "sonnet[1m]",
+      });
       await setup(capture().ctx, agents, opts);
       assert.match(q("deep-model").choices.at(-1).description, /^alias or full model ID; recorded as unverified$/);
       assert.equal(q("deep-model-other").validate("bad name!"), "letters, digits and . _ : / @ + - [ ] only");
@@ -387,7 +469,10 @@ describe("models setup", () => {
     const s = await scratch();
     try {
       const { calls, opts } = base(s, {});
-      await assert.rejects(setup(capture().ctx, agents, { ...opts, ask: undefined, isTTY: false }), /models setup needs a terminal\. Without one, edit .*models\.json directly/);
+      await assert.rejects(
+        setup(capture().ctx, agents, { ...opts, ask: undefined, isTTY: false }),
+        /models setup needs a terminal\. Without one, edit .*models\.json directly/,
+      );
       assert.deepEqual(calls, []);
     } finally {
       await s.cleanup();
@@ -414,26 +499,41 @@ describe("models setup", () => {
       const runner = codexRunner();
       const a = asker({ "codex-deep-model": "gpt-6-luna", "codex-deep-effort": "medium" });
       await setup(capture().ctx, agents, { ask: a.ask, run: runner.run, now: NOW, home: s.home, cwd: s.project, harnesses: ["codex"] });
-      assert.deepEqual(a.q("codex-deep-effort").choices.map((c) => c.value), ["<none>", "low", "medium"]);
+      assert.deepEqual(
+        a.q("codex-deep-effort").choices.map((c) => c.value),
+        ["<none>", "low", "medium"],
+      );
       assert.deepEqual(JSON.parse(await readFile(userFile(s), "utf8")).harnesses.codex.levels.deep, { model: "gpt-6-luna", effort: "medium" });
       assert.deepEqual(runner.calls, ["codex --version", "codex debug models"]);
 
       await writeJson(userFile(s), { version: 1, harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "ultra" } } } } });
       const changed = asker({ "codex-deep-model": "gpt-6-luna" });
       await setup(capture().ctx, agents, { ask: changed.ask, run: codexRunner().run, now: NOW, home: s.home, cwd: s.project, harnesses: ["codex"] });
-      assert.deepEqual(changed.q("codex-deep-effort").choices.map((c) => c.value), ["<none>", "low", "medium"]);
+      assert.deepEqual(
+        changed.q("codex-deep-effort").choices.map((c) => c.value),
+        ["<none>", "low", "medium"],
+      );
       assert.equal(JSON.parse(await readFile(userFile(s), "utf8")).harnesses.codex.levels.deep.effort, undefined);
 
       const before = await readFile(userFile(s), "utf8");
       const cancelled = asker({}, { cancelAt: "codex-standard-model" });
-      await assert.rejects(setup(capture().ctx, agents, { ask: cancelled.ask, run: codexRunner().run, now: NOW, home: s.home, cwd: s.project, harnesses: ["codex"] }), /cancelled/);
+      await assert.rejects(
+        setup(capture().ctx, agents, { ask: cancelled.ask, run: codexRunner().run, now: NOW, home: s.home, cwd: s.project, harnesses: ["codex"] }),
+        /cancelled/,
+      );
       assert.equal(await readFile(userFile(s), "utf8"), before);
 
       const unknown = asker({ "codex-deep-model": "<other>", "codex-deep-model-other": "custom-model", "codex-deep-effort": "high" });
       await setup(capture().ctx, agents, { ask: unknown.ask, run: codexRunner().run, now: NOW, home: s.home, cwd: s.project, harnesses: ["codex"] });
       assert.equal(unknown.q("codex-deep-effort").type, "text");
-      assert.deepEqual(JSON.parse(await readFile(userFile(s), "utf8")).harnesses.codex.levels.deep, { model: "custom-model", effort: "high", unverified: true });
-    } finally { await s.cleanup(); }
+      assert.deepEqual(JSON.parse(await readFile(userFile(s), "utf8")).harnesses.codex.levels.deep, {
+        model: "custom-model",
+        effort: "high",
+        unverified: true,
+      });
+    } finally {
+      await s.cleanup();
+    }
   });
 
   test("Codex keeps a saved effort when the model is inherited, so no effort list applies", async () => {
@@ -444,7 +544,9 @@ describe("models setup", () => {
       await setup(capture().ctx, agents, { ask: a.ask, run: codexRunner().run, now: NOW, home: s.home, cwd: s.project, harnesses: ["codex"] });
       assert.equal(a.q("codex-deep-effort").initial, "high");
       assert.deepEqual(JSON.parse(await readFile(userFile(s), "utf8")).harnesses.codex.levels.deep, { effort: "high", unverified: true });
-    } finally { await s.cleanup(); }
+    } finally {
+      await s.cleanup();
+    }
   });
 });
 
@@ -452,14 +554,17 @@ describe("models step of the interactive install", () => {
   const userFile = (s) => path.join(s.home, ".canonkit", "models.json");
   const fake = (answers, cancelAt) => {
     const asked = [];
-    return { asked, ask: async (q) => {
-      asked.push(q);
-      if (q.name === cancelAt) return undefined;
-      if (Object.hasOwn(answers, q.name)) return answers[q.name];
-      if (q.type === "select") return q.choices[q.initial].value;
-      if (q.type === "multiselect") return q.choices.filter((c) => c.selected).map((c) => c.value);
-      return q.initial;
-    } };
+    return {
+      asked,
+      ask: async (q) => {
+        asked.push(q);
+        if (q.name === cancelAt) return undefined;
+        if (Object.hasOwn(answers, q.name)) return answers[q.name];
+        if (q.type === "select") return q.choices[q.initial].value;
+        if (q.type === "multiselect") return q.choices.filter((c) => c.selected).map((c) => c.value);
+        return q.initial;
+      },
+    };
   };
 
   test("first install offers the step with Yes highlighted, and saves without the install hint", async () => {
@@ -486,7 +591,9 @@ describe("models step of the interactive install", () => {
       assert.equal(await offerModelSetup(capture().ctx, agents, { ask: f.ask, run, now: NOW, home: s.home, cwd: s.project, harnesses: ["codex"] }), true);
       assert.match(f.asked[0].message, /Choose user-level models for Codex agents/);
       assert.equal(JSON.parse(await readFile(userFile(s), "utf8")).harnesses.codex.levels.deep.model, "gpt-6-luna");
-    } finally { await s.cleanup(); }
+    } finally {
+      await s.cleanup();
+    }
   });
 
   test("with choices already saved, No is highlighted and Enter skips the step", async () => {
@@ -518,34 +625,62 @@ describe("models step of the interactive install", () => {
   });
 });
 describe("doctor model checks", () => {
-  const catalog = (discoveredAt, models = ["fable", "opus", "sonnet"]) => ({ version: 1, harnesses: { claude: {
-    status: "discovered", discoveredAt, harnessVersion: "2.1.322", source: "claude --help", confidence: "help-text",
-    models: models.map((id) => ({ id, efforts: ["low", "medium", "high", "xhigh", "max"] })),
-  } } });
+  const catalog = (discoveredAt, models = ["fable", "opus", "sonnet"]) => ({
+    version: 1,
+    harnesses: {
+      claude: {
+        status: "discovered",
+        discoveredAt,
+        harnessVersion: "2.1.322",
+        source: "claude --help",
+        confidence: "help-text",
+        models: models.map((id) => ({ id, efforts: ["low", "medium", "high", "xhigh", "max"] })),
+      },
+    },
+  });
   const at = (s, rows) => rows.map((r) => `${r.status} ${r.detail}`).join("\n");
 
   test("Codex doctor reports incompatible pairs and uncertain inherited settings", async () => {
     const s = await scratch();
     try {
-      await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), { version: 1, harnesses: { codex: {
-        status: "discovered", discoveredAt: NOW.toISOString(), source: "codex debug models", confidence: "experimental-debug", accountAvailability: "unconfirmed",
-        models: [{ id: "gpt-6-luna", efforts: ["low", "medium"] }],
-      } } });
-      await writeJson(path.join(s.home, ".canonkit", "models.json"), { version: 1, harnesses: { codex: {
-        levels: { deep: { model: "gpt-6-luna", effort: "ultra" }, standard: { model: "gpt-6-luna" } },
-      } } });
+      await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), {
+        version: 1,
+        harnesses: {
+          codex: {
+            status: "discovered",
+            discoveredAt: NOW.toISOString(),
+            source: "codex debug models",
+            confidence: "experimental-debug",
+            accountAvailability: "unconfirmed",
+            models: [{ id: "gpt-6-luna", efforts: ["low", "medium"] }],
+          },
+        },
+      });
+      await writeJson(path.join(s.home, ".canonkit", "models.json"), {
+        version: 1,
+        harnesses: {
+          codex: {
+            levels: { deep: { model: "gpt-6-luna", effort: "ultra" }, standard: { model: "gpt-6-luna" } },
+          },
+        },
+      });
       const rows = await modelDiagnosis(agents, { home: s.home, cwd: s.project, now: NOW });
       assert.match(at(s, rows), /incompatible: archie: gpt-6-luna \/ ultra/);
       assert.match(at(s, rows), /set only model or effort; compatibility/);
       assert.ok(rows.every((r) => r.status !== "FAIL"));
-    } finally { await s.cleanup(); }
+    } finally {
+      await s.cleanup();
+    }
   });
 
   test("nothing configured is OK and needs no catalog", async () => {
     const s = await scratch();
     try {
       const rows = await modelDiagnosis(agents, { home: s.home, cwd: s.project, now: NOW });
-      assert.deepEqual(rows.map((r) => r.status), ["OK"]);
+      assert.deepEqual(
+        rows.map((r) => r.status),
+        ["OK"],
+      );
       assert.match(rows[0].detail, /every agent inherits the session model/);
     } finally {
       await s.cleanup();
@@ -556,8 +691,14 @@ describe("doctor model checks", () => {
     const s = await scratch();
     try {
       await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), catalog("2026-11-09T00:00:00.000Z"));
-      await writeJson(path.join(s.home, ".canonkit", "models.json"), { version: 1, harnesses: { claude: { levels: { standard: { model: "opus", effort: "high" } } } } });
-      await writeJson(path.join(s.project, ".canonkit", "models.json"), { version: 1, harnesses: { claude: { agents: { gard: { model: "sonnet", effort: "low" } }, levels: { deep: { effort: "high" } } } } });
+      await writeJson(path.join(s.home, ".canonkit", "models.json"), {
+        version: 1,
+        harnesses: { claude: { levels: { standard: { model: "opus", effort: "high" } } } },
+      });
+      await writeJson(path.join(s.project, ".canonkit", "models.json"), {
+        version: 1,
+        harnesses: { claude: { agents: { gard: { model: "sonnet", effort: "low" } }, levels: { deep: { effort: "high" } } } },
+      });
       const rows = await modelDiagnosis(agents, { home: s.home, cwd: s.project, now: NOW });
       const warn = rows.find((r) => /override your user-level choices/.test(r.detail));
       assert.equal(warn?.status, "WARN", at(s, rows));
@@ -573,25 +714,45 @@ describe("doctor model checks", () => {
   test("missing, stale and drifted choices are WARN rows naming level, agents and inherit", async () => {
     const s = await scratch();
     try {
-      await writeJson(path.join(s.home, ".canonkit", "models.json"), { version: 1, harnesses: { claude: {
-        levels: { deep: { model: "opus", effort: "high" }, standard: { model: "sonnet" } },
-        agents: { gard: { model: "my-model", unverified: true } },
-      } } });
+      await writeJson(path.join(s.home, ".canonkit", "models.json"), {
+        version: 1,
+        harnesses: {
+          claude: {
+            levels: { deep: { model: "opus", effort: "high" }, standard: { model: "sonnet" } },
+            agents: { gard: { model: "my-model", unverified: true } },
+          },
+        },
+      });
       let rows = await modelDiagnosis(agents, { home: s.home, cwd: s.project, now: NOW });
       assert.match(at(s, rows), /^WARN no Claude Code discovery recorded; configured models cannot be checked — run npx canonkit models refresh$/m);
-      assert.match(at(s, rows), /WARN Claude Code user agent gard: is marked unverified \(entered by hand\) — affects agents gard; if Claude Code rejects it they fall back to inherit/);
+      assert.match(
+        at(s, rows),
+        /WARN Claude Code user agent gard: is marked unverified \(entered by hand\) — affects agents gard; if Claude Code rejects it they fall back to inherit/,
+      );
 
       await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), catalog("2026-09-01T00:00:00.000Z", ["fable", "sonnet"]));
       rows = await modelDiagnosis(agents, { home: s.home, cwd: s.project, now: NOW });
-      assert.ok(rows.every((r) => r.status === "WARN"), at(s, rows));
+      assert.ok(
+        rows.every((r) => r.status === "WARN"),
+        at(s, rows),
+      );
       assert.match(at(s, rows), /discovery is from 2026-09-01, older than 30 days/);
-      assert.match(at(s, rows), /Claude Code user level deep: model 'opus' is not in the latest discovery \(fable, sonnet\) — affects agents archie, iris; if Claude Code rejects it they fall back to inherit/);
+      assert.match(
+        at(s, rows),
+        /Claude Code user level deep: model 'opus' is not in the latest discovery \(fable, sonnet\) — affects agents archie, iris; if Claude Code rejects it they fall back to inherit/,
+      );
       assert.match(at(s, rows), /user agent gard: is marked unverified \(entered by hand\); model 'my-model' is not in the latest discovery/);
 
       await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), catalog("2026-11-09T00:00:00.000Z"));
-      await writeJson(path.join(s.home, ".canonkit", "models.json"), { version: 1, harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } } } } });
+      await writeJson(path.join(s.home, ".canonkit", "models.json"), {
+        version: 1,
+        harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } } } },
+      });
       rows = await modelDiagnosis(agents, { home: s.home, cwd: s.project, now: NOW });
-      assert.deepEqual(rows.map((r) => `${r.status} ${r.detail}`), ["OK Claude Code choices match the discovery of 2026-11-09"]);
+      assert.deepEqual(
+        rows.map((r) => `${r.status} ${r.detail}`),
+        ["OK Claude Code choices match the discovery of 2026-11-09"],
+      );
     } finally {
       await s.cleanup();
     }
@@ -605,12 +766,14 @@ describe("CLI", () => {
     const log = path.join(root, "claude-starts.log");
     await mkdir(bin, { recursive: true });
     const js = path.join(bin, "claude-fake.cjs");
-    await writeFile(js, `require("fs").appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stdout.write(process.argv[2] === "--version" ? "2.1.322 (Claude Code)\\n" : ${JSON.stringify(HELP)});\n`);
+    await writeFile(
+      js,
+      `require("fs").appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stdout.write(process.argv[2] === "--version" ? "2.1.322 (Claude Code)\\n" : ${JSON.stringify(HELP)});\n`,
+    );
     await writeCommand(bin, "claude", js);
     return { bin, log };
   }
-  const cli = (args, { home, cwd, bin }) =>
-    runCli(args, { home, cwd, env: { PATH: [bin, path.dirname(process.execPath)].join(path.delimiter) } });
+  const cli = (args, { home, cwd, bin }) => runCli(args, { home, cwd, env: { PATH: [bin, path.dirname(process.execPath)].join(path.delimiter) } });
 
   test("show reads files only; refresh is what starts the harness", async () => {
     const s = await scratch();
@@ -637,7 +800,10 @@ describe("CLI", () => {
       assert.match(bad.out, /models: expected refresh, show or setup, not 'list'/);
       assert.match(cli(["models"], { home: s.home, cwd: s.project, bin }).out, /models: expected refresh, show or setup\n/);
       assert.match(cli(["models", "refresh", "--json"], { home: s.home, cwd: s.project, bin }).out, /--json is only valid for: canonkit models show/);
-      assert.match(cli(["models", "show", "--project"], { home: s.home, cwd: s.project, bin }).out, /--project is only valid for: .*canonkit models setup --project/);
+      assert.match(
+        cli(["models", "show", "--project"], { home: s.home, cwd: s.project, bin }).out,
+        /--project is only valid for: .*canonkit models setup --project/,
+      );
       const help = cli(["--help"], { home: s.home, cwd: s.project, bin }).out;
       for (const line of [/canonkit models refresh/, /canonkit models setup \[--project\]/, /canonkit models show \[--json\]/]) assert.match(help, line);
       const notty = cli(["models", "setup"], { home: s.home, cwd: s.project, bin });

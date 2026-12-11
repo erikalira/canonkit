@@ -7,13 +7,26 @@
 import path from "node:path";
 import { main } from "../../bin/cli.js";
 
-const KEYS = ["HOME", "USERPROFILE", "XDG_CONFIG_HOME", "PATH", "TERM", "NVM_DIR", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR"];
+const KEYS = [
+  "HOME",
+  "USERPROFILE",
+  "XDG_CONFIG_HOME",
+  "PATH",
+  "TERM",
+  "NVM_DIR",
+  "GIT_CONFIG_GLOBAL",
+  "GIT_CONFIG_NOSYSTEM",
+  "CLAUDE_PROJECT_DIR",
+  "CLAUDE_CONFIG_DIR",
+];
 
-export async function runMain(args, { home, cwd, env = {}, interactive = true, prompt, securityAnswer, confirmAction, choose } = {}) {
+export async function runMain(args, { home, cwd, env = {}, interactive = true, prompt, securityAnswer, confirmAction } = {}) {
   const previousCwd = process.cwd();
   const previous = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
-  const output = [], questions = [];
-  const log = console.log, error = console.error;
+  const output = [],
+    questions = [];
+  const log = console.log,
+    error = console.error;
   process.chdir(cwd);
   process.env.HOME = home;
   process.env.USERPROFILE = home;
@@ -30,10 +43,14 @@ export async function runMain(args, { home, cwd, env = {}, interactive = true, p
   try {
     const status = await main([...args, "--verbose"], {
       interactive,
-      prompt: prompt && (async (question) => { questions.push(question); return prompt(question); }),
+      prompt:
+        prompt &&
+        (async (question) => {
+          questions.push(question);
+          return prompt(question);
+        }),
       securityAnswer,
       confirmAction,
-      choose,
     });
     return { status, out: output.join("\n"), questions };
   } finally {

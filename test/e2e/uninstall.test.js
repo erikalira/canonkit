@@ -23,7 +23,10 @@ function run(home, args, extra = {}) {
 }
 const manifestFile = (home) => path.join(home, ".canonkit", "install-manifest.json");
 const manifest = async (home) => JSON.parse(await readFile(manifestFile(home), "utf8"));
-async function put(file, text) { await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, text); }
+async function put(file, text) {
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, text);
+}
 const ok = (result) => assert.equal(result.status, 0, result.out);
 async function snapshot(root) {
   const result = {};
@@ -58,8 +61,7 @@ test("removing a managed block preserves every surrounding byte", () => {
 test("absent markers are idempotent; partial or duplicate markers refuse removal", () => {
   const untouched = Buffer.from("the user's content\r\n");
   assert.deepEqual(removeManagedBlock(untouched, markers), { bytes: untouched, block: null });
-  for (const text of [markers[0], markers[1], markers[1] + markers[0],
-    markers[0] + markers[0] + markers[1], markers[0] + markers[1] + markers[1]]) {
+  for (const text of [markers[0], markers[1], markers[1] + markers[0], markers[0] + markers[0] + markers[1], markers[0] + markers[1] + markers[1]]) {
     assert.throws(() => removeManagedBlock(Buffer.from(text), markers), /duplicate or unmatched/);
   }
 });
@@ -166,9 +168,11 @@ test("managed block edits are backed up and mixed line endings/BOM outside marke
   ok(run(home, ["reference", "--codex"]));
   const file = path.join(home, ".codex", "AGENTS.md");
   const original = await readFile(file);
-  const start = "<!-- agent-team-config:codex:start -->", end = "<!-- agent-team-config:codex:end -->";
+  const start = "<!-- agent-team-config:codex:start -->",
+    end = "<!-- agent-team-config:codex:end -->";
   const block = removeManagedBlock(original, [start, end]).block;
-  const before = Buffer.from("\ufeffpersonal\r\n\r\n"), after = Buffer.from("\n\ntrailing  \r\n");
+  const before = Buffer.from("\ufeffpersonal\r\n\r\n"),
+    after = Buffer.from("\n\ntrailing  \r\n");
   const edited = Buffer.from(block.toString().replace("# canonkit", "# edited canonkit"));
   await writeFile(file, Buffer.concat([before, edited, after]));
   ok(run(home, ["uninstall", "--codex"]));
@@ -307,7 +311,15 @@ test("OpenCode moved preexisting rules block automatic undo and preserve the ins
   const { home, root } = await scratch(t);
   const env = await opencodeBin(root);
   const config = path.join(home, ".config", "opencode", "opencode.json");
-  await put(config, JSON.stringify({ permissions: [{ action: "shell", resource: "git commit *", effect: "ask" }, { action: "shell", resource: "*", effect: "allow" }] }));
+  await put(
+    config,
+    JSON.stringify({
+      permissions: [
+        { action: "shell", resource: "git commit *", effect: "ask" },
+        { action: "shell", resource: "*", effect: "allow" },
+      ],
+    }),
+  );
   ok(run(home, ["install", "--opencode", "--wire-hooks"], env));
   const before = await snapshot(home);
   const result = run(home, ["uninstall", "--opencode"], env);
@@ -335,7 +347,10 @@ test("invalid configuration and duplicate block markers preserve their harness b
 test("known local wiring and legacy forwarders keep executable payloads", async (t) => {
   const { home } = await scratch(t);
   ok(run(home, ["install", "--claude", "--wire-hooks"]));
-  await put(path.join(home, ".claude", "settings.local.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: 'node "canonkit-hook.js"' }] }] } }));
+  await put(
+    path.join(home, ".claude", "settings.local.json"),
+    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: 'node "canonkit-hook.js"' }] }] } }),
+  );
   const before = await snapshot(home);
   const result = run(home, ["uninstall"]);
   assert.equal(result.status, 1);
@@ -362,7 +377,13 @@ test("corrupt manifests and forged destinations cannot delete an arbitrary file"
   const user = path.join(home, "keep.txt");
   await writeFile(user, "private user content");
   const original = await manifest(home);
-  for (const data of [{ ...original, schemaVersion: 999 }, { ...original, entries: { ...original.entries, "claude:file:agents/bob.md": { ...original.entries["claude:file:agents/bob.md"], relative: "../keep.txt" } } }]) {
+  for (const data of [
+    { ...original, schemaVersion: 999 },
+    {
+      ...original,
+      entries: { ...original.entries, "claude:file:agents/bob.md": { ...original.entries["claude:file:agents/bob.md"], relative: "../keep.txt" } },
+    },
+  ]) {
     await writeFile(manifestFile(home), JSON.stringify(data));
     const before = await snapshot(home);
     assert.equal(run(home, ["uninstall"]).status, 1);
@@ -374,12 +395,20 @@ test("corrupt manifests and forged destinations cannot delete an arbitrary file"
 test("junctions/symlinks cannot redirect a tracked deletion outside its recorded root", async (t) => {
   const { home, root } = await scratch(t);
   ok(run(home, ["install", "--codex", "--no-reference"]));
-  const agents = path.join(home, ".codex", "agents"), outside = path.join(root, "outside");
+  const agents = path.join(home, ".codex", "agents"),
+    outside = path.join(root, "outside");
   await mkdir(outside);
   await writeFile(path.join(outside, "bob.toml"), "outside");
   await rm(agents, { recursive: true });
-  try { await symlink(outside, agents, process.platform === "win32" ? "junction" : "dir"); }
-  catch (err) { if (["EPERM", "EACCES"].includes(err.code)) { t.skip("OS does not permit links"); return; } throw err; }
+  try {
+    await symlink(outside, agents, process.platform === "win32" ? "junction" : "dir");
+  } catch (err) {
+    if (["EPERM", "EACCES"].includes(err.code)) {
+      t.skip("OS does not permit links");
+      return;
+    }
+    throw err;
+  }
   const result = run(home, ["uninstall"]);
   assert.equal(result.status, 1);
   assert.match(result.out, /link or junction/);
@@ -387,18 +416,29 @@ test("junctions/symlinks cannot redirect a tracked deletion outside its recorded
 });
 
 function store(home, checkpoint = async () => {}) {
-  return new InstallManifest({ home, roots: { home }, catalog: [{ id: "home:file:artifact.txt", root: "home", relative: "artifact.txt", kind: "file", owners: ["claude"] }], targets: ["claude"], checkpoint });
+  return new InstallManifest({
+    home,
+    roots: { home },
+    catalog: [{ id: "home:file:artifact.txt", root: "home", relative: "artifact.txt", kind: "file", owners: ["claude"] }],
+    targets: ["claude"],
+    checkpoint,
+  });
 }
 for (const phase of ["intent", "mutation"]) {
   test(`interruption after ${phase} is recovered from actual bytes, with original ownership`, async (t) => {
     const { home } = await scratch(t);
-    const interrupted = store(home, async (at) => { if (at === phase) throw new Error("interrupted"); });
+    const interrupted = store(home, async (at) => {
+      if (at === phase) throw new Error("interrupted");
+    });
     await assert.rejects(interrupted.write(path.join(home, "artifact.txt"), "installed"), /interrupted/);
     await interrupted.close();
     assert.ok((await manifest(home)).pending);
     const resumed = store(home);
-    try { await resumed.write(path.join(home, "artifact.txt"), "installed"); }
-    finally { await resumed.close(); }
+    try {
+      await resumed.write(path.join(home, "artifact.txt"), "installed");
+    } finally {
+      await resumed.close();
+    }
     assert.equal((await manifest(home)).pending, null);
     assert.equal((await manifest(home)).entries["home:file:artifact.txt"].provenance, "created");
     assert.equal(await readFile(path.join(home, "artifact.txt"), "utf8"), "installed");
@@ -406,7 +446,9 @@ for (const phase of ["intent", "mutation"]) {
 }
 test("conflicting recovery preserves bytes and journal; concurrent mutation is refused", async (t) => {
   const { home } = await scratch(t);
-  const first = store(home, async (at) => { if (at === "mutation") throw new Error("interrupted"); });
+  const first = store(home, async (at) => {
+    if (at === "mutation") throw new Error("interrupted");
+  });
   await assert.rejects(first.write(path.join(home, "artifact.txt"), "installed"), /interrupted/);
   await first.close();
   await writeFile(path.join(home, "artifact.txt"), "concurrent local edit");
@@ -417,44 +459,67 @@ test("conflicting recovery preserves bytes and journal; concurrent mutation is r
 });
 test("an active lock serializes commands and private files have restricted POSIX permissions", async (t) => {
   const { home } = await scratch(t);
-  const first = store(home), second = store(home);
+  const first = store(home),
+    second = store(home);
   try {
     await first.write(path.join(home, "artifact.txt"), "installed");
     await assert.rejects(second.start(), /Another canonkit/);
     if (process.platform !== "win32") assert.equal((await lstat(manifestFile(home))).mode & 0o777, 0o600);
-  } finally { await first.close(); await second.close(); }
+  } finally {
+    await first.close();
+    await second.close();
+  }
 });
 
 test("configuration edits after preflight are retained instead of overwritten by a stale projection", async (t) => {
   const { home } = await scratch(t);
   const file = path.join(home, "settings.json");
-  const catalog = [{ id: "home:json:settings.json", root: "home", relative: "settings.json", kind: "json", owners: ["claude"],
-    undo: (_before, _installed, current) => {
-      const data = JSON.parse(current);
-      delete data.hook;
-      return Buffer.from(JSON.stringify(data));
-    } }];
+  const catalog = [
+    {
+      id: "home:json:settings.json",
+      root: "home",
+      relative: "settings.json",
+      kind: "json",
+      owners: ["claude"],
+      undo: (_before, _installed, current) => {
+        const data = JSON.parse(current);
+        delete data.hook;
+        return Buffer.from(JSON.stringify(data));
+      },
+    },
+  ];
   const installed = new InstallManifest({ home, roots: { home }, catalog, targets: ["claude"] });
   await writeFile(file, JSON.stringify({ user: "original" }));
-  try { await installed.write(file, JSON.stringify({ user: "original", hook: true })); }
-  finally { await installed.close(); }
+  try {
+    await installed.write(file, JSON.stringify({ user: "original", hook: true }));
+  } finally {
+    await installed.close();
+  }
   const removal = new InstallManifest({ home, roots: { home }, catalog, targets: ["claude"] });
   try {
-    const result = await removal.uninstall({ references: async () => {
-      await writeFile(file, JSON.stringify({ user: "concurrent edit", hook: true }));
-      return [];
-    } });
+    const result = await removal.uninstall({
+      references: async () => {
+        await writeFile(file, JSON.stringify({ user: "concurrent edit", hook: true }));
+        return [];
+      },
+    });
     assert.equal(result, 1);
     assert.deepEqual(JSON.parse(await readFile(file)), { user: "concurrent edit", hook: true });
     assert.ok((await manifest(home)).entries["home:json:settings.json"]);
-  } finally { await removal.close(); }
+  } finally {
+    await removal.close();
+  }
 });
 
 // Installs with the runtime-read question answered "yes" in a sandbox-capable fixture; null when the host cannot.
 async function installedWithRuntimeReads(t, userSettings) {
   const { root, home } = await scratch(t);
-  const project = path.join(root, "project"), bin = path.join(root, "bin"), nodeDir = path.join(home, ".nvm", "versions", "node", "v20.0.0", "bin");
-  await mkdir(path.join(project, ".git"), { recursive: true }); await mkdir(bin); await mkdir(nodeDir, { recursive: true });
+  const project = path.join(root, "project"),
+    bin = path.join(root, "bin"),
+    nodeDir = path.join(home, ".nvm", "versions", "node", "v20.0.0", "bin");
+  await mkdir(path.join(project, ".git"), { recursive: true });
+  await mkdir(bin);
+  await mkdir(nodeDir, { recursive: true });
   await writeFile(path.join(project, ".git", "HEAD"), "ref: refs/heads/main\n");
   await writeFile(path.join(nodeDir, "node"), "#!/bin/sh\n", { mode: 0o755 });
   const script = path.join(bin, "version.cjs");
@@ -470,7 +535,10 @@ async function installedWithRuntimeReads(t, userSettings) {
   const settings = path.join(home, ".claude", "settings.json");
   if (userSettings) await put(settings, JSON.stringify(userSettings));
   const result = await runMain(["install", "--claude", "--no-reference"], {
-    home, cwd: project, env, securityAnswer: "recommended",
+    home,
+    cwd: project,
+    env,
+    securityAnswer: "recommended",
     prompt: async (question) => ({ [question.name]: question.name === "install-confirmation" || question.name === "project-scope" }),
   });
   assert.equal(result.status, 0, result.out);
@@ -479,11 +547,17 @@ async function installedWithRuntimeReads(t, userSettings) {
 
 test("uninstall removes only the allowRead items canonkit appended; --project leaves them", async (t) => {
   const s = await installedWithRuntimeReads(t, { custom: 1, sandbox: { filesystem: { allowRead: ["~/keep"] } } });
-  if (!s) { t.skip("host has no supported sandbox capability"); return; }
+  if (!s) {
+    t.skip("host has no supported sandbox capability");
+    return;
+  }
   const installed = await s.read();
   assert.deepEqual(installed.sandbox.filesystem.allowRead, ["~/keep", "~/.nvm", "~/.canonkit/models.json"]);
-  assert.deepEqual((await manifest(s.home)).entries["claude:json:settings.json"].securityChanges["sandbox.filesystem.allowRead"],
-    { beforePresent: true, parentPresent: true, appendedItems: ["~/.nvm", "~/.canonkit/models.json"] });
+  assert.deepEqual((await manifest(s.home)).entries["claude:json:settings.json"].securityChanges["sandbox.filesystem.allowRead"], {
+    beforePresent: true,
+    parentPresent: true,
+    appendedItems: ["~/.nvm", "~/.canonkit/models.json"],
+  });
   installed.sandbox.filesystem.allowRead.push("~/later");
   await writeFile(s.settings, JSON.stringify(installed));
 
@@ -496,13 +570,17 @@ test("uninstall removes only the allowRead items canonkit appended; --project le
 
 test("uninstall drops the allowRead array and its parents only when canonkit created them", async (t) => {
   const s = await installedWithRuntimeReads(t, null);
-  if (!s) { t.skip("host has no supported sandbox capability"); return; }
+  if (!s) {
+    t.skip("host has no supported sandbox capability");
+    return;
+  }
   assert.deepEqual((await s.read()).sandbox.filesystem.allowRead, ["~/.nvm", "~/.canonkit/models.json"]);
   ok(runCli(["uninstall", "--claude"], { home: s.home, cwd: s.project, env: s.env }));
   assert.equal(existsSync(s.settings), false);
 
   const later = await installedWithRuntimeReads(t, null);
-  const data = await later.read(); data.sandbox.filesystem.other = true;
+  const data = await later.read();
+  data.sandbox.filesystem.other = true;
   await writeFile(later.settings, JSON.stringify(data));
   ok(runCli(["uninstall", "--claude"], { home: later.home, cwd: later.project, env: later.env }));
   assert.deepEqual(await later.read(), { sandbox: { filesystem: { other: true } } });
@@ -510,7 +588,10 @@ test("uninstall drops the allowRead array and its parents only when canonkit cre
 
 test("uninstall refuses forged allowRead ownership metadata and leaves the settings untouched", async (t) => {
   const s = await installedWithRuntimeReads(t, { custom: 1 });
-  if (!s) { t.skip("host has no supported sandbox capability"); return; }
+  if (!s) {
+    t.skip("host has no supported sandbox capability");
+    return;
+  }
   const receipt = await manifest(s.home);
   receipt.entries["claude:json:settings.json"].securityChanges["sandbox.filesystem.allowRead"].appendedItems = [42];
   await writeFile(manifestFile(s.home), JSON.stringify(receipt));

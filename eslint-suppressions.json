@@ -1,0 +1,87 @@
+{
+  "bin/cli.js": {
+    "complexity": {
+      "count": 12
+    }
+  },
+  "bin/exec.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "bin/hook-wiring.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "bin/install-manifest.js": {
+    "complexity": {
+      "count": 3
+    }
+  },
+  "bin/install-report.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "bin/models-command.js": {
+    "complexity": {
+      "count": 7
+    }
+  },
+  "bin/sandbox-files.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "bin/security.js": {
+    "complexity": {
+      "count": 7
+    }
+  },
+  "bin/stack-packs.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "bin/tools.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "dashboard/execution-model.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "dashboard/serve.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "dashboard/src/graph-model.js": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "hooks/canonkit-hook.js": {
+    "complexity": {
+      "count": 8
+    }
+  },
+  "scripts/eval-quality.mjs": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "scripts/eval-routing.mjs": {
+    "complexity": {
+      "count": 3
+    }
+  },
+  "scripts/validate.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}

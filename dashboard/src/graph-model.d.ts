@@ -1,30 +1,59 @@
-import type { Edge, Node } from '@xyflow/react';
+import type { Edge, Node } from "@xyflow/react";
 
 export type Observation = {
-  schemaVersion: number; timestamp: number; runtime: string; source: string; confidence: string;
-  sessionId: string | null; eventId: string | null; dispatchId: string | null; agentId: string | null;
-  type: string; data: Record<string, unknown>;
+  schemaVersion: number;
+  timestamp: number;
+  runtime: string;
+  source: string;
+  confidence: string;
+  sessionId: string | null;
+  eventId: string | null;
+  dispatchId: string | null;
+  agentId: string | null;
+  type: string;
+  data: Record<string, unknown>;
 };
 export type Dispatch = {
-  executionId: string; agentId: string | null; agent: string | null; startedAt: number | null;
-  endedAt: number | null; executionState: string; workflowState: string; approvalState: string;
-  telemetryState: string; evidence: string[]; parallel: boolean; durationMs: number | null; tokens: Record<string, number> | null;
+  executionId: string;
+  agentId: string | null;
+  agent: string | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  executionState: string;
+  workflowState: string;
+  approvalState: string;
+  telemetryState: string;
+  evidence: string[];
+  parallel: boolean;
+  durationMs: number | null;
+  tokens: Record<string, number> | null;
 };
 export type Session = {
-  sessionId: string; runtime: string; projectId: string | null; worktreeId: string | null;
-  branch: string | null; telemetry: string; dispatches: Dispatch[]; observations: Observation[];
+  sessionId: string;
+  runtime: string;
+  projectId: string | null;
+  worktreeId: string | null;
+  branch: string | null;
+  telemetry: string;
+  dispatches: Dispatch[];
+  observations: Observation[];
   lastObservedAt: number;
 };
 export type RecentSession = {
-  sessionId: string; runtime: string; projectId: string | null; branch: string | null;
-  lastObservedAt: number; lastObservedType: string;
-  workingAgents: { executionId: string; agent: string | null }[]; unendedDispatches: number;
+  sessionId: string;
+  runtime: string;
+  projectId: string | null;
+  branch: string | null;
+  lastObservedAt: number;
+  lastObservedType: string;
+  workingAgents: { executionId: string; agent: string | null }[];
+  unendedDispatches: number;
 };
 export type RecentActivity = { windowMs: number; sessions: RecentSession[] };
 export type GraphNodeData = { title: string; subtitle: string; state: string; kind: string; source?: string; context?: string };
 export type GraphNode = Node<GraphNodeData>;
-export type GraphView = 'observed' | 'reference';
-export type Selection = { mode: 'recent' } | { mode: 'manual'; ids: string[] };
+export type GraphView = "observed" | "reference";
+export type Selection = { mode: "recent" } | { mode: "manual"; ids: string[] };
 export type PanelEntry = { session: RecentSession; outsideWindow: boolean; shown: boolean };
 export type TimelineRow = { sessionId: string; index: number; event: Observation };
 

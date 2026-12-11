@@ -85,8 +85,9 @@ const KIND_DECISION = {
 // the decision itself under `enforce`, an allow under `text` or `off`. (Claude
 // Code enforces every kind, so its outcome is the decision itself.)
 const LISTED_JS = [...new Set(Object.values(HOOK_FILES).flat())].filter((f) => f.endsWith(".js"));
-const appliedBy = (modes) => ({ decision, kind }) =>
-  ({ decision: kind && modes[kind] !== "enforce" ? "allow" : decision, kind });
+const appliedBy =
+  (modes) =>
+  ({ decision, kind }) => ({ decision: kind && modes[kind] !== "enforce" ? "allow" : decision, kind });
 const ADAPTERS = {};
 for (const file of LISTED_JS) {
   for (const [name, modes] of Object.entries(requireCjs(path.join(HOOKS_DIR, file)))) {
@@ -119,7 +120,7 @@ before(async () => {
     highRisk: { include: ["src/billing/**"], exclude: ["src/legacy/"] },
     perfBudgets: ["perf/limits.yml"],
   });
-  fx.badJson = await proj("bad-json", "{ \"highRisk\": { \"exclude\": [\"**\"] ");
+  fx.badJson = await proj("bad-json", '{ "highRisk": { "exclude": ["**"] ');
   fx.optIn = await proj("opt-in", {
     highRisk: { include: ["eslint.config.*", "vitest.config.*"], exclude: ["eslint.config.*"] },
   });
@@ -134,10 +135,12 @@ before(async () => {
   fx.stopLogs = path.join(ROOT, "stop-logs");
   await mkdir(fx.stopLogs);
   const line = (e) => JSON.stringify(e) + "\n";
-  await writeFile(path.join(fx.stopLogs, "events.jsonl"),
+  await writeFile(
+    path.join(fx.stopLogs, "events.jsonl"),
     line({ ts: 1000, session: "S-GATED", event: "gate", kind: "high-risk-surface", file: "src/auth/x.ts", rule: "auth" }) +
-    line({ ts: 1000, session: "S-REVIEWED", event: "gate", kind: "high-risk-surface", file: "src/auth/x.ts", rule: "auth" }) +
-    line({ ts: 2000, session: "S-REVIEWED", event: "agent_start", agent: "quinn", id: "t1" }));
+      line({ ts: 1000, session: "S-REVIEWED", event: "gate", kind: "high-risk-surface", file: "src/auth/x.ts", rule: "auth" }) +
+      line({ ts: 2000, session: "S-REVIEWED", event: "agent_start", agent: "quinn", id: "t1" }),
+  );
 
   fx.transcript = path.join(ROOT, "transcript.jsonl");
   await writeFile(fx.transcript, JSON.stringify({ type: "assistant", message: { id: "m1", usage: { input_tokens: 5000 } } }) + "\n");
@@ -147,15 +150,22 @@ after(async () => {
 });
 
 // ---- event builders (the normalized shape, not Claude Code's) ----
-const shell = (cwd, command, tool = "Bash") =>
-  ({ event: "PreToolUse", tool, toolInput: { command }, cwd, session: "CORE" });
+const shell = (cwd, command, tool = "Bash") => ({ event: "PreToolUse", tool, toolInput: { command }, cwd, session: "CORE" });
 const editAt = (cwd, rel, content = "x", tool = "Edit") => ({
-  event: "PreToolUse", tool,
+  event: "PreToolUse",
+  tool,
   toolInput: tool === "Write" ? { file_path: cwd + "/" + rel, content } : { file_path: cwd + "/" + rel, new_string: content },
-  cwd, session: "CORE",
+  cwd,
+  session: "CORE",
 });
-const envFor = (projectDir, extra = {}) =>
-  ({ logDir: path.join(ROOT, "no-logs"), legacyLogDir: undefined, projectDir, home: ROOT, contextBands: undefined, ...extra });
+const envFor = (projectDir, extra = {}) => ({
+  logDir: path.join(ROOT, "no-logs"),
+  legacyLogDir: undefined,
+  projectDir,
+  home: ROOT,
+  contextBands: undefined,
+  ...extra,
+});
 
 describe("literal shell copy, move and in-place edit targets", () => {
   const cases = [
@@ -222,29 +232,47 @@ describe("literal shell copy, move and in-place edit targets", () => {
 
 describe("new telemetry omits descriptions and command fragments", () => {
   test("Agent/Task start and foreground end omit task text", () => {
-    for (const tool of ["Agent", "Task"]) for (const event of ["PreToolUse", "PostToolUse"]) {
-      const result = evaluate({ event, tool, cwd: fx.plain, session: "PRIVATE",
-        toolInput: { subagent_type: "gard", description: "PRIVATE-DESCRIPTION", prompt: "PRIVATE-PROMPT" },
-        toolResponse: { status: "completed" } }, envFor(fx.plain));
-      const records = result.logs.map((l) => l.record);
-      assert.ok(records.some((r) => r.event === (event === "PreToolUse" ? "agent_start" : "agent_end")));
-      assert.ok(records.every((r) => !Object.hasOwn(r, "task")));
-      assert.doesNotMatch(JSON.stringify(records), /PRIVATE-DESCRIPTION|PRIVATE-PROMPT/);
-    }
+    for (const tool of ["Agent", "Task"])
+      for (const event of ["PreToolUse", "PostToolUse"]) {
+        const result = evaluate(
+          {
+            event,
+            tool,
+            cwd: fx.plain,
+            session: "PRIVATE",
+            toolInput: { subagent_type: "gard", description: "PRIVATE-DESCRIPTION", prompt: "PRIVATE-PROMPT" },
+            toolResponse: { status: "completed" },
+          },
+          envFor(fx.plain),
+        );
+        const records = result.logs.map((l) => l.record);
+        assert.ok(records.some((r) => r.event === (event === "PreToolUse" ? "agent_start" : "agent_end")));
+        assert.ok(records.every((r) => !Object.hasOwn(r, "task")));
+        assert.doesNotMatch(JSON.stringify(records), /PRIVATE-DESCRIPTION|PRIVATE-PROMPT/);
+      }
   });
   test("background end never copies a legacy task field into new records", async () => {
     const logDir = await mkdtemp(path.join(ROOT, "legacy-task-"));
-    await writeFile(path.join(logDir, "events.jsonl"), [
-      { session: "OLD", event: "agent_start", id: "d1", agent: "gard", task: "LEGACY-PRIVATE-DESCRIPTION" },
-      { session: "OLD", event: "agent_launch", id: "d1", agent_id: "a1" },
-    ].map(JSON.stringify).join("\n") + "\n");
+    await writeFile(
+      path.join(logDir, "events.jsonl"),
+      [
+        { session: "OLD", event: "agent_start", id: "d1", agent: "gard", task: "LEGACY-PRIVATE-DESCRIPTION" },
+        { session: "OLD", event: "agent_launch", id: "d1", agent_id: "a1" },
+      ]
+        .map(JSON.stringify)
+        .join("\n") + "\n",
+    );
     const result = evaluate({ event: "SubagentStop", cwd: fx.plain, session: "OLD", agentId: "a1" }, envFor(fx.plain, { logDir }));
     assert.ok(result.logs.some((l) => l.record.event === "agent_end"));
     assert.ok(result.logs.every((l) => !Object.hasOwn(l.record, "task")));
     assert.doesNotMatch(JSON.stringify(result.logs), /LEGACY-PRIVATE/);
   });
-  for (const command of ["git commit -m PRIVATE-MESSAGE", "git commit --no-verify -m PRIVATE-MESSAGE",
-    "git -c core.hooksPath=PRIVATE-PATH commit", "git commit -nmPRIVATE-MESSAGE"]) {
+  for (const command of [
+    "git commit -m PRIVATE-MESSAGE",
+    "git commit --no-verify -m PRIVATE-MESSAGE",
+    "git -c core.hooksPath=PRIVATE-PATH commit",
+    "git commit -nmPRIVATE-MESSAGE",
+  ]) {
     test(`git metadata without command text: ${command}`, () => {
       const result = evaluate(shell(fx.plain, command), envFor(fx.plain));
       assert.ok(["ask", "deny"].includes(result.decision));
@@ -258,8 +286,23 @@ describe("new telemetry omits descriptions and command fragments", () => {
 // ---- 1. PURITY ----
 
 // Every fs call that can write, wrapped to record its target and still run.
-const FS_WRITES = ["writeFileSync", "appendFileSync", "mkdirSync", "renameSync", "rmSync", "rmdirSync", "unlinkSync",
-  "copyFileSync", "cpSync", "writeSync", "truncateSync", "ftruncateSync", "symlinkSync", "linkSync", "mkdtempSync"];
+const FS_WRITES = [
+  "writeFileSync",
+  "appendFileSync",
+  "mkdirSync",
+  "renameSync",
+  "rmSync",
+  "rmdirSync",
+  "unlinkSync",
+  "copyFileSync",
+  "cpSync",
+  "writeSync",
+  "truncateSync",
+  "ftruncateSync",
+  "symlinkSync",
+  "linkSync",
+  "mkdtempSync",
+];
 // The same on fs.promises and the callback API: a write there is still a write.
 const FS_PROMISE_WRITES = ["writeFile", "appendFile", "mkdir", "open", "rm", "rename"];
 const FS_CALLBACK_WRITES = ["writeFile", "appendFile", "mkdir"];
@@ -281,7 +324,10 @@ function sealed(fn) {
   const savedPromises = {};
   const savedCallbacks = {};
   const realEnv = process.env;
-  const trap = (what) => () => { touched.push(what); throw new Error(`evaluate() touched ${what}`); };
+  const trap = (what) => () => {
+    touched.push(what);
+    throw new Error(`evaluate() touched ${what}`);
+  };
   try {
     for (const k of ENV_KEYS) delete realEnv[k];
     process.env = new Proxy(realEnv, {
@@ -384,17 +430,22 @@ describe("purity: evaluate() decides without touching the process", () => {
     for (const turn of ["first", "second"]) {
       const { result, touched } = sealed(() => evaluate(evt, env));
       assert.deepEqual(touched, [], `${turn}: evaluate touched the process or wrote a file`);
-      assert.deepEqual({ decision: result.decision, kind: result.kind, reason: result.reason },
-        { decision: "allow", kind: null, reason: "" }, turn);
-      assert.deepEqual(result.logs.map((l) => [l.file, l.record.event, l.record.session]),
-        [["events.jsonl", "prompt", "S-BANDS"]], `${turn}: only the prompt line, returned`);
+      assert.deepEqual({ decision: result.decision, kind: result.kind, reason: result.reason }, { decision: "allow", kind: null, reason: "" }, turn);
+      assert.deepEqual(
+        result.logs.map((l) => [l.file, l.record.event, l.record.session]),
+        [["events.jsonl", "prompt", "S-BANDS"]],
+        `${turn}: only the prompt line, returned`,
+      );
     }
     assert.equal(fs.existsSync(logDir), false, "evaluate must not create env.logDir or context-bands.json");
   });
 
   // A repo commits this file, so a clone controls it. Both denies run before it
   // is read; the defaults must still stand behind it for the asks.
-  for (const [label, key] of [["invalid JSON", "badJson"], ["a directory", "dirConfig"]]) {
+  for (const [label, key] of [
+    ["invalid JSON", "badJson"],
+    ["a directory", "dirConfig"],
+  ]) {
     test(`a .claude/canonkit.json that is ${label} disables neither deny`, () => {
       const cwd = fx[key];
       const env = envFor(cwd);
@@ -418,20 +469,33 @@ describe("purity: evaluate() decides without touching the process", () => {
 // throw there, and evaluate()'s fail-open turned every deny into an allow.
 describe("a missing or non-string cwd still denies", () => {
   const WRITE_KEY = (cwd) => ({
-    event: "PreToolUse", tool: "Write", toolInput: { file_path: "src/app.ts", content: FAKE_PEM }, cwd, session: "CORE",
+    event: "PreToolUse",
+    tool: "Write",
+    toolInput: { file_path: "src/app.ts", content: FAKE_PEM },
+    cwd,
+    session: "CORE",
   });
   const rows = [
     ["git bypass", (cwd) => shell(cwd, "git commit --no-verify -m wip"), "git-bypass"],
     ["private key write", WRITE_KEY, "secret-block"],
   ];
   for (const [label, build, kind] of rows) {
-    for (const [cwdLabel, cwd] of [["undefined", undefined], ["42", 42], ["''", ""], ["{}", {}]]) {
+    for (const [cwdLabel, cwd] of [
+      ["undefined", undefined],
+      ["42", 42],
+      ["''", ""],
+      ["{}", {}],
+    ]) {
       test(`${label} with cwd ${cwdLabel}`, () => {
         const { result, touched } = sealed(() => evaluate(build(cwd), envFor(undefined)));
         assert.deepEqual(touched, [], "evaluate touched the process or wrote a file");
         assert.deepEqual({ decision: result.decision, kind: result.kind }, { decision: "deny", kind });
         const gates = result.logs.filter((l) => l.record.event === "gate");
-        assert.deepEqual(gates.map((l) => l.record.kind), [kind], "one gate record, with the decision's kind");
+        assert.deepEqual(
+          gates.map((l) => l.record.kind),
+          [kind],
+          "one gate record, with the decision's kind",
+        );
       });
     }
   }
@@ -486,48 +550,271 @@ describe("configured paths have a neutral confirmation message", () => {
 
 const PARITY = [
   // git-bypass
-  { name: "git commit --no-verify", evt: () => shell(P(), "git commit --no-verify -m wip"), expect: { claude: { decision: "deny", kind: "git-bypass" }, codex: { decision: "deny", kind: "git-bypass" }, opencode: { decision: "deny", kind: "git-bypass" } } },
-  { name: "git push --no-verify through PowerShell", evt: () => shell(P(), "git push --no-verify", "PowerShell"), expect: { claude: { decision: "deny", kind: "git-bypass" }, codex: { decision: "deny", kind: "git-bypass" }, opencode: { decision: "deny", kind: "git-bypass" } } },
+  {
+    name: "git commit --no-verify",
+    evt: () => shell(P(), "git commit --no-verify -m wip"),
+    expect: {
+      claude: { decision: "deny", kind: "git-bypass" },
+      codex: { decision: "deny", kind: "git-bypass" },
+      opencode: { decision: "deny", kind: "git-bypass" },
+    },
+  },
+  {
+    name: "git push --no-verify through PowerShell",
+    evt: () => shell(P(), "git push --no-verify", "PowerShell"),
+    expect: {
+      claude: { decision: "deny", kind: "git-bypass" },
+      codex: { decision: "deny", kind: "git-bypass" },
+      opencode: { decision: "deny", kind: "git-bypass" },
+    },
+  },
   // secret-block
-  { name: "shell writes a cloud key", evt: () => shell(P(), `echo ${FAKE_AWS_KEY} > config/aws.txt`), expect: { claude: { decision: "deny", kind: "secret-block" }, codex: { decision: "deny", kind: "secret-block" }, opencode: { decision: "deny", kind: "secret-block" } } },
-  { name: "Write with a private key", evt: () => editAt(P(), "src/app.ts", FAKE_PEM, "Write"), expect: { claude: { decision: "deny", kind: "secret-block" }, codex: { decision: "deny", kind: "secret-block" }, opencode: { decision: "deny", kind: "secret-block" } } },
-  { name: "secret deny beats a test-file path", evt: () => editAt(P(), "src/app.test.ts", FAKE_PEM), expect: { claude: { decision: "deny", kind: "secret-block" }, codex: { decision: "deny", kind: "secret-block" }, opencode: { decision: "deny", kind: "secret-block" } } },
+  {
+    name: "shell writes a cloud key",
+    evt: () => shell(P(), `echo ${FAKE_AWS_KEY} > config/aws.txt`),
+    expect: {
+      claude: { decision: "deny", kind: "secret-block" },
+      codex: { decision: "deny", kind: "secret-block" },
+      opencode: { decision: "deny", kind: "secret-block" },
+    },
+  },
+  {
+    name: "Write with a private key",
+    evt: () => editAt(P(), "src/app.ts", FAKE_PEM, "Write"),
+    expect: {
+      claude: { decision: "deny", kind: "secret-block" },
+      codex: { decision: "deny", kind: "secret-block" },
+      opencode: { decision: "deny", kind: "secret-block" },
+    },
+  },
+  {
+    name: "secret deny beats a test-file path",
+    evt: () => editAt(P(), "src/app.test.ts", FAKE_PEM),
+    expect: {
+      claude: { decision: "deny", kind: "secret-block" },
+      codex: { decision: "deny", kind: "secret-block" },
+      opencode: { decision: "deny", kind: "secret-block" },
+    },
+  },
   // shell-file-access: on only where the adapter passes env.denyShellFileAccess (Claude Code's)
-  { name: "shell reads a file with cat", evt: () => shell(P(), "cat notes.md"), env: () => ({ denyShellFileAccess: true }), expect: { claude: { decision: "deny", kind: "shell-file-access" }, codex: { decision: "allow", kind: "shell-file-access" }, opencode: { decision: "allow", kind: "shell-file-access" } } },
-  { name: "a secret write keeps its own gate over shell-file-access", evt: () => shell(P(), `echo ${FAKE_AWS_KEY} > config/aws.txt`), env: () => ({ denyShellFileAccess: true }), expect: { claude: { decision: "deny", kind: "secret-block" }, codex: { decision: "deny", kind: "secret-block" }, opencode: { decision: "deny", kind: "secret-block" } } },
-  { name: "a HIGH-risk shell write keeps its ask over shell-file-access", evt: () => shell(P(), "echo x > src/auth/session.ts"), env: () => ({ denyShellFileAccess: true }), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
+  {
+    name: "shell reads a file with cat",
+    evt: () => shell(P(), "cat notes.md"),
+    env: () => ({ denyShellFileAccess: true }),
+    expect: {
+      claude: { decision: "deny", kind: "shell-file-access" },
+      codex: { decision: "allow", kind: "shell-file-access" },
+      opencode: { decision: "allow", kind: "shell-file-access" },
+    },
+  },
+  {
+    name: "a secret write keeps its own gate over shell-file-access",
+    evt: () => shell(P(), `echo ${FAKE_AWS_KEY} > config/aws.txt`),
+    env: () => ({ denyShellFileAccess: true }),
+    expect: {
+      claude: { decision: "deny", kind: "secret-block" },
+      codex: { decision: "deny", kind: "secret-block" },
+      opencode: { decision: "deny", kind: "secret-block" },
+    },
+  },
+  {
+    name: "a HIGH-risk shell write keeps its ask over shell-file-access",
+    evt: () => shell(P(), "echo x > src/auth/session.ts"),
+    env: () => ({ denyShellFileAccess: true }),
+    expect: {
+      claude: { decision: "ask", kind: "high-risk-surface" },
+      codex: { decision: "allow", kind: "high-risk-surface" },
+      opencode: { decision: "allow", kind: "high-risk-surface" },
+    },
+  },
   // git
-  { name: "git commit", evt: () => shell(P(), "git commit -m wip"), expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } } },
-  { name: "a message mentioning --no-verify is not a bypass", evt: () => shell(P(), 'git commit -m "never use --no-verify"'), expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } } },
-  { name: "an empty event name is gated as PreToolUse", evt: () => ({ ...shell(P(), "git push"), event: "" }), expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } } },
+  {
+    name: "git commit",
+    evt: () => shell(P(), "git commit -m wip"),
+    expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } },
+  },
+  {
+    name: "a message mentioning --no-verify is not a bypass",
+    evt: () => shell(P(), 'git commit -m "never use --no-verify"'),
+    expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } },
+  },
+  {
+    name: "an empty event name is gated as PreToolUse",
+    evt: () => ({ ...shell(P(), "git push"), event: "" }),
+    expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } },
+  },
   // secret-ask
-  { name: "edit with a soft credential", evt: () => editAt(P(), "src/config.ts", SOFT_SECRET), expect: { claude: { decision: "ask", kind: "secret-ask" }, codex: { decision: "allow", kind: "secret-ask" }, opencode: { decision: "allow", kind: "secret-ask" } } },
-  { name: "shell writes a soft credential", evt: () => shell(P(), `echo "${SOFT_SECRET}" > src/config.ts`), expect: { claude: { decision: "ask", kind: "secret-ask" }, codex: { decision: "allow", kind: "secret-ask" }, opencode: { decision: "allow", kind: "secret-ask" } } },
+  {
+    name: "edit with a soft credential",
+    evt: () => editAt(P(), "src/config.ts", SOFT_SECRET),
+    expect: {
+      claude: { decision: "ask", kind: "secret-ask" },
+      codex: { decision: "allow", kind: "secret-ask" },
+      opencode: { decision: "allow", kind: "secret-ask" },
+    },
+  },
+  {
+    name: "shell writes a soft credential",
+    evt: () => shell(P(), `echo "${SOFT_SECRET}" > src/config.ts`),
+    expect: {
+      claude: { decision: "ask", kind: "secret-ask" },
+      codex: { decision: "allow", kind: "secret-ask" },
+      opencode: { decision: "allow", kind: "secret-ask" },
+    },
+  },
   // perf-budget
-  { name: "edit lighthouserc.json", evt: () => editAt(P(), "lighthouserc.json"), expect: { claude: { decision: "ask", kind: "perf-budget" }, codex: { decision: "allow", kind: "perf-budget" }, opencode: { decision: "allow", kind: "perf-budget" } } },
-  { name: "PowerShell writes .size-limit.json", evt: () => shell(P(), "Set-Content -Path .size-limit.json -Value x", "PowerShell"), expect: { claude: { decision: "ask", kind: "perf-budget" }, codex: { decision: "allow", kind: "perf-budget" }, opencode: { decision: "allow", kind: "perf-budget" } } },
-  { name: "config perfBudgets adds a file", evt: () => editAt(C(), "perf/limits.yml"), expect: { claude: { decision: "ask", kind: "perf-budget" }, codex: { decision: "allow", kind: "perf-budget" }, opencode: { decision: "allow", kind: "perf-budget" } } },
+  {
+    name: "edit lighthouserc.json",
+    evt: () => editAt(P(), "lighthouserc.json"),
+    expect: {
+      claude: { decision: "ask", kind: "perf-budget" },
+      codex: { decision: "allow", kind: "perf-budget" },
+      opencode: { decision: "allow", kind: "perf-budget" },
+    },
+  },
+  {
+    name: "PowerShell writes .size-limit.json",
+    evt: () => shell(P(), "Set-Content -Path .size-limit.json -Value x", "PowerShell"),
+    expect: {
+      claude: { decision: "ask", kind: "perf-budget" },
+      codex: { decision: "allow", kind: "perf-budget" },
+      opencode: { decision: "allow", kind: "perf-budget" },
+    },
+  },
+  {
+    name: "config perfBudgets adds a file",
+    evt: () => editAt(C(), "perf/limits.yml"),
+    expect: {
+      claude: { decision: "ask", kind: "perf-budget" },
+      codex: { decision: "allow", kind: "perf-budget" },
+      opencode: { decision: "allow", kind: "perf-budget" },
+    },
+  },
   // high-risk-surface
-  { name: "edit an auth file", evt: () => editAt(P(), "src/auth/session.ts"), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
-  { name: "shell writes a migration", evt: () => shell(P(), "echo x > db/migrations/001_init.sql"), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
-  { name: "edit the gate config itself", evt: () => editAt(C(), ".claude/canonkit.json", "{}"), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
-  { name: "config include adds a path", evt: () => editAt(C(), "src/billing/charge.ts"), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
-  { name: "config exclude never reaches a strong term", evt: () => editAt(C(), "src/legacy/auth/x.ts"), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
-  { name: "a subagent's edit is gated the same", evt: () => ({ ...editAt(P(), "src/auth/session.ts"), agentId: "a1", agentType: "bob" }), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
+  {
+    name: "edit an auth file",
+    evt: () => editAt(P(), "src/auth/session.ts"),
+    expect: {
+      claude: { decision: "ask", kind: "high-risk-surface" },
+      codex: { decision: "allow", kind: "high-risk-surface" },
+      opencode: { decision: "allow", kind: "high-risk-surface" },
+    },
+  },
+  {
+    name: "shell writes a migration",
+    evt: () => shell(P(), "echo x > db/migrations/001_init.sql"),
+    expect: {
+      claude: { decision: "ask", kind: "high-risk-surface" },
+      codex: { decision: "allow", kind: "high-risk-surface" },
+      opencode: { decision: "allow", kind: "high-risk-surface" },
+    },
+  },
+  {
+    name: "edit the gate config itself",
+    evt: () => editAt(C(), ".claude/canonkit.json", "{}"),
+    expect: {
+      claude: { decision: "ask", kind: "high-risk-surface" },
+      codex: { decision: "allow", kind: "high-risk-surface" },
+      opencode: { decision: "allow", kind: "high-risk-surface" },
+    },
+  },
+  {
+    name: "config include adds a path",
+    evt: () => editAt(C(), "src/billing/charge.ts"),
+    expect: {
+      claude: { decision: "ask", kind: "high-risk-surface" },
+      codex: { decision: "allow", kind: "high-risk-surface" },
+      opencode: { decision: "allow", kind: "high-risk-surface" },
+    },
+  },
+  {
+    name: "config exclude never reaches a strong term",
+    evt: () => editAt(C(), "src/legacy/auth/x.ts"),
+    expect: {
+      claude: { decision: "ask", kind: "high-risk-surface" },
+      codex: { decision: "allow", kind: "high-risk-surface" },
+      opencode: { decision: "allow", kind: "high-risk-surface" },
+    },
+  },
+  {
+    name: "a subagent's edit is gated the same",
+    evt: () => ({ ...editAt(P(), "src/auth/session.ts"), agentId: "a1", agentType: "bob" }),
+    expect: {
+      claude: { decision: "ask", kind: "high-risk-surface" },
+      codex: { decision: "allow", kind: "high-risk-surface" },
+      opencode: { decision: "allow", kind: "high-risk-surface" },
+    },
+  },
   // the project dir is not the cwd: a config found only through env.projectDir
-  { name: "config found through env.projectDir, not cwd", evt: () => ({ ...editAt(C(), "src/billing/charge.ts"), cwd: P() }), env: () => ({ projectDir: C() }), expect: { claude: { decision: "ask", kind: "high-risk-surface" }, codex: { decision: "allow", kind: "high-risk-surface" }, opencode: { decision: "allow", kind: "high-risk-surface" } } },
+  {
+    name: "config found through env.projectDir, not cwd",
+    evt: () => ({ ...editAt(C(), "src/billing/charge.ts"), cwd: P() }),
+    env: () => ({ projectDir: C() }),
+    expect: {
+      claude: { decision: "ask", kind: "high-risk-surface" },
+      codex: { decision: "allow", kind: "high-risk-surface" },
+      opencode: { decision: "allow", kind: "high-risk-surface" },
+    },
+  },
   // definition-of-done
-  { name: "Stop after an unreviewed gate", evt: () => ({ event: "Stop", cwd: P(), session: "S-GATED" }), env: () => ({ logDir: fx.stopLogs }), expect: { claude: { decision: "block", kind: "definition-of-done" }, codex: { decision: "allow", kind: "definition-of-done" }, opencode: { decision: "allow", kind: "definition-of-done" } } },
+  {
+    name: "Stop after an unreviewed gate",
+    evt: () => ({ event: "Stop", cwd: P(), session: "S-GATED" }),
+    env: () => ({ logDir: fx.stopLogs }),
+    expect: {
+      claude: { decision: "block", kind: "definition-of-done" },
+      codex: { decision: "allow", kind: "definition-of-done" },
+      opencode: { decision: "allow", kind: "definition-of-done" },
+    },
+  },
   // allow
-  { name: "a plain command", evt: () => shell(P(), "ls -la"), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
-  { name: "git status", evt: () => shell(P(), "git status"), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
-  { name: "an ordinary edit", evt: () => editAt(P(), "src/utils/format.ts"), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
-  { name: "a presentational sessions folder", evt: () => editAt(P(), "src/components/sessions/List.tsx"), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
-  { name: "config exclude quiets an ambiguous word", evt: () => editAt(C(), "src/legacy/login/form.ts"), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
-  { name: "Stop after a reviewed gate", evt: () => ({ event: "Stop", cwd: P(), session: "S-REVIEWED" }), env: () => ({ logDir: fx.stopLogs }), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
-  { name: "Stop already continued once", evt: () => ({ event: "Stop", cwd: P(), session: "S-GATED", stopHookActive: true }), env: () => ({ logDir: fx.stopLogs }), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
-  { name: "dispatching a subagent", evt: () => ({ event: "PreToolUse", tool: "Agent", toolInput: { subagent_type: "quinn" }, cwd: P(), session: "CORE" }), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
-  { name: "PostToolUse never gates", evt: () => ({ ...editAt(P(), "src/auth/session.ts"), event: "PostToolUse" }), expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } } },
+  {
+    name: "a plain command",
+    evt: () => shell(P(), "ls -la"),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
+  {
+    name: "git status",
+    evt: () => shell(P(), "git status"),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
+  {
+    name: "an ordinary edit",
+    evt: () => editAt(P(), "src/utils/format.ts"),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
+  {
+    name: "a presentational sessions folder",
+    evt: () => editAt(P(), "src/components/sessions/List.tsx"),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
+  {
+    name: "config exclude quiets an ambiguous word",
+    evt: () => editAt(C(), "src/legacy/login/form.ts"),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
+  {
+    name: "Stop after a reviewed gate",
+    evt: () => ({ event: "Stop", cwd: P(), session: "S-REVIEWED" }),
+    env: () => ({ logDir: fx.stopLogs }),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
+  {
+    name: "Stop already continued once",
+    evt: () => ({ event: "Stop", cwd: P(), session: "S-GATED", stopHookActive: true }),
+    env: () => ({ logDir: fx.stopLogs }),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
+  {
+    name: "dispatching a subagent",
+    evt: () => ({ event: "PreToolUse", tool: "Agent", toolInput: { subagent_type: "quinn" }, cwd: P(), session: "CORE" }),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
+  {
+    name: "PostToolUse never gates",
+    evt: () => ({ ...editAt(P(), "src/auth/session.ts"), event: "PostToolUse" }),
+    expect: { claude: { decision: "allow", kind: null }, codex: { decision: "allow", kind: null }, opencode: { decision: "allow", kind: null } },
+  },
 ];
 
 describe("parity table: normalized event -> outcome per adapter", () => {
@@ -544,9 +831,17 @@ describe("parity table: normalized event -> outcome per adapter", () => {
       const gates = result.logs.filter((l) => l.record.event === "gate");
       // An allow may still audit an exclusion, and only that.
       if (result.kind) {
-        assert.deepEqual(gates.map((l) => l.record.kind), [result.kind], "exactly one gate record, with the decision's kind");
+        assert.deepEqual(
+          gates.map((l) => l.record.kind),
+          [result.kind],
+          "exactly one gate record, with the decision's kind",
+        );
       } else {
-        assert.deepEqual(gates.filter((l) => l.record.kind !== "excluded-by-config"), [], "an allow logs no gate but an exclusion");
+        assert.deepEqual(
+          gates.filter((l) => l.record.kind !== "excluded-by-config"),
+          [],
+          "an allow logs no gate but an exclusion",
+        );
       }
       for (const [harness, expected] of Object.entries(row.expect)) {
         assert.ok(ADAPTERS[harness], `no adapter named ${harness}`);
@@ -588,7 +883,10 @@ describe("gate maps cover GATE_KINDS and RECORD_KINDS", () => {
   test("every harness HOOK_FILES names has an adapter, and the two kind lists do not overlap", () => {
     assert.ok(Object.keys(ADAPTERS).length > 0, "no adapter discovered");
     for (const harness of Object.keys(HOOK_FILES)) assert.ok(ADAPTERS[harness], `HOOK_FILES.${harness} ships no *_GATE_MODES export`);
-    assert.deepEqual(GATE_KINDS.filter((k) => RECORD_KINDS.includes(k)), []);
+    assert.deepEqual(
+      GATE_KINDS.filter((k) => RECORD_KINDS.includes(k)),
+      [],
+    );
   });
 
   for (const [harness, { modes }] of Object.entries(ADAPTERS)) {
@@ -604,7 +902,11 @@ describe("gate maps cover GATE_KINDS and RECORD_KINDS", () => {
     const expected = new Set();
     for (const row of PARITY) for (const e of Object.values(row.expect)) if (e.kind) expected.add(e.kind);
     for (const k of expected) assert.ok(GATE_KINDS.includes(k), `${k} is expected but not in GATE_KINDS`);
-    assert.deepEqual([...GATE_KINDS].filter((k) => !expected.has(k) && !ADAPTER_KINDS.includes(k)), [], "kinds with no parity row");
+    assert.deepEqual(
+      [...GATE_KINDS].filter((k) => !expected.has(k) && !ADAPTER_KINDS.includes(k)),
+      [],
+      "kinds with no parity row",
+    );
     for (const k of ADAPTER_KINDS) assert.ok(!expected.has(k), `${k} is decided by an adapter, yet has a parity row`);
     assert.deepEqual(Object.keys(KIND_DECISION).sort(), [...GATE_KINDS].sort());
   });
@@ -631,8 +933,11 @@ describe("mode versus outcome: enforce carries the decision, text and off allow"
           continue;
         }
         withKind++;
-        assert.equal(expected.decision, decisionUnder(modes[expected.kind], expected.kind),
-          `${harness}/${row.name}: ${expected.kind} is ${modes[expected.kind]}`);
+        assert.equal(
+          expected.decision,
+          decisionUnder(modes[expected.kind], expected.kind),
+          `${harness}/${row.name}: ${expected.kind} is ${modes[expected.kind]}`,
+        );
       }
       assert.ok(withKind > 0, "no row carries a kind");
     });
@@ -732,38 +1037,44 @@ describe("Stop variants: the session's log decides", () => {
     // a reviewer must come after the last gated edit
     ["a stale reviewer: dispatched before the gate", "block", [startEv("quinn", 1000), gateEv("high-risk-surface", 2000)]],
     ["a reviewer in the same millisecond as the gate", "block", [gateEv("high-risk-surface", 1000), startEv("quinn", 1000)]],
-    ["a reviewer between two gates covers only the first", "block",
-      [gateEv("high-risk-surface", 1000), startEv("quinn", 2000), gateEv("perf-budget", 3000)]],
-    ["a reviewer after the last gate", "allow",
-      [gateEv("high-risk-surface", 1000), gateEv("perf-budget", 2000), startEv("gard", 3000)]],
+    ["a reviewer between two gates covers only the first", "block", [gateEv("high-risk-surface", 1000), startEv("quinn", 2000), gateEv("perf-budget", 3000)]],
+    ["a reviewer after the last gate", "allow", [gateEv("high-risk-surface", 1000), gateEv("perf-budget", 2000), startEv("gard", 3000)]],
     // who counts as a reviewer
     ["a non-reviewer agent after the gate", "block", [gateEv("high-risk-surface", 1000), startEv("bob", 2000)]],
     ["gardener is not gard", "block", [gateEv("high-risk-surface", 1000), startEv("gardener", 2000)]],
     ["gard-strict is gard", "allow", [gateEv("high-risk-surface", 1000), startEv("gard-strict", 2000)]],
-    ["a reviewer in another session does not clear this one", "block",
-      [gateEv("high-risk-surface", 1000), startEv("quinn", 2000, { session: "S-OTHER" })]],
+    ["a reviewer in another session does not clear this one", "block", [gateEv("high-risk-surface", 1000), startEv("quinn", 2000, { session: "S-OTHER" })]],
     // a reviewer's probe outside the project is not the session's work
     ["a reviewer subagent's gate outside the project is skipped", "allow", [gateEv("high-risk-surface", 1000, sub("quinn", false))]],
     ["the same gate inside the project counts", "block", [gateEv("high-risk-surface", 1000, sub("quinn", true))]],
     ["a gate with no in_project field counts", "block", [gateEv("high-risk-surface", 1000, { agent_id: "a1", agent_type: "quinn" })]],
     ["the main thread's gate outside the project counts", "block", [gateEv("high-risk-surface", 1000, { in_project: false })]],
     ["a non-reviewer subagent's gate outside the project counts", "block", [gateEv("high-risk-surface", 1000, sub("bob", false))]],
-    ["a skipped probe does not hide a real gate", "block",
-      [gateEv("high-risk-surface", 1000, sub("quinn", false)), gateEv("perf-budget", 1500)]],
+    ["a skipped probe does not hide a real gate", "block", [gateEv("high-risk-surface", 1000, sub("quinn", false)), gateEv("perf-budget", 1500)]],
     // a resumed reviewer
-    ["agent_resume with a message resumes the reviewer", "allow",
-      [startEv("quinn", 500, { name: "q" }), gateEv("high-risk-surface", 1000), resumeEv("q", 2000, true)]],
-    ["agent_resume without a message does not", "block",
-      [startEv("quinn", 500, { name: "q" }), gateEv("high-risk-surface", 1000), resumeEv("q", 2000, false)]],
-    ["agent_resume with a message before the gate does not", "block",
-      [startEv("quinn", 500, { name: "q" }), resumeEv("q", 800, true), gateEv("high-risk-surface", 1000)]],
-    ["agent_resume of a non-reviewer does not", "block",
-      [startEv("bob", 500, { name: "b" }), gateEv("high-risk-surface", 1000), resumeEv("b", 2000, true)]],
-    ["agent_resume of an unknown target does not", "block",
-      [gateEv("high-risk-surface", 1000), resumeEv("nobody", 2000, true)]],
-    ["agent_resume addressed by agent id, through its launch", "allow",
-      [startEv("quinn", 500, { id: "t9" }), ev("agent_launch", 600, { id: "t9", agent_id: "a9" }),
-        gateEv("high-risk-surface", 1000), resumeEv("a9", 2000, true)]],
+    [
+      "agent_resume with a message resumes the reviewer",
+      "allow",
+      [startEv("quinn", 500, { name: "q" }), gateEv("high-risk-surface", 1000), resumeEv("q", 2000, true)],
+    ],
+    ["agent_resume without a message does not", "block", [startEv("quinn", 500, { name: "q" }), gateEv("high-risk-surface", 1000), resumeEv("q", 2000, false)]],
+    [
+      "agent_resume with a message before the gate does not",
+      "block",
+      [startEv("quinn", 500, { name: "q" }), resumeEv("q", 800, true), gateEv("high-risk-surface", 1000)],
+    ],
+    ["agent_resume of a non-reviewer does not", "block", [startEv("bob", 500, { name: "b" }), gateEv("high-risk-surface", 1000), resumeEv("b", 2000, true)]],
+    ["agent_resume of an unknown target does not", "block", [gateEv("high-risk-surface", 1000), resumeEv("nobody", 2000, true)]],
+    [
+      "agent_resume addressed by agent id, through its launch",
+      "allow",
+      [
+        startEv("quinn", 500, { id: "t9" }),
+        ev("agent_launch", 600, { id: "t9", agent_id: "a9" }),
+        gateEv("high-risk-surface", 1000),
+        resumeEv("a9", 2000, true),
+      ],
+    ],
   ];
 
   before(async () => {
@@ -785,8 +1096,11 @@ describe("Stop variants: the session's log decides", () => {
       assert.deepEqual(touched, [], "evaluate touched the process or wrote a file");
       if (expected === "block") {
         assert.deepEqual({ decision: result.decision, kind: result.kind }, { decision: "block", kind: "definition-of-done" });
-        assert.deepEqual(result.logs.map((l) => [l.record.event, l.record.kind, l.record.session]),
-          [["gate", "definition-of-done", `S-${i}`]], "the block is logged once, to the session");
+        assert.deepEqual(
+          result.logs.map((l) => [l.record.event, l.record.kind, l.record.session]),
+          [["gate", "definition-of-done", `S-${i}`]],
+          "the block is logged once, to the session",
+        );
       } else {
         assert.deepEqual({ decision: result.decision, kind: result.kind }, { decision: "allow", kind: null });
         assert.deepEqual(result.logs, [], "an allow logs nothing");
@@ -833,7 +1147,9 @@ describe("path spellings reach the same verdict", () => {
       fs.symlinkSync(fx.pathProj, path.join(ROOT, "path-link"), symlinkType);
       fs.symlinkSync(fx.pathOutside, path.join(fx.pathProj, "escape"), symlinkType);
       fx.links = true;
-    } catch (_) { fx.links = false; }
+    } catch (_) {
+      fx.links = false;
+    }
   });
 
   // [name, event, env.projectDir, expected gate lines, expected decision]
@@ -845,8 +1161,20 @@ describe("path spellings reach the same verdict", () => {
     ["a doubled slash", () => edit(PROJ(), "src//auth//session.ts"), PROJ, [AUTH], "ask"],
 
     // `..` is resolved before any rule or exclude looks at the path
-    ["a .. that leaves an exclude: src/legacy/../login is no longer legacy", () => edit(C(), "src/legacy/../login/a.ts"), C, [["high-risk-surface", true, "ambiguous"]], "ask"],
-    ["a .. that enters an exclude: src/auth/../legacy/login is legacy", () => edit(C(), "src/auth/../legacy/login/a.ts"), C, [["excluded-by-config", true, null]], "allow"],
+    [
+      "a .. that leaves an exclude: src/legacy/../login is no longer legacy",
+      () => edit(C(), "src/legacy/../login/a.ts"),
+      C,
+      [["high-risk-surface", true, "ambiguous"]],
+      "ask",
+    ],
+    [
+      "a .. that enters an exclude: src/auth/../legacy/login is legacy",
+      () => edit(C(), "src/auth/../legacy/login/a.ts"),
+      C,
+      [["excluded-by-config", true, null]],
+      "allow",
+    ],
     ["a .. out of node_modules is no longer noise", () => edit(PROJ(), "node_modules/../.env"), PROJ, [["high-risk-surface", true, "secret-path"]], "ask"],
     ["a .. out of the project is outside it", () => edit(PROJ(), "../path-outside/src/auth/x.ts"), PROJ, [["high-risk-surface", false, "auth"]], "ask"],
     ["a .. out and back in is inside", () => edit(PROJ(), "../path-proj/src/auth/x.ts"), PROJ, [AUTH], "ask"],
@@ -854,11 +1182,23 @@ describe("path spellings reach the same verdict", () => {
 
     // absolute, outside the project: a risky name still gates (absolute fails closed)
     ["an absolute path outside the project", () => edit(PROJ(), fx.pathOutside + "/src/auth/x.ts"), PROJ, [["high-risk-surface", false, "auth"]], "ask"],
-    ["an absolute path outside, under node_modules, is not noise", () => edit(PROJ(), fx.pathOutside + "/node_modules/p/.env"), PROJ, [["high-risk-surface", false, "secret-path"]], "ask"],
+    [
+      "an absolute path outside, under node_modules, is not noise",
+      () => edit(PROJ(), fx.pathOutside + "/node_modules/p/.env"),
+      PROJ,
+      [["high-risk-surface", false, "secret-path"]],
+      "ask",
+    ],
     ["an absolute perf budget outside the project", () => edit(PROJ(), fx.pathOutside + "/lighthouserc.json"), PROJ, [["perf-budget", false, null]], "ask"],
     ["an absolute harmless path outside the project", () => edit(PROJ(), fx.pathOutside + "/x.ts"), PROJ, [], "allow"],
     ["an absolute path inside the project", () => edit(PROJ(), PROJ() + "/src/auth/x.ts"), PROJ, [AUTH], "ask"],
-    ["an absolute path inside the project, in the shell", () => bash(PROJ(), `echo x > '${fx.pathProj.split(BS).join("/")}/src/auth/x.ts'`), PROJ, [AUTH], "ask"],
+    [
+      "an absolute path inside the project, in the shell",
+      () => bash(PROJ(), `echo x > '${fx.pathProj.split(BS).join("/")}/src/auth/x.ts'`),
+      PROJ,
+      [AUTH],
+      "ask",
+    ],
   ];
 
   for (const [name, build, projectDir, gates, decision] of ROWS) {
@@ -867,7 +1207,10 @@ describe("path spellings reach the same verdict", () => {
       const { result, touched } = sealed(() => evaluate(evt, envFor(projectDir())));
       assert.deepEqual(touched, [], "evaluate touched the process or wrote a file");
       assert.equal(result.decision, decision);
-      assert.deepEqual(result.logs.filter((l) => l.record.event === "gate").map((l) => [l.record.kind, l.record.in_project, l.record.rule ?? null]), gates);
+      assert.deepEqual(
+        result.logs.filter((l) => l.record.event === "gate").map((l) => [l.record.kind, l.record.in_project, l.record.rule ?? null]),
+        gates,
+      );
     });
   }
 
@@ -878,15 +1221,30 @@ describe("path spellings reach the same verdict", () => {
     // Relative to the project the path is noise; a drive that did not match would leave it absolute, where it fails closed (jwt is a strong term).
     ["a lower-case drive in the file path", () => edit(PROJ(), lowerDrive(fx.pathProj).split(BS).join("/") + "/node_modules/jwt/index.js"), PROJ, [], "allow"],
     ["a lower-case drive in the cwd", () => edit(lowerDrive(fx.pathProj), fx.pathProj.split(BS).join("/") + "/node_modules/jwt/index.js"), PROJ, [], "allow"],
-    ["a lower-case drive in env.projectDir", () => edit(PROJ(), fx.pathProj + BS + "node_modules" + BS + "jwt" + BS + "index.js"), () => lowerDrive(fx.pathProj), [], "allow"],
-    ["a lower-case drive, backslashes, and a real gate", () => edit(lowerDrive(fx.pathProj), fx.pathProj + BS + "src" + BS + "auth" + BS + "x.ts"), PROJ, [AUTH], "ask"],
+    [
+      "a lower-case drive in env.projectDir",
+      () => edit(PROJ(), fx.pathProj + BS + "node_modules" + BS + "jwt" + BS + "index.js"),
+      () => lowerDrive(fx.pathProj),
+      [],
+      "allow",
+    ],
+    [
+      "a lower-case drive, backslashes, and a real gate",
+      () => edit(lowerDrive(fx.pathProj), fx.pathProj + BS + "src" + BS + "auth" + BS + "x.ts"),
+      PROJ,
+      [AUTH],
+      "ask",
+    ],
   ];
   for (const [name, build, projectDir, gates, decision] of driveRows) {
     test(name, { skip: winOnly }, () => {
       const { result, touched } = sealed(() => evaluate(build(), envFor(projectDir())));
       assert.deepEqual(touched, []);
       assert.equal(result.decision, decision);
-      assert.deepEqual(result.logs.filter((l) => l.record.event === "gate").map((l) => [l.record.kind, l.record.in_project, l.record.rule ?? null]), gates);
+      assert.deepEqual(
+        result.logs.filter((l) => l.record.event === "gate").map((l) => [l.record.kind, l.record.in_project, l.record.rule ?? null]),
+        gates,
+      );
     });
   }
 
@@ -895,9 +1253,27 @@ describe("path spellings reach the same verdict", () => {
   // any OS from a link in the fixture, and add the real tmpdir's own two spellings.
   const linkRows = [
     ["the project spelled through a link", () => edit(PROJ(), path.join(ROOT, "path-link", "src", "auth", "x.ts")), PROJ, [AUTH], "ask"],
-    ["the cwd and project given as the link", () => edit(path.join(ROOT, "path-link"), path.join(fx.pathProj, "src", "auth", "x.ts")), () => path.join(ROOT, "path-link"), [AUTH], "ask"],
-    ["a link inside the project that leads out of it (absolute)", () => edit(PROJ(), path.join(fx.pathProj, "escape", "src", "auth", "x.ts")), PROJ, [["high-risk-surface", false, "auth"]], "ask"],
-    ["a link inside the project that leads out of it (relative)", () => edit(PROJ(), "escape/src/auth/x.ts"), PROJ, [["high-risk-surface", false, "auth"]], "ask"],
+    [
+      "the cwd and project given as the link",
+      () => edit(path.join(ROOT, "path-link"), path.join(fx.pathProj, "src", "auth", "x.ts")),
+      () => path.join(ROOT, "path-link"),
+      [AUTH],
+      "ask",
+    ],
+    [
+      "a link inside the project that leads out of it (absolute)",
+      () => edit(PROJ(), path.join(fx.pathProj, "escape", "src", "auth", "x.ts")),
+      PROJ,
+      [["high-risk-surface", false, "auth"]],
+      "ask",
+    ],
+    [
+      "a link inside the project that leads out of it (relative)",
+      () => edit(PROJ(), "escape/src/auth/x.ts"),
+      PROJ,
+      [["high-risk-surface", false, "auth"]],
+      "ask",
+    ],
     ["a link out of the project to a harmless file", () => edit(PROJ(), "escape/x.ts"), PROJ, [], "allow"],
   ];
   for (const [name, build, projectDir, gates, decision] of linkRows) {
@@ -906,7 +1282,10 @@ describe("path spellings reach the same verdict", () => {
       const { result, touched } = sealed(() => evaluate(build(), envFor(projectDir())));
       assert.deepEqual(touched, []);
       assert.equal(result.decision, decision);
-      assert.deepEqual(result.logs.filter((l) => l.record.event === "gate").map((l) => [l.record.kind, l.record.in_project, l.record.rule ?? null]), gates);
+      assert.deepEqual(
+        result.logs.filter((l) => l.record.event === "gate").map((l) => [l.record.kind, l.record.in_project, l.record.rule ?? null]),
+        gates,
+      );
     });
   }
 
@@ -925,8 +1304,11 @@ describe("path spellings reach the same verdict", () => {
       const { result, touched } = sealed(() => evaluate(edit(cwd, file), envFor(projectDir)));
       assert.deepEqual(touched, [], label);
       assert.equal(result.decision, "ask", label);
-      assert.deepEqual(result.logs.filter((l) => l.record.event === "gate").map((l) => [l.record.kind, l.record.in_project]),
-        [["high-risk-surface", true]], label);
+      assert.deepEqual(
+        result.logs.filter((l) => l.record.event === "gate").map((l) => [l.record.kind, l.record.in_project]),
+        [["high-risk-surface", true]],
+        label,
+      );
     }
   });
 });
@@ -939,7 +1321,14 @@ describe("malformed input fails open", () => {
   const allowed = (r) => ({ decision: r.decision, kind: r.kind, reason: r.reason, logs: r.logs });
   const ALLOW = { decision: "allow", kind: null, reason: "", logs: [] };
 
-  for (const [label, evt] of [["{}", {}], ["null", null], ["undefined", undefined], ["a string", "git commit"], ["a number", 42], ["an array", []]]) {
+  for (const [label, evt] of [
+    ["{}", {}],
+    ["null", null],
+    ["undefined", undefined],
+    ["a string", "git commit"],
+    ["a number", 42],
+    ["an array", []],
+  ]) {
     test(`evaluate(${label}) is an allow with no logs`, () => {
       const { result, touched } = sealed(() => evaluate(evt, envFor(fx.plain)));
       assert.deepEqual(touched, []);
@@ -953,7 +1342,11 @@ describe("malformed input fails open", () => {
     assert.deepEqual(allowed(result), ALLOW);
   });
 
-  for (const [label, toolInput] of [["null", null], ["a number", 42], ["an array", []]]) {
+  for (const [label, toolInput] of [
+    ["null", null],
+    ["a number", 42],
+    ["an array", []],
+  ]) {
     for (const tool of ["Bash", "Write"]) {
       test(`a ${tool} call whose toolInput is ${label} is an allow`, () => {
         const evt = { event: "PreToolUse", tool, toolInput, cwd: fx.plain, session: "CORE" };
@@ -966,7 +1359,11 @@ describe("malformed input fails open", () => {
 
   // A missing env is no machine knowledge at all (no log dir, no home, no project):
   // the denies decide the same, an ask is still an ask, a Stop has nothing to read.
-  for (const [label, env] of [["undefined", undefined], ["null", null], ["{}", {}]]) {
+  for (const [label, env] of [
+    ["undefined", undefined],
+    ["null", null],
+    ["{}", {}],
+  ]) {
     test(`a ${label} env decides the same`, () => {
       const run = (evt) => sealed(() => evaluate(evt, env));
       const rows = [
@@ -1027,7 +1424,11 @@ describe("malformed input fails open", () => {
       const { result, touched } = sealed(() => evaluate(evt, env));
       assert.deepEqual(touched, []);
       assert.deepEqual({ decision: result.decision, kind: result.kind }, { decision: "deny", kind });
-      assert.deepEqual(result.logs.filter((l) => l.record.event === "gate").map((l) => l.record.in_project), [inProjectField], kind);
+      assert.deepEqual(
+        result.logs.filter((l) => l.record.event === "gate").map((l) => l.record.in_project),
+        [inProjectField],
+        kind,
+      );
     }
   });
 
@@ -1044,7 +1445,8 @@ describe("malformed input fails open", () => {
     assert.deepEqual(
       { decision: control.result.decision, kind: control.result.kind, logs: control.result.logs.map((l) => l.record.kind) },
       { decision: "ask", kind: "high-risk-surface", logs: ["excluded-by-config", "high-risk-surface"] },
-      "without the fault, the second target asks");
+      "without the fault, the second target asks",
+    );
 
     const realNow = Date.now;
     let reads = 0;
@@ -1060,7 +1462,13 @@ describe("malformed input fails open", () => {
     }
     assert.ok(reads >= 2, "the clock was read again after the first log line, and threw");
     assert.deepEqual(faulted.touched, []);
-    assert.deepEqual({ decision: faulted.result.decision, kind: faulted.result.kind, reason: faulted.result.reason }, { decision: "allow", kind: null, reason: "" });
-    assert.deepEqual(faulted.result.logs.map((l) => [l.file, l.record.event, l.record.kind]), [["events.jsonl", "gate", "excluded-by-config"]]);
+    assert.deepEqual(
+      { decision: faulted.result.decision, kind: faulted.result.kind, reason: faulted.result.reason },
+      { decision: "allow", kind: null, reason: "" },
+    );
+    assert.deepEqual(
+      faulted.result.logs.map((l) => [l.file, l.record.event, l.record.kind]),
+      [["events.jsonl", "gate", "excluded-by-config"]],
+    );
   });
 });

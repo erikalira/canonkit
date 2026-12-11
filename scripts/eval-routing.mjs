@@ -45,7 +45,9 @@ const EXPECT_KEYS = ["includes", "includesAny", "excludes", "avoids", "none", "s
 // reaches for Explore or Plan on its own, and counting those would fail a LOW
 // case for something the instructions never asked for.
 export const TEAM = new Set(
-  readdirSync(path.join(REPO, "agents")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)),
+  readdirSync(path.join(REPO, "agents"))
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => f.slice(0, -3)),
 );
 
 const isPlanFile = (p) => /[\\/]\.claude[\\/]plans[\\/][^\\/]+\.md$/.test(String(p ?? ""));
@@ -112,11 +114,12 @@ export function parseRun(stream) {
   // Cut off by a limit after it had started talking, its words are half an
   // answer: judging them could fail it for what it never reached, or pass it for
   // a dispatch it never got to make.
-  const error = stopped && !silent
-    ? `cut off mid-answer (${stopped})`
-    : (toolUses === 0 && (failed || silent || infra.test(said))) || (failed && silent) || infra.test(last)
-      ? (said.trim().split("\n")[0] || "no answer (cut off before answering)").slice(0, 120)
-      : null;
+  const error =
+    stopped && !silent
+      ? `cut off mid-answer (${stopped})`
+      : (toolUses === 0 && (failed || silent || infra.test(said))) || (failed && silent) || infra.test(last)
+        ? (said.trim().split("\n")[0] || "no answer (cut off before answering)").slice(0, 120)
+        : null;
   return { dispatches, text: said, plan: plan.join("\n"), planFiles, error };
 }
 
@@ -125,7 +128,8 @@ export const dispatches = (stream) => parseRun(stream).dispatches.map((d) => d.a
 
 // "no need for Gard", "skip Archie", "without Perry": naming an agent to rule it
 // out is not bringing it in.
-const NEGATION = /\b(no need|not needed|unnecessary|not necessary|not required|isn't required|without|skip|skipping|don't|do not|doesn't|does not|won't|no reason|isn't needed|rather than|instead of)\b|\bno\b[^.]{0,60}\b(needed|required|necessary)\b/i;
+const NEGATION =
+  /\b(no need|not needed|unnecessary|not necessary|not required|isn't required|without|skip|skipping|don't|do not|doesn't|does not|won't|no reason|isn't needed|rather than|instead of)\b|\bno\b[^.]{0,60}\b(needed|required|necessary)\b/i;
 
 /**
  * Whether a run's own words bring an agent in: named as an agent — "Gard",
@@ -141,7 +145,7 @@ export function names(words, agent) {
 /** Judge one parsed run against a case's expectation. */
 export function judge(expect, run, team = TEAM) {
   // Accept name-only runs too, so existing callers keep their inclusion checks.
-  const details = run.dispatches.map((d) => typeof d === "string" ? { agent: d } : d);
+  const details = run.dispatches.map((d) => (typeof d === "string" ? { agent: d } : d));
   const got = details.map((d) => d.agent);
   const seen = new Set(got);
   const words = `${run.text ?? ""}\n${run.plan ?? ""}`;
@@ -194,14 +198,12 @@ export function validateCases(data) {
     }
     if (Object.hasOwn(c.expect, "dispatch")) {
       const d = c.expect.dispatch;
-      if (!d || typeof d !== "object" || Array.isArray(d) || !d.agent ||
-          Object.keys(d).some((k) => !["agent", "model", "effort"].includes(k))) {
+      if (!d || typeof d !== "object" || Array.isArray(d) || !d.agent || Object.keys(d).some((k) => !["agent", "model", "effort"].includes(k))) {
         throw new Error(`${c.id}: dispatch takes an agent and optional model / effort`);
       }
       if (!TEAM.has(d.agent)) throw new Error(`${c.id}: '${d.agent}' is not an agent this package ships`);
       for (const field of ["model", "effort"]) {
-        if (Object.hasOwn(d, field) && d[field] !== null &&
-            (typeof d[field] !== "string" || !d[field].trim())) {
+        if (Object.hasOwn(d, field) && d[field] !== null && (typeof d[field] !== "string" || !d[field].trim())) {
           throw new Error(`${c.id}: dispatch ${field} must be a non-empty string or null (inherited)`);
         }
       }
@@ -290,11 +292,18 @@ export function runClaude(dir, input, opts, extraArgs = []) {
   writeFileSync(settings, JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Agent|Task", hooks: [hook] }] } }));
 
   const args = [
-    "-p", "--output-format", "stream-json", "--verbose",
-    "--max-turns", String(opts.maxTurns),
-    "--max-budget-usd", String(opts.budget),
-    "--permission-mode", "plan",
-    "--settings", settings,
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--max-turns",
+    String(opts.maxTurns),
+    "--max-budget-usd",
+    String(opts.budget),
+    "--permission-mode",
+    "plan",
+    "--settings",
+    settings,
     ...(opts.model ? ["--model", opts.model] : []),
     ...extraArgs,
   ];

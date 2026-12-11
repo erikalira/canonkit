@@ -12,7 +12,7 @@ const answer = (choice, fields = {}) => ({ answers: { owner: { choice, answer_co
 test("Laya plan is bounded, unique, synthetic and does not run model downloads", () => {
   const p = createPlan();
   assert.ok(p.cases.length >= 25 && p.cases.length <= 40);
-  assert.equal(new Set(p.cases.map(item => item.id)).size, p.cases.length);
+  assert.equal(new Set(p.cases.map((item) => item.id)).size, p.cases.length);
   for (const item of p.cases) {
     assert.ok(item.args && Array.isArray(item.checks));
     const hints = [item.args, ...(item.args.requests ?? [])];
@@ -50,19 +50,38 @@ test("missing prediction fields or confidence are unevaluated and malformed", ()
   }
 });
 test("false and zero schema values remain real observations", () => {
-  const checks = [{ kind: "prediction", path: "values.refund", equals: false, confidencePath: "confidence.refund" }, { kind: "prediction", path: "values.urgency", equals: 0, confidencePath: "confidence.urgency" }];
-  assert.deepEqual(scoreRun(plan(checks), audit(record({ values: { refund: false, urgency: 0 }, confidence: { refund: 0.9, urgency: 0.8 } }))).predictions, { CORRECT: 2 });
+  const checks = [
+    { kind: "prediction", path: "values.refund", equals: false, confidencePath: "confidence.refund" },
+    { kind: "prediction", path: "values.urgency", equals: 0, confidencePath: "confidence.urgency" },
+  ];
+  assert.deepEqual(scoreRun(plan(checks), audit(record({ values: { refund: false, urgency: 0 }, confidence: { refund: 0.9, urgency: 0.8 } }))).predictions, {
+    CORRECT: 2,
+  });
 });
 test("batch paths and comparisons score stability separately from correctness", () => {
   const p = plan();
-  p.cases.push({ id: "batch", group: "toy", tool: "laya_predict_batch", checks: [{ ...prediction, path: "requests.0.answers.owner.choice" }, { kind: "comparison", path: "requests.0.answers.owner.choice", otherId: "case", otherPath: prediction.path }] });
-  const scored = scoreRun(p, audit(record(answer("Gard")), { id: "batch", tool: "laya_predict_batch", status: "CALLED", result: { requests: [answer("Gard")] } }));
+  p.cases.push({
+    id: "batch",
+    group: "toy",
+    tool: "laya_predict_batch",
+    checks: [
+      { ...prediction, path: "requests.0.answers.owner.choice" },
+      { kind: "comparison", path: "requests.0.answers.owner.choice", otherId: "case", otherPath: prediction.path },
+    ],
+  });
+  const scored = scoreRun(
+    p,
+    audit(record(answer("Gard")), { id: "batch", tool: "laya_predict_batch", status: "CALLED", result: { requests: [answer("Gard")] } }),
+  );
   assert.deepEqual(scored.predictions, { CORRECT: 2 });
   assert.deepEqual(scored.comparisons, { MATCH: 1 });
 });
 test("expected input rejection needs matching error evidence, not any failure", () => {
-  const p = plan([]); p.cases[0].expected_error_contains = ["properties.note", "free string"];
-  assert.deepEqual(scoreRun(p, audit(record(undefined, { status: "FAILED", error: "properties.note: free string not supported" }))).integration, { EXPECTED_REJECTION: 1 });
+  const p = plan([]);
+  p.cases[0].expected_error_contains = ["properties.note", "free string"];
+  assert.deepEqual(scoreRun(p, audit(record(undefined, { status: "FAILED", error: "properties.note: free string not supported" }))).integration, {
+    EXPECTED_REJECTION: 1,
+  });
   assert.deepEqual(scoreRun(p, audit(record(undefined, { status: "FAILED", error: "server timed out" }))).integration, { UNEXPECTED_OUTCOME: 1 });
 });
 test("truncation checks are contracts, never semantic accuracy", () => {

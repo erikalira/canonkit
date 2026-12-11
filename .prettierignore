@@ -1,0 +1,29 @@
+# Prettier formats the repository's code (JS, TS, CSS) and YAML. Everything
+# below is left alone, by `npm run format` and by an editor's format-on-save.
+
+# Generated or local.
+graphify-out/
+dashboard/dist/
+out/
+.tmp/
+.worktrees/
+.agents/
+.claude/
+.codex/
+.kilo/
+.opencode/
+
+# Markdown in agents/, skills/, reference/, tools/ and stack-packs/ is shipped
+# and installed as written, under size budgets and content tests; reflowing it
+# changes those bytes. The rest of the Markdown follows the same rule.
+*.md
+
+# Reflowing HTML can change the whitespace the browser renders.
+*.html
+
+# Data, recorded evidence and files npm writes itself.
+*.json
+*.jsonc
+
+# Captured payloads and legacy installs that tests compare byte for byte.
+test/fixtures/

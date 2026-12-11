@@ -25,11 +25,20 @@ describe("Windows binaries in the other resolvers", { skip: process.platform !==
     const marker = path.join(s.root, "WINDOWS_RAN");
     await mkdir(npm, { recursive: true });
     const js = path.join(npm, `${name}-fake.cjs`);
-    await writeFile(js, `require("fs").appendFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stdout.write("2.1.322\\n");\n`);
+    await writeFile(
+      js,
+      `require("fs").appendFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stdout.write("2.1.322\\n");\n`,
+    );
     await writeFile(path.join(npm, name), `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`);
     await chmod(path.join(npm, name), 0o755);
     const mounts = `C:\\134 ${win} drvfs rw,noatime 0 0\n`;
-    const go = (args, extra = {}) => runCli(args, { home: s.home, cwd: s.project, preload: [FAKE_MOUNTS], env: { CANONKIT_TEST_MOUNTS: mounts, PATH: npm, CLAUDE_PROJECT_DIR: undefined, ...extra } });
+    const go = (args, extra = {}) =>
+      runCli(args, {
+        home: s.home,
+        cwd: s.project,
+        preload: [FAKE_MOUNTS],
+        env: { CANONKIT_TEST_MOUNTS: mounts, PATH: npm, CLAUDE_PROJECT_DIR: undefined, ...extra },
+      });
     return { ...s, npm, marker, go };
   }
 
@@ -38,13 +47,22 @@ describe("Windows binaries in the other resolvers", { skip: process.platform !==
     const r = go(["install", "--claude", "--no-reference", "--verbose"]);
     assert.equal(r.status, 0, r.out);
     assert.equal(existsSync(marker), false, "the Windows claude ran");
-    assert.ok(r.out.includes(`WARN security claude: a Windows copy at ${path.join(npm, "claude")} was ignored (it reads Windows settings, not these), so its version is unknown and version-gated settings are not added or updated by this install (existing ones are kept); install Claude Code inside WSL and re-run`), r.out);
+    assert.ok(
+      r.out.includes(
+        `WARN security claude: a Windows copy at ${path.join(npm, "claude")} was ignored (it reads Windows settings, not these), so its version is unknown and version-gated settings are not added or updated by this install (existing ones are kept); install Claude Code inside WSL and re-run`,
+      ),
+      r.out,
+    );
     assert.equal(r.out.split("a Windows copy at").length, 2, "said once");
     const catalog = JSON.parse(await read(path.join(home, ".canonkit", "model-catalog.json")));
     assert.equal(catalog.harnesses.claude.status, "unknown");
     assert.equal(catalog.harnesses.claude.reason, "claude --version: claude found only on the Windows side; not run through WSL interop");
     // Without the fake drive the same copy is an ordinary binary (control that the stub works).
-    const control = runCli(["install", "--claude", "--no-reference", "--verbose"], { home, preload: [FAKE_MOUNTS], env: { CANONKIT_TEST_MOUNTS: "", PATH: npm, CLAUDE_PROJECT_DIR: undefined } });
+    const control = runCli(["install", "--claude", "--no-reference", "--verbose"], {
+      home,
+      preload: [FAKE_MOUNTS],
+      env: { CANONKIT_TEST_MOUNTS: "", PATH: npm, CLAUDE_PROJECT_DIR: undefined },
+    });
     assert.equal(control.status, 0, control.out);
     assert.equal(existsSync(marker), true);
     assert.doesNotMatch(control.out, /a Windows copy at/);
@@ -55,7 +73,12 @@ describe("Windows binaries in the other resolvers", { skip: process.platform !==
     const r = go(["install", "--claude", "--no-reference"]);
     assert.equal(r.status, 0, r.out);
     assert.equal(existsSync(marker), false, "the Windows claude ran");
-    assert.ok(r.out.includes(`  ⚠ security claude: a Windows copy at ${path.join(npm, "claude")} was ignored (it reads Windows settings, not these), so its version is unknown and version-gated settings are not added or updated by this install (existing ones are kept); install Claude Code inside WSL and re-run`), r.out);
+    assert.ok(
+      r.out.includes(
+        `  ⚠ security claude: a Windows copy at ${path.join(npm, "claude")} was ignored (it reads Windows settings, not these), so its version is unknown and version-gated settings are not added or updated by this install (existing ones are kept); install Claude Code inside WSL and re-run`,
+      ),
+      r.out,
+    );
     assert.doesNotMatch(r.out, /WARN security claude/);
   });
 
@@ -64,7 +87,12 @@ describe("Windows binaries in the other resolvers", { skip: process.platform !==
     const r = go(["doctor", "--verbose"]);
     assert.equal(existsSync(marker), false, "the Windows claude ran");
     const win = path.join(npm, "claude");
-    assert.match(r.out, new RegExp(`WARN\\s+security claude version: unknown; a Windows copy at ${win.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} was ignored \\(it reads Windows settings, not these\\); no authenticated session or boundary test was started`));
+    assert.match(
+      r.out,
+      new RegExp(
+        `WARN\\s+security claude version: unknown; a Windows copy at ${win.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} was ignored \\(it reads Windows settings, not these\\); no authenticated session or boundary test was started`,
+      ),
+    );
   });
 
   test("doctor: control characters in the ignored path are not echoed raw", async () => {
@@ -74,7 +102,12 @@ describe("Windows binaries in the other resolvers", { skip: process.platform !==
     await mkdir(evil, { recursive: true });
     await writeFile(path.join(evil, "claude"), "#!/bin/sh\nexit 0\n");
     await chmod(path.join(evil, "claude"), 0o755);
-    const r = runCli(["doctor", "--verbose"], { home: s.home, cwd: s.project, preload: [FAKE_MOUNTS], env: { CANONKIT_TEST_MOUNTS: `C:\\134 ${win} drvfs rw 0 0\n`, PATH: evil, CLAUDE_PROJECT_DIR: undefined } });
+    const r = runCli(["doctor", "--verbose"], {
+      home: s.home,
+      cwd: s.project,
+      preload: [FAKE_MOUNTS],
+      env: { CANONKIT_TEST_MOUNTS: `C:\\134 ${win} drvfs rw 0 0\n`, PATH: evil, CLAUDE_PROJECT_DIR: undefined },
+    });
     assert.doesNotMatch(r.out, /\x1b/);
     assert.match(r.out, /security claude version: unknown; a Windows copy at /);
   });
@@ -104,7 +137,11 @@ describe("Windows binaries in the other resolvers", { skip: process.platform !==
     assert.equal(existsSync(marker), false, "the Windows helper ran from the --version child");
     assert.equal(existsSync(path.join(home, ".config", "opencode", "plugins")), true);
     // Control: without the fake drive the child PATH keeps the helper.
-    const control = runCli(["install", "--opencode", "--no-reference", "--wire-hooks"], { home, preload: [FAKE_MOUNTS], env: { CANONKIT_TEST_MOUNTS: "", PATH: [lin, npm].join(path.delimiter), CLAUDE_PROJECT_DIR: undefined } });
+    const control = runCli(["install", "--opencode", "--no-reference", "--wire-hooks"], {
+      home,
+      preload: [FAKE_MOUNTS],
+      env: { CANONKIT_TEST_MOUNTS: "", PATH: [lin, npm].join(path.delimiter), CLAUDE_PROJECT_DIR: undefined },
+    });
     assert.equal(control.status, 0, control.out);
     assert.equal(existsSync(marker), true);
   });

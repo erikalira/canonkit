@@ -28,8 +28,18 @@ test("groups passes, keeps every warning by name, and counts failures", () => {
 test("runtime read coverage rows are named in the grouped security summary", () => {
   const { lines } = renderDoctorReport([
     { status: "OK", check: "security environment", detail: "detected linux, WSL none; sandbox available-unverified", more: [] },
-    { status: "WARN", check: "security claude runtime-reads", detail: "partial: ~/.nvm (node (nvm)) is not covered by sandbox.filesystem.allowRead in user settings", more: [] },
-    { status: "WARN", check: "security claude runtime-reads", detail: "partial: a sandbox.filesystem.allowRead entry (~) covers the whole home directory", more: [] },
+    {
+      status: "WARN",
+      check: "security claude runtime-reads",
+      detail: "partial: ~/.nvm (node (nvm)) is not covered by sandbox.filesystem.allowRead in user settings",
+      more: [],
+    },
+    {
+      status: "WARN",
+      check: "security claude runtime-reads",
+      detail: "partial: a sandbox.filesystem.allowRead entry (~) covers the whole home directory",
+      more: [],
+    },
   ]);
   const out = lines.join("\n");
   // The renderer joins a mark and its name with a non-breaking space, hence \s.
@@ -40,7 +50,12 @@ test("runtime read coverage rows are named in the grouped security summary", () 
 test("the telemetry-read row is informational: a pass, never a warning or failure", () => {
   const { lines, failed } = renderDoctorReport([
     { status: "OK", check: "security environment", detail: "detected linux, WSL none; sandbox available-unverified", more: [] },
-    { status: "OK", check: "security claude telemetry-read", detail: "~/.claude/canonkit-activity is closed to sandboxed commands (opt-in, by choice)", more: [] },
+    {
+      status: "OK",
+      check: "security claude telemetry-read",
+      detail: "~/.claude/canonkit-activity is closed to sandboxed commands (opt-in, by choice)",
+      more: [],
+    },
   ]);
   const out = lines.join("\n");
   assert.equal(failed, 0);
@@ -50,15 +65,27 @@ test("the telemetry-read row is informational: a pass, never a warning or failur
 });
 
 test("a covered runtime read row is a pass, not a warning", () => {
-  const { lines } = renderDoctorReport([{ status: "OK", check: "security claude runtime-reads", detail: "configured: ~/.nvm covered by sandbox.filesystem.allowRead in user settings", more: [] }]);
+  const { lines } = renderDoctorReport([
+    { status: "OK", check: "security claude runtime-reads", detail: "configured: ~/.nvm covered by sandbox.filesystem.allowRead in user settings", more: [] },
+  ]);
   assert.match(lines.join("\n"), /claude\s+✓\sruntime-reads\sconfigured/);
   assert.match(lines.join("\n"), /No check failed\.$/);
 });
 
 test("security gaps distinguish absent strict keys from projects not configured by install", () => {
   const { lines, failed } = renderDoctorReport([
-    { status: "WARN", check: "security claude desired-controls", detail: "partial: sandbox.enabled is not set in effective project settings; shell runs in a sandbox", more: ["sandbox.enabled is not set; apply with canonkit install --recommended"] },
-    { status: "WARN", check: "security project", detail: "not configured for this project; user settings do not cover it (/work/repo). Run canonkit install --claude from this project to set it up", more: [] },
+    {
+      status: "WARN",
+      check: "security claude desired-controls",
+      detail: "partial: sandbox.enabled is not set in effective project settings; shell runs in a sandbox",
+      more: ["sandbox.enabled is not set; apply with canonkit install --recommended"],
+    },
+    {
+      status: "WARN",
+      check: "security project",
+      detail: "not configured for this project; user settings do not cover it (/work/repo). Run canonkit install --claude from this project to set it up",
+      more: [],
+    },
   ]);
   const out = lines.join("\n");
   assert.equal(failed, 0);

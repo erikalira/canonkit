@@ -64,11 +64,14 @@ test("a first install reports what was updated", () => {
 });
 
 test("successful project changes and warnings have distinct markers", () => {
-  const out = renderInstallReport([
-    "Installed nova -> .claude/agents/nova.md and .codex/agents/nova.toml",
-    "Stack packs already current: typescript",
-    "WARN tool graphify: 23 code files yielded no symbols",
-  ], { home }).join("\n");
+  const out = renderInstallReport(
+    [
+      "Installed nova -> .claude/agents/nova.md and .codex/agents/nova.toml",
+      "Stack packs already current: typescript",
+      "WARN tool graphify: 23 code files yielded no symbols",
+    ],
+    { home },
+  ).join("\n");
   assert.match(out, /✓ Installed nova ->/);
   assert.match(out, /✓ Stack packs already current: typescript/);
   assert.match(out, /⚠ graphify: 23 code files yielded no symbols/);
@@ -76,12 +79,15 @@ test("successful project changes and warnings have distinct markers", () => {
 });
 
 test("tool setup result is grouped and CanonKit hook state is named explicitly", () => {
-  const out = renderInstallReport([
-    "OpenCode: fable, opus; available",
-    "These hooks are optional; native approvals remain authoritative. To opt in explicitly:",
-    "WARN tool graphify: Existing Graphify Git automation remains enabled (post-checkout, post-commit); it can run repository code.",
-    "TOOL_SETUP_RESULT: OpenSpec configured Claude Code, Codex; 5 skills and 5 commands",
-  ], { home }).join("\n");
+  const out = renderInstallReport(
+    [
+      "OpenCode: fable, opus; available",
+      "These hooks are optional; native approvals remain authoritative. To opt in explicitly:",
+      "WARN tool graphify: Existing Graphify Git automation remains enabled (post-checkout, post-commit); it can run repository code.",
+      "TOOL_SETUP_RESULT: OpenSpec configured Claude Code, Codex; 5 skills and 5 commands",
+    ],
+    { home },
+  ).join("\n");
   assert.match(out, /CanonKit hooks +inactive \(optional\)/);
   assert.match(out, /⚠ graphify: Existing Graphify Git automation remains enabled/);
   assert.match(out, /Project tools:\n  ✓ OpenSpec configured Claude Code, Codex; 5 skills and 5 commands/);
@@ -106,19 +112,23 @@ test("the closing hint lists only remaining items by category", () => {
 });
 
 test("old backup copies collapse to one note per runtime", () => {
-  const out = renderInstallReport([
-    `Installed 10 agents -> ${j(".codex", "agents")}`,
-    "  possible older copies of agents this repo owns: archie.toml.local.bak, bob.toml.local.bak",
-    "  Codex does not load these — remove them yourself once you have checked.",
-    "WARN security coverage: native-windows-shell-unsandboxed",
-  ], { home }).join("\n");
+  const out = renderInstallReport(
+    [
+      `Installed 10 agents -> ${j(".codex", "agents")}`,
+      "  possible older copies of agents this repo owns: archie.toml.local.bak, bob.toml.local.bak",
+      "  Codex does not load these — remove them yourself once you have checked.",
+      "WARN security coverage: native-windows-shell-unsandboxed",
+    ],
+    { home },
+  ).join("\n");
   assert.match(out, /Codex: 2 old copies \(\*\.toml\.local\.bak\)/);
   assert.doesNotMatch(out, /archie|native-windows-shell/);
   assert.match(out, /Security .*1 note/);
 });
 
 test("an ignored Windows claude has a warning marker and does not inflate the security notes count", () => {
-  const warn = "WARN security claude: a Windows copy at /mnt/c/Users/me/npm/claude was ignored (it reads Windows settings, not these), so its version is unknown and version-gated settings are not added or updated by this install (existing ones are kept); install Claude Code inside WSL and re-run";
+  const warn =
+    "WARN security claude: a Windows copy at /mnt/c/Users/me/npm/claude was ignored (it reads Windows settings, not these), so its version is unknown and version-gated settings are not added or updated by this install (existing ones are kept); install Claude Code inside WSL and re-run";
   const base = [`Installed 10 agents -> ${j(".claude", "agents")}`, "WARN security coverage: native-windows-shell-unsandboxed"];
   const withWarn = renderInstallReport([...base, warn], { home }).join("\n");
   assert.match(withWarn, /^  ⚠ security claude: a Windows copy at \/mnt\/c\/Users\/me\/npm\/claude was ignored .*install Claude Code inside WSL and re-run$/m);

@@ -1,10 +1,11 @@
+// @ts-check
 /**
  * Vendor-neutral tool access levels for agent sources (`access: <level>`).
  *
  * The level limits which tools are exposed to an agent's context. It is NOT a
  * security boundary: an agent with a shell can still write files.
  *
- * Defined once here; bin/cli.js and scripts/validate.mjs both read it.
+ * Defined once here; bin/agents.js and scripts/validate.mjs both read it.
  */
 
 export const ACCESS_LEVELS = ["read", "inspect", "write-docs", "full"];
@@ -13,7 +14,11 @@ export const ACCESS_LEVELS = ["read", "inspect", "write-docs", "full"];
 // Sources may not carry them: the restriction comes only from `access`.
 export const RESERVED_KEYS = ["tools", "disallowedTools", "skills", "mcpServers", "omitClaudeMd"];
 
-/** The reserved key a frontmatter line declares (any case, optional quotes or space before the colon), or null. */
+/**
+ * The reserved key a frontmatter line declares (any case, optional quotes or space before the colon), or null.
+ *
+ * @param {string} line
+ */
 export function reservedKeyOf(line) {
   const m = /^\s*["']?([A-Za-z]+)["']?\s*:/.exec(line);
   return m ? (RESERVED_KEYS.find((k) => k.toLowerCase() === m[1].toLowerCase()) ?? null) : null;
@@ -29,6 +34,8 @@ const READ_TOOLS = ["Read", "Grep", "Glob", "Bash", "WebSearch", "WebFetch", "Sk
  * no restriction. `read` and `write-docs` are allowlists (no MCP tools);
  * `inspect` is a denylist so MCP tools stay, whatever name they were installed
  * under.
+ *
+ * @param {string | null | undefined} level
  */
 export function claudeRestriction(level) {
   switch (level) {
@@ -43,7 +50,11 @@ export function claudeRestriction(level) {
   }
 }
 
-/** Human-readable effective restriction for a level on a harness. */
+/**
+ * Human-readable effective restriction for a level on a harness.
+ *
+ * @param {string | null | undefined} level
+ */
 export function describeRestriction(level, harness = "claude") {
   if (!level) return "none (inherits everything)";
   if (harness !== "claude") return "none (not translated for this harness)";
@@ -55,6 +66,8 @@ export function describeRestriction(level, harness = "claude") {
 /**
  * Check frontmatter lines (no delimiters) of one source. Returns an error
  * message or null.
+ *
+ * @param {string[]} frontLines
  */
 export function accessProblem(frontLines) {
   const raw = frontLines.map((l) => l.replace(/\r$/, ""));

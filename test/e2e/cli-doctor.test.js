@@ -6,16 +6,28 @@
  * bytes to a file you already had, and a mocked fs proves nothing about that.
  * Shared fixtures: test/helpers/cli-fixtures.js.
  */
-import { test, describe, before, after } from "node:test";
+import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { rm, mkdir, writeFile, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { REPO, CLI, isolatedEnv } from "../helpers/cli-harness.js";
-import { scratch, run, opencodeOnPath, snapshot, read, runIn, claudeDir, settingsOf, commandsIn, ours, FORWARDER, legacyEntry } from "../helpers/cli-fixtures.js";
+import {
+  scratch,
+  run,
+  opencodeOnPath,
+  snapshot,
+  read,
+  runIn,
+  claudeDir,
+  settingsOf,
+  commandsIn,
+  ours,
+  FORWARDER,
+  legacyEntry,
+} from "../helpers/cli-fixtures.js";
 import { applyBlock, readAgents, replaceProjectBlock, readProjectBlock, copilotAgent } from "../../bin/cli.js";
-
 
 describe("doctor", () => {
   const doctor = (o) => runIn(["doctor"], o);
@@ -195,7 +207,13 @@ describe("doctor", () => {
       await rm(f);
       if (spawnSync("mkfifo", [f]).status !== 0) return t.skip("mkfifo is not available");
       // Not runIn: a regression blocks forever, so this child has a timeout.
-      const r = spawnSync(process.execPath, [CLI, "doctor", "--verbose"], { cwd: project, encoding: "utf8", timeout: 30000, killSignal: "SIGKILL", env: isolatedEnv(home, { CLAUDE_PROJECT_DIR: undefined }) });
+      const r = spawnSync(process.execPath, [CLI, "doctor", "--verbose"], {
+        cwd: project,
+        encoding: "utf8",
+        timeout: 30000,
+        killSignal: "SIGKILL",
+        env: isolatedEnv(home, { CLAUDE_PROJECT_DIR: undefined }),
+      });
       assert.equal(r.error, undefined, `doctor did not terminate: ${r.error?.message}`);
       assert.equal(r.status, 1);
       assert.match(codexLine(r.stdout, "files"), /^FAIL .*missing.*canonkit-hook\.js/);
@@ -214,11 +232,15 @@ describe("doctor", () => {
       ["no hooks.json", (file) => rm(file), /does not exist/],
       ["a hooks.json that is not JSON", (file) => writeFile(file, "{ nope"), /not valid JSON/],
       ["no group running it", (file) => writeFile(file, JSON.stringify({ hooks: { PreToolUse: [] } })), /no PreToolUse group/],
-      ["the wrong matcher", async (file) => {
-        const data = JSON.parse(await read(file));
-        data.hooks.PreToolUse[0].matcher = "Bash";
-        await writeFile(file, JSON.stringify(data));
-      }, /matcher is "Bash", not Bash\|apply_patch/],
+      [
+        "the wrong matcher",
+        async (file) => {
+          const data = JSON.parse(await read(file));
+          data.hooks.PreToolUse[0].matcher = "Bash";
+          await writeFile(file, JSON.stringify(data));
+        },
+        /matcher is "Bash", not Bash\|apply_patch/,
+      ],
     ]) {
       test(`${name} FAILs the wiring row`, async () => {
         const { home, project } = await ready(`doctor-codex-${name.replace(/\W+/g, "-")}`);
@@ -346,7 +368,10 @@ describe("doctor", () => {
   test("under a nested config, names the project file whose additive lists also apply", async () => {
     const { home, project } = await ready("doctor-nested");
     await mkdir(path.join(project, ".claude"), { recursive: true });
-    await writeFile(path.join(project, ".claude", "canonkit.json"), JSON.stringify({ highRisk: { include: ["src/payments/**"] }, perfBudgets: ["ops/limits.yml"] }));
+    await writeFile(
+      path.join(project, ".claude", "canonkit.json"),
+      JSON.stringify({ highRisk: { include: ["src/payments/**"] }, perfBudgets: ["ops/limits.yml"] }),
+    );
     const demo = path.join(project, "examples", "demo");
     await mkdir(path.join(demo, ".claude"), { recursive: true });
     await writeFile(path.join(demo, ".claude", "canonkit.json"), "{}");
@@ -366,7 +391,6 @@ describe("doctor", () => {
   });
 });
 
-
 describe("dashboard", () => {
   const dash = (home) => path.join(home, ".claude", "canonkit-dashboard");
 
@@ -374,20 +398,35 @@ describe("dashboard", () => {
     const { home } = await scratch("dash-fresh");
     run(["install", "--no-reference"], { home });
     const dist = path.join(REPO, "dashboard", "dist");
-    const files = ["serve.js", "package.json", "execution-model.js", "activity.html", "THIRD_PARTY_NOTICES.md", "dist/index.html",
-      ...(await readdir(path.join(dist, "assets"))).map((file) => path.join("dist", "assets", file))];
+    const files = [
+      "serve.js",
+      "package.json",
+      "execution-model.js",
+      "activity.html",
+      "THIRD_PARTY_NOTICES.md",
+      "dist/index.html",
+      ...(await readdir(path.join(dist, "assets"))).map((file) => path.join("dist", "assets", file)),
+    ];
     for (const f of files) {
       assert.equal(await read(path.join(dash(home), f)), await read(path.join(REPO, "dashboard", f)), f);
     }
     assert.equal(existsSync(path.join(dash(home), "src")), false, "installed dashboard excludes frontend source");
     assert.equal(existsSync(path.join(dash(home), "node_modules")), false, "installed dashboard excludes build dependencies");
     const serve = path.join(dash(home), "serve.js");
-    const smoke = spawnSync(process.execPath, ["-e", `
+    const smoke = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `
       const path = require('node:path'), fs = require('node:fs');
       const dashboard = require(process.argv[1]);
       const html = fs.readFileSync(path.join(path.dirname(process.argv[1]), 'dist/index.html'), 'utf8');
       process.stdout.write(JSON.stringify({ server: typeof dashboard.server.listen, assets: /assets\\/index\\.js/.test(html) }));
-    `, serve], { encoding: "utf8" });
+    `,
+        serve,
+      ],
+      { encoding: "utf8" },
+    );
     assert.equal(smoke.status, 0, smoke.stderr);
     assert.deepEqual(JSON.parse(smoke.stdout), { server: "function", assets: true });
   });
@@ -403,7 +442,6 @@ describe("dashboard", () => {
     assert.equal(await read(path.join(dash(home), "dist", "index.html.local.bak")), edited);
   });
 });
-
 
 describe("specialists", () => {
   test("add copies the file and registers it in the project AGENTS.md", async () => {
@@ -421,9 +459,14 @@ describe("specialists", () => {
     // OpenCode reads .opencode/agents/<name>.md, generated as a subagent.
     assert.match(await read(path.join(project, ".opencode", "agents", "maya.md")), /^mode: subagent$/m);
     assert.ok(existsSync(path.join(project, ".opencode", "agents", "nova.md")));
-    assert.match(await read(path.join(project, ".github", "agents", "maya.agent.md")), /^---\n(?:# Generated by canonkit[^\n]*\n)?name: maya\ndescription: ".+"\n---\n/);
-    assert.equal(await read(path.join(project, ".github", "agents", "maya.agent.md")),
-      copilotAgent((await readAgents()).find((agent) => agent.name === "maya")));
+    assert.match(
+      await read(path.join(project, ".github", "agents", "maya.agent.md")),
+      /^---\n(?:# Generated by canonkit[^\n]*\n)?name: maya\ndescription: ".+"\n---\n/,
+    );
+    assert.equal(
+      await read(path.join(project, ".github", "agents", "maya.agent.md")),
+      copilotAgent((await readAgents()).find((agent) => agent.name === "maya")),
+    );
 
     const agentsMd = await read(path.join(project, "AGENTS.md"));
     assert.match(agentsMd, /\*\*maya\*\* \(veto\) — game design/);
@@ -454,7 +497,10 @@ describe("specialists", () => {
     assert.ok(existsSync(path.join(project, ".opencode", "agents", "maya.md")));
   });
 
-  for (const [label, eol] of [["LF", "\n"], ["CRLF", "\r\n"]]) {
+  for (const [label, eol] of [
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+  ]) {
     test(`re-running add with the same specialists leaves a ${label} AGENTS.md byte-identical`, async () => {
       const { home, project } = await scratch(`add-idempotent-${label}`);
       const target = path.join(project, "AGENTS.md");
@@ -523,7 +569,6 @@ describe("specialists", () => {
   });
 });
 
-
 /* -------------------------------------------------------------- block sync */
 
 describe("applyBlock", () => {
@@ -567,7 +612,6 @@ describe("applyBlock", () => {
   });
 });
 
-
 /* ---------------------------------------------------------- project blocks */
 
 describe("replaceProjectBlock", () => {
@@ -605,9 +649,15 @@ describe("replaceProjectBlock", () => {
   test("add then remove is a round trip whichever block came first", () => {
     const other = ["<!-- z:start -->", "<!-- z:end -->"];
     const body = (m) => (m === markers ? "# Y" : "# Z");
-    for (const [first, second] of [[markers, other], [other, markers]]) {
+    for (const [first, second] of [
+      [markers, other],
+      [other, markers],
+    ]) {
       const both = replaceProjectBlock(replaceProjectBlock("# p\n", first, body(first)).text, second, body(second)).text;
-      for (const [removed, kept] of [[first, second], [second, first]]) {
+      for (const [removed, kept] of [
+        [first, second],
+        [second, first],
+      ]) {
         const only = replaceProjectBlock("# p\n", kept, body(kept)).text;
         assert.equal(replaceProjectBlock(both, removed, null).text, only);
       }

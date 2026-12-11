@@ -104,6 +104,41 @@ once cleaned of the domain it grew up in; a new example that names a product or
 its flows is that drift coming back. Domain knowledge goes in a specialist,
 installed only where it applies, or in the project's own `AGENTS.md`.
 
+## On-demand role procedures
+
+`skills/orchestrate/roles/*.md` hold procedures that one core agent needs only for
+some tasks (`pipe-operations.md`, `perry-measurement.md`, `bob-screens.md`). They
+are not part of the always-loaded context: the agent body names the file and the
+task that triggers reading it, and the agent reads it then, from the
+`orchestrate` skill's folder (`~/.claude/skills/orchestrate/`,
+`~/.agents/skills/orchestrate/` or `~/.copilot/skills/orchestrate/`). If the file
+cannot be read, the agent says so in its report instead of working from memory.
+`install` copies them with the skill and `uninstall` removes them.
+
+`npm run validate` (`validate_role_procedures` in `scripts/validate-python.py`)
+fails when:
+
+- an agent cites `roles/<name>.md` and no such file ships;
+- a file in `roles/` ships and no agent cites it;
+- the citing agent is not `tier: core`, because a project-installed specialist
+  cannot rely on a user-level skill;
+- the citing agent lacks any of the three `~/<root>/skills/orchestrate/` paths
+  (`.claude`, `.agents`, `.copilot`).
+
+To add one: write the file, cite it from the core agent's body with the three
+paths, then run `npm run validate`.
+
+## Why these resident rules exist
+
+Some rules stay in `reference/agents-block.md` (always loaded) even though the
+`orchestrate` skill could hold them. The branch rule is the reason: on
+2026-10-30 a session created `feat/universal-layout` from `origin/main`, which
+set `origin/main` as the branch's upstream, and an ordinary push sent all of
+canonkit 2.1 to main with no PR. The session then blamed the user's branching
+habit, but branches the user creates did not have this problem. The rule is
+resident so that it applies without a skill load. After a git mishap, check the transcripts and the reflog
+for who caused it before giving advice.
+
 ## Validation
 
 ### 1. Run portable validation
@@ -123,6 +158,23 @@ that check as passed. Full validation also requires Bash and checks every
 `scripts/*.sh` file. CI must use `npm run validate:full`.
 Set `CANONKIT_PYTHON` or `CANONKIT_BASH` to select an explicit interpreter when
 automatic executable discovery is unsuitable.
+
+The `validate` scripts first run `npm run format:check`, `npm run lint` and
+`npm run typecheck`, so run `npm ci` once. `npm run format` applies Prettier to JS, TS, CSS and YAML;
+`.prettierignore` says what stays untouched. List a commit that only reformats in
+`.git-blame-ignore-revs`, by its hash on main: merge that pull request with a merge
+commit, or after a squash or rebase merge replace the listed hash with the new one.
+
+The lint covers unused code, undeclared names, import cycles and complexity.
+`eslint-suppressions.json` records the functions that were already over the
+complexity limit; `eslint.config.js` explains how that ratchet works. After
+simplifying one of them, run `npm run lint:prune`.
+
+The type check covers `bin/` through JSDoc, with no build step. Adoption is file
+by file: only a file that starts with `// @ts-check` reports errors, under the
+options in `tsconfig.json`. To add one, put the comment on top, run
+`npm run typecheck` and annotate until it passes. `@types/node` is pinned to the
+oldest Node major in `engines`.
 
 ### 2. Run validation in PowerShell
 
@@ -214,6 +266,49 @@ switch for it). The real ACLs are covered, with no stub, by
 `scripts/`, `test/`, `evals/` and `docs/` do not go into the npm package — the
 tarball carries `bin/`, `agents/`, `reference/`, `hooks/`, `dashboard/`, `skills/`,
 `stack-packs/`, `tools/`, the README and LICENSE. These checks belong to the clone.
+
+## Module map
+
+Test names are files in `test/`, without `.test.js`.
+
+`bin/`, from the bottom layer up. A module imports only from lower-numbered
+layers (JSDoc type imports aside), and no module imports `cli.js`
+(`test/bin-boundaries.test.js`; import cycles fail the lint).
+
+| Layer | Module | Owns | Tests |
+|---|---|---|---|
+| 0 | `paths.js` | package folders, hook file lists, block markers, harness home and settings paths | through the CLI: `e2e/cli-install`, `e2e/cli-hooks` |
+| 0 | `exec.js` | starting another program: safe `PATH` lookup, no shell, Windows binaries on WSL | `exec`, `e2e/cli-wsl-resolvers` |
+| 0 | `agent-access.js` | the `access:` levels of agent sources and their Claude Code restriction | `agent-access` |
+| 0 | `change-rows.js` | rendering current/recommended rows | `recommended-models` |
+| 0 | `recommended-models.js` | recommended model and effort per need level | `recommended-models` |
+| 0 | `claude-hooks.js` | recognizing and migrating canonkit's Claude Code hook entries | `claude-hooks` |
+| 0 | `doctor-report.js` | the short `doctor` report | `doctor-report` |
+| 0 | `install-report.js` | the grouped `install` summary | `install-report` |
+| 0 | `install-manifest.js` | install receipts, lock, backups, recovery and uninstall | `install-manifest`, `e2e/uninstall` |
+| 0 | `stack-packs.js` | the stack pack catalog and its project receipt | `e2e/stack-packs`, `eval` |
+| 1 | `security.js` | security settings: parsing, recommendation, ownership and undo, environment, assessment | `security`, `e2e/security-cli`, `e2e/git-ignore-sandbox-files` |
+| 2 | `managed-files.js` | safe reads, managed blocks, copies that keep a local edit | `e2e/cli-install`, `e2e/cli-doctor` |
+| 2 | `model-config.js` | the person's model choices and how they resolve | `model-config` |
+| 2 | `model-discovery.js` | asking each harness which models it offers | `model-discovery` |
+| 3 | `agents.js` | parsing `agents/*.md` and rendering them per harness | `agent-access`, `e2e/cli-install` |
+| 3 | `hook-wiring.js` | installing, wiring, unwiring and checking the runtime hooks | `e2e/cli-hooks`, `e2e/cli-doctor`, `e2e/uninstall` |
+| 3 | `sandbox-files.js` | sandbox placeholder files, `git-ignore-sandbox-files`, the safe `git` call | `e2e/git-ignore-sandbox-files`, `e2e/cli-tools` |
+| 3 | `models-command.js` | `models refresh`, `show`, `setup` and the model checks of `doctor` | `models-command` |
+| 4 | `tools.js` | `tool add` and `tool remove` over the `tools/` registry | `e2e/cli-tools`, `unsafe-write-root` |
+| 4 | `install-catalog.js` | the only destinations install may write and later remove | `e2e/uninstall`, `e2e/cli-install` |
+| 5 | `doctor.js` | the read-only `doctor` checks | `e2e/cli-doctor`, `e2e/security-cli` |
+| 6 | `cli.js` | argument parsing, the install flow and command dispatch | `e2e/cli-*`, `bin-boundaries` |
+
+`hooks/` is CommonJS (except the OpenCode plugin) and imports nothing from `bin/`:
+it is copied into each harness's folder and runs from there.
+
+| Module | Owns | Tests |
+|---|---|---|
+| `canonkit-hook.js` | the gates and the activity log; the Claude Code entry point | `canonkit-hook`, `hook-core`, `dashboard` |
+| `canonkit-codex.js` | the Codex adapter over that core | `hook-codex` |
+| `canonkit-opencode.js` | the OpenCode adapter over that core | `hook-opencode` |
+| `opencode-plugin.mjs` | the OpenCode plugin that loads the adapter | `hook-opencode` |
 
 ## Stack packs
 

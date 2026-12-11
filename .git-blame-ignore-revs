@@ -1,0 +1,7 @@
+# Mechanical commits that `git blame` should skip. GitHub reads this file by
+# itself; locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# A hash here must be the one on main: merge the pull request that adds it with
+# a merge commit, or after a squash or rebase merge replace it with the new hash.
+
+# style: format the repository with Prettier
+06465aa3ddb638208932f178adb71ae326f00514

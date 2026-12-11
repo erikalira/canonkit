@@ -1,25 +1,39 @@
+// @ts-check
 // A grouped, short rendering of `canonkit doctor`'s rows. Every row the checks
 // produce is still counted and every WARN/FAIL still shows by name; `--verbose`
 // prints the rows exactly as the checks wrote them.
 
 const WIDTH = 100;
 
+/** @typedef {{status: string, check: string, detail: string, more?: string[], scope?: string}} DoctorRow */
+
+/**
+ * @param {string} text
+ * @param {string} indent
+ */
 function wrap(text, indent, first = indent) {
   const words = text.split(" ");
   const lines = [];
   let line = first;
   for (const w of words) {
-    if (line.trim() && line.length + w.length + 1 > WIDTH) { lines.push(line); line = indent; }
+    if (line.trim() && line.length + w.length + 1 > WIDTH) {
+      lines.push(line);
+      line = indent;
+    }
     line += (line.endsWith(" ") || line === "" ? "" : " ") + w;
   }
   if (line.trim()) lines.push(line);
   return lines;
 }
 
-const mark = (s) => (s === "OK" ? "✓" : s === "FAIL" ? "✗" : "!");
-const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const mark = (/** @type {string} */ s) => (s === "OK" ? "✓" : s === "FAIL" ? "✗" : "!");
+const clip = (/** @type {string} */ s, /** @type {number} */ n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-/** The short word a security row boils down to: its status ("partial") or first clause. */
+/**
+ * The short word a security row boils down to: its status ("partial") or first clause.
+ *
+ * @param {string} detail
+ */
 function label(detail) {
   const head = detail.split(/[:;]/)[0].trim();
   return clip(head, 40);
@@ -28,7 +42,7 @@ function label(detail) {
 /**
  * General rows group by `scope`: "project" for what concerns the current
  * project, anything else (absent) for user-level files.
- * @param {{status: string, check: string, detail: string, more?: string[], scope?: "project"}[]} rows
+ * @param {DoctorRow[]} rows
  * @returns {{lines: string[], failed: number}}
  */
 export function renderDoctorReport(rows) {
@@ -39,10 +53,10 @@ export function renderDoctorReport(rows) {
   const out = ["canonkit doctor", ""];
 
   // A row without a scope is a user-level check; only "project" moves it.
-  const sections = [
+  const sections = /** @type {[string, DoctorRow[]][]} */ ([
     ["User level", general.filter((r) => r.scope !== "project")],
     ["This project", general.filter((r) => r.scope === "project")],
-  ].filter(([, list]) => list.length);
+  ]).filter(([, list]) => list.length);
   sections.forEach(([title, list], i) => {
     if (i) out.push("");
     out.push(`  ${title}`);
@@ -66,7 +80,10 @@ export function renderDoctorReport(rows) {
     let remediation = null;
     for (const r of security) {
       const [, group, ...rest] = r.check.split(" ");
-      if (group === "remediation") { remediation = r; continue; }
+      if (group === "remediation") {
+        remediation = r;
+        continue;
+      }
       const name = rest.join(" ");
       const item = group === "environment" ? r.detail.split(";")[0] : `${name || "policy"} ${label(r.detail)}`;
       if (!groups.has(group)) groups.set(group, []);
@@ -74,7 +91,15 @@ export function renderDoctorReport(rows) {
     }
     const w = Math.max(...[...groups.keys()].map((k) => k.length));
     for (const [group, items] of groups) out.push(...wrap(items.join(" · "), `      ${" ".repeat(w + 2)}`, `    ${group.padEnd(w)}  `));
-    if (remediation) out.push("", ...wrap("Fix what Claude Code supports: npx canonkit install --claude (run from the project). Stronger shell isolation needs WSL2 or a container.", "    ", "  → "));
+    if (remediation)
+      out.push(
+        "",
+        ...wrap(
+          "Fix what Claude Code supports: npx canonkit install --claude (run from the project). Stronger shell isolation needs WSL2 or a container.",
+          "    ",
+          "  → ",
+        ),
+      );
   }
 
   out.push("");

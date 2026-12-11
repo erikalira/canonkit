@@ -10,7 +10,7 @@
  *   - be in GATE_KINDS or RECORD_KINDS (hooks/canonkit-hook.js), and
  *   - be `enforce` in that block's adapter (routing -> claude, codex -> codex,
  *     opencode -> opencode). Adapters are discovered the way test/hook-core.test.js
- *     does: every .js file HOOK_FILES (bin/cli.js) ships, every *_GATE_MODES export.
+ *     does: every .js file HOOK_FILES (bin/paths.js) ships, every *_GATE_MODES export.
  * A block with `[ENFORCED]` items and no adapter fails. A non-Claude block with
  * `[ENFORCED]` items also needs a "Verified on" row in docs/hooks.md: a table row
  * whose first cell is `Verified on`, whose second cell is the harness name
@@ -26,7 +26,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { HOOK_FILES } from "../bin/cli.js";
+import { HOOK_FILES } from "../bin/paths.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(process.argv[2] ?? REPO);
@@ -68,12 +68,17 @@ function enforcedItems(text) {
 function hasVerifiedRow(harness) {
   const file = path.join(root, "docs", "hooks.md");
   if (!existsSync(file)) return false;
-  return readFileSync(file, "utf8").split(/\r?\n/).some((l) => {
-    if (!l.trim().startsWith("|")) return false;
-    const cells = l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-    return /^verified on$/i.test(cells[0]) && cells[1]?.toLowerCase() === harness
-      && cells.slice(2).some((c) => c !== "");
-  });
+  return readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .some((l) => {
+      if (!l.trim().startsWith("|")) return false;
+      const cells = l
+        .trim()
+        .replace(/^\||\|$/g, "")
+        .split("|")
+        .map((c) => c.trim());
+      return /^verified on$/i.test(cells[0]) && cells[1]?.toLowerCase() === harness && cells.slice(2).some((c) => c !== "");
+    });
 }
 
 const out = [];
@@ -94,13 +99,27 @@ for (const [file, harness] of BLOCKS) {
   for (const item of items) {
     const where = `${file}:${item.line}`;
     const m = /<!--\s*enforced-by:\s*([^>]*?)\s*-->\s*$/.exec(item.text);
-    if (!m) { fail(`${where}: [ENFORCED] item does not end with <!-- enforced-by: kind,... -->`); continue; }
-    const kinds = m[1].split(",").map((k) => k.trim()).filter(Boolean);
-    if (kinds.length === 0) { fail(`${where}: enforced-by names no kind`); continue; }
+    if (!m) {
+      fail(`${where}: [ENFORCED] item does not end with <!-- enforced-by: kind,... -->`);
+      continue;
+    }
+    const kinds = m[1]
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean);
+    if (kinds.length === 0) {
+      fail(`${where}: enforced-by names no kind`);
+      continue;
+    }
     let good = true;
     for (const kind of kinds) {
-      if (!known.has(kind)) { fail(`${where}: enforced-by names '${kind}', which is not in GATE_KINDS or RECORD_KINDS`); good = false; }
-      else if (modes && modes[kind] !== "enforce") { fail(`${where}: '${kind}' is '${modes[kind]}' in the ${harness} adapter, not 'enforce'`); good = false; }
+      if (!known.has(kind)) {
+        fail(`${where}: enforced-by names '${kind}', which is not in GATE_KINDS or RECORD_KINDS`);
+        good = false;
+      } else if (modes && modes[kind] !== "enforce") {
+        fail(`${where}: '${kind}' is '${modes[kind]}' in the ${harness} adapter, not 'enforce'`);
+        good = false;
+      }
     }
     if (good) checked++;
   }

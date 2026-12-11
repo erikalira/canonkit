@@ -29,7 +29,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseAgent } from "../bin/cli.js";
+import { parseAgent } from "../bin/agents.js";
 import { STACK_PACK_IDS, readStackPack, validateStackPacks } from "../bin/stack-packs.js";
 import { TEAM, parseRun, removeTempDir, runClaude, writeFixture } from "./eval-routing.mjs";
 
@@ -159,7 +159,12 @@ function main() {
   const data = validateQualityCases(JSON.parse(readFileSync(CASES, "utf8")));
   validateStackPacks(REPO, data.cases);
   // --only takes one id or a comma-separated list; an unknown id is an error, not a skip.
-  const only = opts.only ? opts.only.split(",").map((s) => s.trim()).filter(Boolean) : null;
+  const only = opts.only
+    ? opts.only
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : null;
   if (only && !only.length) throw new Error("--only needs at least one case id");
   const unknown = (only ?? []).filter((id) => !data.cases.some((c) => c.id === id));
   if (unknown.length) throw new Error(`no case named ${unknown.join(", ")}`);
@@ -176,8 +181,18 @@ function main() {
   }
 
   const saved = opts.rescore
-    ? new Map(cases.map((c) => [c.id, readdirSync(opts.rescore).filter((f) => new RegExp(`^${c.id}-\\d+\\.jsonl$`).test(f)).sort()
-      .map((f) => { const s = readFileSync(path.join(opts.rescore, f), "utf8"); return { ...parseRun(s), report: report(s) }; })]))
+    ? new Map(
+        cases.map((c) => [
+          c.id,
+          readdirSync(opts.rescore)
+            .filter((f) => new RegExp(`^${c.id}-\\d+\\.jsonl$`).test(f))
+            .sort()
+            .map((f) => {
+              const s = readFileSync(path.join(opts.rescore, f), "utf8");
+              return { ...parseRun(s), report: report(s) };
+            }),
+        ]),
+      )
     : null;
 
   const failed = [];
@@ -205,7 +220,9 @@ function main() {
     judged++;
     if (passes < Math.ceil(valid * (2 / 3))) failed.push(`${c.id} (${passes}/${valid})`);
   }
-  const variants = Object.entries(opts.variants).map(([a, f]) => `${a}=${path.basename(f)}`).join(", ");
+  const variants = Object.entries(opts.variants)
+    .map(([a, f]) => `${a}=${path.basename(f)}`)
+    .join(", ");
   console.log(`\n${judged - failed.length}/${judged} cases held (each needs 2/3 of its answered runs); bodies: checkout${variants ? ` + ${variants}` : ""}.`);
   for (const [a, ls] of size) console.log(`  ${a}: avg report ${(ls.reduce((s, x) => s + x, 0) / ls.length).toFixed(1)} lines over ${ls.length} run(s)`);
   if (failed.length) console.log(`Did not hold: ${failed.join(", ")}`);

@@ -85,7 +85,9 @@ test("a .gitattributes lstat error becomes a clean preflight refusal", () => {
   const result = gitHooksPreflight(p, {
     withGitHooks: true,
     git: () => (args) => ({ status: 0, stdout: args[0] === "rev-parse" ? `${p}\n` : "", stderr: "" }),
-    lstat: () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); },
+    lstat: () => {
+      throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+    },
   });
   assert.equal(result.ok, false);
   assert.match(result.message, /\.gitattributes could not be inspected \(EACCES\); nothing was run\./);

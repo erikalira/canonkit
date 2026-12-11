@@ -1,0 +1,21 @@
+// Type checking for the CLI, with no build step. Adoption is file by file: only
+// a file that starts with `// @ts-check` reports errors, under `strict`. Do not
+// turn `checkJs` on until every file in `include` carries the comment.
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    // Part of `strict` left for later: a catch variable stays `any`, because
+    // narrowing every `err.code` read would change code, not only comments.
+    "useUnknownInCatchVariables": false,
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["bin/**/*.js"]
+}

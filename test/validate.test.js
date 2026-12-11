@@ -9,12 +9,13 @@ import os from "node:os";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VALIDATOR = path.join(REPO, "scripts", "validate.mjs");
 const { checkBashScript } = await import(new URL("../scripts/validate.mjs", import.meta.url));
-const run = (args, env = process.env) => spawnSync(process.execPath, [VALIDATOR, ...args], {
-  cwd: REPO,
-  env,
-  encoding: "utf8",
-  timeout: 60000,
-});
+const run = (args, env = process.env) =>
+  spawnSync(process.execPath, [VALIDATOR, ...args], {
+    cwd: REPO,
+    env,
+    encoding: "utf8",
+    timeout: 60000,
+  });
 
 test("portable validation runs without Bash and reports partial coverage", () => {
   const result = run(["--portable", "--quiet"], { ...process.env, CANONKIT_BASH: "not-a-bash-interpreter" });
@@ -70,7 +71,10 @@ test("frontmatter validation requires a need level and rejects a vendor model la
       mkdirSync(path.join(root, "agents"));
       writeFileSync(path.join(root, "agents", "zed.md"), `---\nname: zed\ndescription: ${description}\ntier: core\n${front}---\n\nbody\n`);
       const messages = [];
-      validateFrontmatter({ heading() {}, pass: (m) => messages.push(["pass", m]), warn: (m) => messages.push(["warn", m]), fail: (m) => messages.push(["fail", m]) }, root);
+      validateFrontmatter(
+        { heading() {}, pass: (m) => messages.push(["pass", m]), warn: (m) => messages.push(["warn", m]), fail: (m) => messages.push(["fail", m]) },
+        root,
+      );
       return messages;
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -128,15 +132,26 @@ test("the README recommended security settings match the installer, and a hand e
   ];
   for (const broad of ['"~"', '"~/"', '"/home/user"', '"/"', '"~/.local/bin/../.."']) {
     const problems = await readmeSecurityProblems(readme.replace('"~/.local/share/pipx"', broad));
-    assert.ok(problems.some((problem) => /broad or not a ~\/ subfolder/.test(problem)), `${broad}\n${problems.join("\n")}`);
+    assert.ok(
+      problems.some((problem) => /broad or not a ~\/ subfolder/.test(problem)),
+      `${broad}\n${problems.join("\n")}`,
+    );
   }
   for (const [from, to, expected] of edits) {
     assert.ok(readme.includes(from), from);
     const problems = await readmeSecurityProblems(readme.replace(from, to));
-    assert.ok(problems.some((problem) => expected.test(problem)), `${from}\n${problems.join("\n")}`);
+    assert.ok(
+      problems.some((problem) => expected.test(problem)),
+      `${from}\n${problems.join("\n")}`,
+    );
   }
-  const rows = readme.split("\n").filter((line) => line.startsWith("| `sandbox.enabled`")).join("\n");
+  const rows = readme
+    .split("\n")
+    .filter((line) => line.startsWith("| `sandbox.enabled`"))
+    .join("\n");
   assert.ok((await readmeSecurityProblems(readme.replace(rows, ""))).some((problem) => /no row for sandbox\.enabled/.test(problem)));
-  assert.ok((await readmeSecurityProblems(readme.replace(rows, `${rows}\n| \`sandbox.extra\` | user | something |`))).some((problem) => /sandbox\.extra/.test(problem)));
+  assert.ok(
+    (await readmeSecurityProblems(readme.replace(rows, `${rows}\n| \`sandbox.extra\` | user | something |`))).some((problem) => /sandbox\.extra/.test(problem)),
+  );
   assert.ok((await readmeSecurityProblems("# no section")).some((problem) => /has no/.test(problem)));
 });

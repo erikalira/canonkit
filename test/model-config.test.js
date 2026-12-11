@@ -43,7 +43,11 @@ describe("choices files", () => {
     const dir = await tempDir();
     try {
       const file = path.join(dir, ".canonkit", "models.json");
-      const original = { version: 1, note: "kept", harnesses: { claude: { levels: { deep: { model: "opus", effort: "high", future: 1 } } }, codex: { roleFiles: true } } };
+      const original = {
+        version: 1,
+        note: "kept",
+        harnesses: { claude: { levels: { deep: { model: "opus", effort: "high", future: 1 } } }, codex: { roleFiles: true } },
+      };
       await writeChoices(file, original);
       const loaded = await readChoices(file);
       assert.deepEqual(loaded, original);

@@ -23,7 +23,11 @@ $acl = Get-Acl -LiteralPath $env:ACL_PATH
 $rules = @($acl.Access | ForEach-Object { @{ sid = $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value; type = [string]$_.AccessControlType; full = (($_.FileSystemRights -band 2032127) -eq 2032127) } })
 $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 @{ protected = $acl.AreAccessRulesProtected; rules = $rules; me = $me } | ConvertTo-Json -Compress -Depth 4`;
-  const r = spawnSync(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", windowsHide: true, env: { ...process.env, ACL_PATH: file } });
+  const r = spawnSync(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", script], {
+    encoding: "utf8",
+    windowsHide: true,
+    env: { ...process.env, ACL_PATH: file },
+  });
   assert.equal(r.status, 0, r.stderr);
   const parsed = JSON.parse(r.stdout);
   const rules = [].concat(parsed.rules);
@@ -73,7 +77,10 @@ const win32Only = { skip: process.platform !== "win32" };
 test("install, reinstall and uninstall keep the state directory and backups private to the user, SYSTEM and Administrators", win32Only, async () => {
   const { home, project, state, env } = await fixture();
   try {
-    for (const args of [["install", "--claude", "--no-reference"], ["install", "--claude", "--no-reference"]]) {
+    for (const args of [
+      ["install", "--claude", "--no-reference"],
+      ["install", "--claude", "--no-reference"],
+    ]) {
       const r = runCli(args, { home, cwd: project, env, realAcl: true });
       assert.equal(r.status, 0, r.out);
       assertPrivate(state, "state directory");
@@ -100,7 +107,10 @@ test("an install takes over a pre-existing state directory that grants other acc
   try {
     for (const dir of [state, path.join(state, "backups")]) {
       mkdirSync(dir, { recursive: true });
-      const r = spawnSync(path.join(SYSTEM, "icacls.exe"), [dir, "/grant", "*S-1-5-32-545:(OI)(CI)R", "/grant", "*S-1-1-0:(OI)(CI)R"], { encoding: "utf8", windowsHide: true });
+      const r = spawnSync(path.join(SYSTEM, "icacls.exe"), [dir, "/grant", "*S-1-5-32-545:(OI)(CI)R", "/grant", "*S-1-1-0:(OI)(CI)R"], {
+        encoding: "utf8",
+        windowsHide: true,
+      });
       assert.equal(r.status, 0, r.stdout + r.stderr);
       assert.ok(accessOf(dir).sids.includes("S-1-5-32-545"), "the seeded grant is in place before the install");
     }

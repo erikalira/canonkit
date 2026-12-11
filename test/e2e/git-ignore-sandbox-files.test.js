@@ -31,14 +31,26 @@ const homeFor = (cwd) => [...HOMES].find((h) => cwd.startsWith(path.dirname(h) +
 const git = (cwd, ...args) => {
   const env = isolatedEnv(homeFor(cwd), { PATH });
   for (const k of Object.keys(env)) if (k.toUpperCase().startsWith("GIT_")) delete env[k];
-  const r = spawnSync("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always", ...args], { cwd, encoding: "utf8", env });
+  const r = spawnSync(
+    "git",
+    ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always", ...args],
+    { cwd, encoding: "utf8", env },
+  );
   assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
   return r.stdout;
 };
 const sbx = (args, { home, cwd, env = {} }) => runIn(["git-ignore-sandbox-files", ...args], { home, cwd, env: { PATH, ...env } });
 const excludeOf = (project) => path.join(project, ".git", "info", "exclude");
-const empty = async (project, ...names) => { for (const n of names) { await mkdir(path.dirname(path.join(project, n)), { recursive: true }); await writeFile(path.join(project, n), ""); } };
-const block = (text) => { const m = new RegExp(`${BEGIN}[\\s\\S]*?${END}`).exec(text.replace(/\r\n/g, "\n")); return m ? m[0] : null; };
+const empty = async (project, ...names) => {
+  for (const n of names) {
+    await mkdir(path.dirname(path.join(project, n)), { recursive: true });
+    await writeFile(path.join(project, n), "");
+  }
+};
+const block = (text) => {
+  const m = new RegExp(`${BEGIN}[\\s\\S]*?${END}`).exec(text.replace(/\r\n/g, "\n"));
+  return m ? m[0] : null;
+};
 const patterns = (text) => (block(text) ?? "").split("\n").filter((l) => l && !l.startsWith("#"));
 const status = (project) => git(project, "status", "--porcelain", "-uall").split("\n").filter(Boolean);
 
@@ -212,7 +224,10 @@ describe("git-ignore-sandbox-files: the exclude file", () => {
     const r = sbx([], { home, cwd: project });
     assert.equal(r.status, 0, r.out);
     const after = await snapshot(path.join(project, ".git"));
-    assert.deepEqual(Object.keys(after).filter((k) => !(k in gitDirBefore)), ["info/exclude"]);
+    assert.deepEqual(
+      Object.keys(after).filter((k) => !(k in gitDirBefore)),
+      ["info/exclude"],
+    );
     for (const k of Object.keys(gitDirBefore)) assert.equal(after[k], gitDirBefore[k], k);
     assert.equal(existsSync(path.join(project, ".gitignore")), false);
   });
@@ -355,7 +370,10 @@ describe("doctor and the placeholders", () => {
     await writeFile(path.join(project, ".mcp.json"), "{}");
     const r = doctor(project, home);
     assert.equal(rows(r.out).length, 1, r.out);
-    assert.match(rows(r.out)[0], /^WARN .*but now have content or are no longer an empty file: \.mcp\.json; re-run canonkit git-ignore-sandbox-files .*--remove/);
+    assert.match(
+      rows(r.out)[0],
+      /^WARN .*but now have content or are no longer an empty file: \.mcp\.json; re-run canonkit git-ignore-sandbox-files .*--remove/,
+    );
     assert.doesNotMatch(rows(r.out)[0], /zshrc/);
   });
 
@@ -387,7 +405,14 @@ describe("the sandbox's /dev/null placeholder (character device 1:3), read-only 
 
   test("the predicate accepts exactly 1:3 on linux", () => {
     assert.equal(isNullDeviceStat(dev(1, 3), "linux"), true);
-    for (const [maj, min] of [[1, 5], [1, 2], [2, 3], [4, 3], [0, 0]]) assert.equal(isNullDeviceStat(dev(maj, min), "linux"), false, `${maj}:${min}`);
+    for (const [maj, min] of [
+      [1, 5],
+      [1, 2],
+      [2, 3],
+      [4, 3],
+      [0, 0],
+    ])
+      assert.equal(isNullDeviceStat(dev(maj, min), "linux"), false, `${maj}:${min}`);
     // exact rdev: high bits of a wider dev_t must not alias 1:3
     assert.equal(isNullDeviceStat({ rdev: 259 + 2 ** 20, isCharacterDevice: () => true }, "linux"), false);
     assert.equal(isNullDeviceStat(dev(1, 3, "other"), "linux"), false);
@@ -401,9 +426,24 @@ describe("the sandbox's /dev/null placeholder (character device 1:3), read-only 
     assert.equal(await isSandboxNullPlaceholder(f, fake(dev(1, 3))), true);
     assert.equal(await isSandboxNullPlaceholder(f, fake(dev(1, 5))), false);
     assert.equal(await isSandboxNullPlaceholder(f, fake(dev(1, 3, "other"))), false);
-    assert.equal(await isSandboxNullPlaceholder(f, { lstat: async () => { throw Object.assign(new Error("x"), { code: "ENOENT" }); }, platform: "linux" }), false);
+    assert.equal(
+      await isSandboxNullPlaceholder(f, {
+        lstat: async () => {
+          throw Object.assign(new Error("x"), { code: "ENOENT" });
+        },
+        platform: "linux",
+      }),
+      false,
+    );
     assert.equal(await isSandboxNullPlaceholder(f, { ...fake(dev(1, 3)), platform: "darwin" }), false);
-    await assert.rejects(isSandboxNullPlaceholder(f, { lstat: async () => { throw Object.assign(new Error("x"), { code: "EACCES" }); }, platform: "linux" }));
+    await assert.rejects(
+      isSandboxNullPlaceholder(f, {
+        lstat: async () => {
+          throw Object.assign(new Error("x"), { code: "EACCES" });
+        },
+        platform: "linux",
+      }),
+    );
   });
 
   test("a real 0-byte file or a symlink is not a placeholder by this check", async () => {
@@ -431,8 +471,13 @@ describe("the sandbox's /dev/null placeholder (character device 1:3), read-only 
   });
 
   // A FIFO read with readFileSync blocks forever; the child gets a timeout so a regression fails instead of hanging the suite.
-  const doctorTimed = (project, home) => spawnSync(process.execPath, [CLI, "doctor"], { cwd: project, encoding: "utf8", timeout: 30000, killSignal: "SIGKILL", env: isolatedEnv(home, { PATH }) });
-  for (const [n, [label, where]] of [["project .claude/settings.local.json", (p) => path.join(p, ".claude", "settings.local.json")], ["~/.claude/settings.json", (p, h) => path.join(h, ".claude", "settings.json")], ["~/.claude/agents/bob.md", (p, h) => path.join(h, ".claude", "agents", "bob.md")]].entries()) {
+  const doctorTimed = (project, home) =>
+    spawnSync(process.execPath, [CLI, "doctor"], { cwd: project, encoding: "utf8", timeout: 30000, killSignal: "SIGKILL", env: isolatedEnv(home, { PATH }) });
+  for (const [n, [label, where]] of [
+    ["project .claude/settings.local.json", (p) => path.join(p, ".claude", "settings.local.json")],
+    ["~/.claude/settings.json", (p, h) => path.join(h, ".claude", "settings.json")],
+    ["~/.claude/agents/bob.md", (p, h) => path.join(h, ".claude", "agents", "bob.md")],
+  ].entries()) {
     test(`a FIFO at ${label} does not hang doctor`, { skip: !POSIX, timeout: 60000 }, async (t) => {
       const { home, project } = await repo(`si-fifo-${n}`);
       const fifo = where(project, home);
@@ -450,10 +495,14 @@ describe("the sandbox's /dev/null placeholder (character device 1:3), read-only 
     process.env.Git_Work_Tree = "/leaked/decoy";
     try {
       const env = isolatedEnv("/tmp/h", {});
-      assert.deepEqual(Object.keys(env).filter((k) => k.toUpperCase().startsWith("GIT_")), []);
+      assert.deepEqual(
+        Object.keys(env).filter((k) => k.toUpperCase().startsWith("GIT_")),
+        [],
+      );
       assert.equal(isolatedEnv("/tmp/h", { GIT_DIR: "/explicit" }).GIT_DIR, "/explicit");
     } finally {
-      delete process.env.GIT_DIR; delete process.env.Git_Work_Tree;
+      delete process.env.GIT_DIR;
+      delete process.env.Git_Work_Tree;
       for (const [k, v] of saved) process.env[k] = v;
     }
   });
@@ -509,13 +558,31 @@ describe("inside the sandbox (placeholders are /dev/null devices)", () => {
   const reg = { rdev: 0, isCharacterDevice: () => false, isFile: () => true, size: 0 };
 
   test("anyNullPlaceholder: any 1:3 candidate trips it; absent, regular or non-linux do not", async () => {
-    const only = (hit) => async (f) => { if (f === hit) return dev; throw Object.assign(new Error("x"), { code: "ENOENT" }); };
+    const only = (hit) => async (f) => {
+      if (f === hit) return dev;
+      throw Object.assign(new Error("x"), { code: "ENOENT" });
+    };
     assert.equal(await anyNullPlaceholder(["a", "b"], { lstat: only("b"), platform: "linux" }), true);
     assert.equal(await anyNullPlaceholder(["a", "b"], { lstat: only("z"), platform: "linux" }), false);
     assert.equal(await anyNullPlaceholder(["a"], { lstat: async () => reg, platform: "linux" }), false);
     assert.equal(await anyNullPlaceholder(["a"], { lstat: async () => dev, platform: "darwin" }), false);
-    assert.equal(await anyNullPlaceholder(["a"], { lstat: async () => { throw Object.assign(new Error("x"), { code: "ENOTDIR" }); }, platform: "linux" }), false);
-    await assert.rejects(anyNullPlaceholder(["a"], { lstat: async () => { throw Object.assign(new Error("x"), { code: "EACCES" }); }, platform: "linux" }));
+    assert.equal(
+      await anyNullPlaceholder(["a"], {
+        lstat: async () => {
+          throw Object.assign(new Error("x"), { code: "ENOTDIR" });
+        },
+        platform: "linux",
+      }),
+      false,
+    );
+    await assert.rejects(
+      anyNullPlaceholder(["a"], {
+        lstat: async () => {
+          throw Object.assign(new Error("x"), { code: "EACCES" });
+        },
+        platform: "linux",
+      }),
+    );
   });
 
   test("directoryBlocker: device, then 0-byte file, else null (ambiguous goes to the empty-file message)", () => {
@@ -541,8 +608,23 @@ describe("inside the sandbox (placeholders are /dev/null devices)", () => {
 // unprivileged user namespaces; skipped where bwrap cannot run.
 const BWRAP = POSIX && process.platform === "linux" && spawnSync("bwrap", ["--dev-bind", "/", "/", "true"]).status === 0;
 describe("inside a real /dev/null bind (bwrap)", { skip: !BWRAP }, () => {
-  const inside = (project, home, args) => spawnSync("bwrap", ["--dev-bind", "/", "/", "--dev-bind", "/dev/null", path.join(project, ".mcp.json"), process.execPath, path.resolve("bin/cli.js"), "git-ignore-sandbox-files", ...args],
-    { cwd: project, encoding: "utf8", env: isolatedEnv(home, { PATH, CLAUDE_PROJECT_DIR: undefined }) });
+  const inside = (project, home, args) =>
+    spawnSync(
+      "bwrap",
+      [
+        "--dev-bind",
+        "/",
+        "/",
+        "--dev-bind",
+        "/dev/null",
+        path.join(project, ".mcp.json"),
+        process.execPath,
+        path.resolve("bin/cli.js"),
+        "git-ignore-sandbox-files",
+        ...args,
+      ],
+      { cwd: project, encoding: "utf8", env: isolatedEnv(home, { PATH, CLAUDE_PROJECT_DIR: undefined }) },
+    );
 
   test("add/reconcile changes nothing and keeps the block, also under --dry-run; --remove still works", async () => {
     const { home, project } = await repo("si-bwrap");
@@ -552,7 +634,10 @@ describe("inside a real /dev/null bind (bwrap)", { skip: !BWRAP }, () => {
     for (const args of [[], ["--dry-run"]]) {
       const r = inside(project, home, args);
       assert.equal(r.status, 0, r.stderr);
-      assert.match(r.stderr, /^Inside the Claude Code sandbox, git-ignore-sandbox-files changed nothing and left any existing block as it is\. Run it from your own terminal; --remove still works here\.\n$/);
+      assert.match(
+        r.stderr,
+        /^Inside the Claude Code sandbox, git-ignore-sandbox-files changed nothing and left any existing block as it is\. Run it from your own terminal; --remove still works here\.\n$/,
+      );
       assert.doesNotMatch(r.stdout, /Would write|Would remove|Wrote|Removed/);
       assert.equal(await readFile(excludeOf(project), "utf8"), before);
     }
@@ -566,9 +651,15 @@ describe("inside a real /dev/null bind (bwrap)", { skip: !BWRAP }, () => {
 // report chosen paths as the 1:3 device (never loaded by bin/, only via runCli).
 const FAKE_NULLDEV = fileURLToPath(new URL("../support/fake-null-device.mjs", import.meta.url));
 describe("guard wiring with a faked /dev/null device (preload)", { skip: process.platform !== "linux" && "faked device is Linux-only" }, () => {
-  const C1 = /^Inside the Claude Code sandbox, git-ignore-sandbox-files changed nothing and left any existing block as it is\. Run it from your own terminal; --remove still works here\.\n$/;
-  const faked = (project, args, ...names) => runCli(args, { home: homeFor(project), cwd: project, preload: [FAKE_NULLDEV],
-    env: { PATH, CLAUDE_PROJECT_DIR: undefined, CANONKIT_TEST_NULLDEV: names.map((n) => path.join(realpathSync(project), ...n.split("/"))).join(",") } });
+  const C1 =
+    /^Inside the Claude Code sandbox, git-ignore-sandbox-files changed nothing and left any existing block as it is\. Run it from your own terminal; --remove still works here\.\n$/;
+  const faked = (project, args, ...names) =>
+    runCli(args, {
+      home: homeFor(project),
+      cwd: project,
+      preload: [FAKE_NULLDEV],
+      env: { PATH, CLAUDE_PROJECT_DIR: undefined, CANONKIT_TEST_NULLDEV: names.map((n) => path.join(realpathSync(project), ...n.split("/"))).join(",") },
+    });
 
   test("git-ignore-sandbox-files add/reconcile prints the sandbox message, writes nothing, keeps the block; --remove still removes it", async () => {
     const { home, project } = await repo("si-fakedev");
@@ -594,7 +685,10 @@ describe("guard wiring with a faked /dev/null device (preload)", { skip: process
     assert.equal(sbx([], { home: homeFor(project), cwd: project }).status, 0);
     assert.notEqual(block(await readFile(excludeOf(project), "utf8")), null);
     const r = faked(project, ["doctor"], ".mcp.json");
-    assert.deepEqual(r.out.split("\n").filter((l) => /sandbox placeholders/.test(l)), []);
+    assert.deepEqual(
+      r.out.split("\n").filter((l) => /sandbox placeholders/.test(l)),
+      [],
+    );
   });
 
   test("add with .claude/agents shown as the device stops with the write-protected message and writes nothing", async () => {
@@ -610,9 +704,26 @@ describe("guard wiring with a faked /dev/null device (preload)", { skip: process
 });
 
 const CATALOG = [
-  [".bash_profile"], [".bashrc"], [".gitconfig"], [".gitmodules"], [".idea", true], [".mcp.json"], [".profile"], [".ripgreprc"], [".zprofile"], [".zshrc"],
-  [".claude/agents", true], [".claude/commands", true], [".claude/hooks", true], [".claude/launch.json"], [".claude/loop.md"], [".claude/output-styles", true],
-  [".claude/routines", true], [".claude/scheduled_tasks.json"], [".claude/settings.local.json"], [".claude/workflows", true],
+  [".bash_profile"],
+  [".bashrc"],
+  [".gitconfig"],
+  [".gitmodules"],
+  [".idea", true],
+  [".mcp.json"],
+  [".profile"],
+  [".ripgreprc"],
+  [".zprofile"],
+  [".zshrc"],
+  [".claude/agents", true],
+  [".claude/commands", true],
+  [".claude/hooks", true],
+  [".claude/launch.json"],
+  [".claude/loop.md"],
+  [".claude/output-styles", true],
+  [".claude/routines", true],
+  [".claude/scheduled_tasks.json"],
+  [".claude/settings.local.json"],
+  [".claude/workflows", true],
 ];
 
 describe("git-ignore-sandbox-files: the catalog and its accepted limits", () => {
@@ -622,7 +733,10 @@ describe("git-ignore-sandbox-files: the catalog and its accepted limits", () => 
     const r = sbx([], { home, cwd: project });
     assert.equal(r.status, 0, r.out);
     assert.equal(CATALOG.length, 20);
-    assert.deepEqual(patterns(await readFile(excludeOf(project), "utf8")), CATALOG.flatMap(([n, dir]) => (dir ? [`/${n}`, `!/${n}/`] : [`/${n}`])));
+    assert.deepEqual(
+      patterns(await readFile(excludeOf(project), "utf8")),
+      CATALOG.flatMap(([n, dir]) => (dir ? [`/${n}`, `!/${n}/`] : [`/${n}`])),
+    );
   });
 
   test("ACCEPTED: a user glob such as .claude/* does not count as addressing a name, so the pair is added and a real .claude/agents/x.md shows in git status", async () => {
@@ -653,14 +767,18 @@ describe("git-ignore-sandbox-files: what it never touches", () => {
   test("writes no settings key or other file, in the project (outside .git) or in HOME", async () => {
     const { home, project } = await repo("si-nofiles");
     await empty(project, ".mcp.json", ".claude/settings.local.json");
-    const outsideGit = async () => Object.fromEntries(Object.entries(await snapshot(project)).filter(([k]) => k !== ".git" && !k.startsWith(".git" + path.sep)));
+    const outsideGit = async () =>
+      Object.fromEntries(Object.entries(await snapshot(project)).filter(([k]) => k !== ".git" && !k.startsWith(".git" + path.sep)));
     const [p0, h0] = [await outsideGit(), await snapshot(home)];
     for (const args of [[], ["--dry-run"], ["--remove"]]) assert.equal(sbx(args, { home, cwd: project }).status, 0);
     assert.deepEqual(await outsideGit(), p0);
     assert.deepEqual(await snapshot(home), h0);
   });
 
-  for (const names of [{ GIT_DIR: "GIT_DIR", GIT_WORK_TREE: "GIT_WORK_TREE" }, { GIT_DIR: "Git_Dir", GIT_WORK_TREE: "Git_Work_Tree" }]) {
+  for (const names of [
+    { GIT_DIR: "GIT_DIR", GIT_WORK_TREE: "GIT_WORK_TREE" },
+    { GIT_DIR: "Git_Dir", GIT_WORK_TREE: "Git_Work_Tree" },
+  ]) {
     test(`GIT_DIR / GIT_WORK_TREE (${names.GIT_DIR}) pointing at a decoy repository: only the cwd repository's exclude is written`, async () => {
       const fixtureName = names.GIT_DIR === "GIT_DIR" ? "si-decoy-canonical-case" : "si-decoy-mixed-case";
       const { root, home, project } = await repo(fixtureName);

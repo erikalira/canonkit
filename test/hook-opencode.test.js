@@ -80,8 +80,18 @@ function fakeCtx(location = { directory: PROJ }) {
   const registered = [];
   const ctx = {
     location,
-    tool: { hook: async (name, callback) => { registered.push([name, callback]); return { dispose() {} }; } },
-    shell: { hook: async (name, callback) => { registered.push([`shell.${name}`, callback]); return { dispose() {} }; } },
+    tool: {
+      hook: async (name, callback) => {
+        registered.push([name, callback]);
+        return { dispose() {} };
+      },
+    },
+    shell: {
+      hook: async (name, callback) => {
+        registered.push([`shell.${name}`, callback]);
+        return { dispose() {} };
+      },
+    },
   };
   return { ctx, registered };
 }
@@ -90,7 +100,10 @@ function fakeCtx(location = { directory: PROJ }) {
 async function withStderr(fn) {
   const real = process.stderr.write;
   let err = "";
-  process.stderr.write = (chunk) => { err += String(chunk); return true; };
+  process.stderr.write = (chunk) => {
+    err += String(chunk);
+    return true;
+  };
   try {
     return [await fn(), err];
   } finally {
@@ -114,11 +127,17 @@ const call = (event, hook) => {
   try {
     if (!hook && (event?.tool === "shell" || event?.tool === "bash")) {
       let input = event.input;
-      try { if (typeof input === "string") input = JSON.parse(input); } catch (_) { input = null; }
+      try {
+        if (typeof input === "string") input = JSON.parse(input);
+      } catch (_) {
+        input = null;
+      }
       SHELL_HOOK({ command: input?.command, cwd: PROJ, shell: process.platform === "win32" ? "powershell.exe" : "/bin/bash" });
     } else (hook ?? HOOK)(event);
     return null;
-  } catch (e) { return e; }
+  } catch (e) {
+    return e;
+  }
 };
 const denied = (event, kindWord) => {
   const e = call(event);
@@ -128,7 +147,7 @@ const denied = (event, kindWord) => {
 const passes = (event) => assert.equal(call(event), null);
 
 describe("opencode plugin: the installed layout", () => {
-  test("canonkit/ holds exactly HOOK_FILES.opencode, under a \"type\": \"module\" parent", () => {
+  test('canonkit/ holds exactly HOOK_FILES.opencode, under a "type": "module" parent', () => {
     assert.deepEqual(fs.readdirSync(path.join(INSTALL, "canonkit")).sort(), [...HOOK_FILES.opencode].sort());
     assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).type, "module");
     assert.equal(JSON.parse(fs.readFileSync(path.join(INSTALL, "canonkit", "package.json"), "utf8")).type, "commonjs");
@@ -151,7 +170,10 @@ describe("opencode plugin: the installed layout", () => {
   test("setup registers separate file and resolved-shell hooks", async () => {
     const { ctx, registered } = fakeCtx();
     const [, err] = await withStderr(async () => (await importPlugin()).default.setup(ctx));
-    assert.deepEqual(registered.map(([name]) => name), ["execute.before", "shell.create.before"]);
+    assert.deepEqual(
+      registered.map(([name]) => name),
+      ["execute.before", "shell.create.before"],
+    );
     assert.equal(err, "");
   });
 
@@ -182,12 +204,18 @@ describe("opencode plugin: the installed layout", () => {
     assert.match(err, /cannot load/);
   });
 
-  for (const [domain, coverage, retained] of [["tool", "file", "shell.create.before"], ["shell", "shell", "execute.before"]]) {
+  for (const [domain, coverage, retained] of [
+    ["tool", "file", "shell.create.before"],
+    ["shell", "shell", "execute.before"],
+  ]) {
     test(`a missing ${domain} domain leaves the other gate registered`, async () => {
       const { ctx, registered } = fakeCtx();
       delete ctx[domain];
       const [, err] = await withStderr(async () => (await importPlugin()).default.setup(ctx));
-      assert.deepEqual(registered.map(([name]) => name), [retained]);
+      assert.deepEqual(
+        registered.map(([name]) => name),
+        [retained],
+      );
       assert.match(err, new RegExp(`OpenCode ${coverage} gates are off`));
       assert.equal(err.trim().split("\n").length, 1);
     });
@@ -229,11 +257,19 @@ describe("opencode plugin: file and shell gates", () => {
   });
 
   test("patch: the secret in the second file of three throws", () => {
-    denied(patch(
-      "*** Add File: src/a.ts", "+export const a = 1;",
-      "*** Update File: src/b.ts", "@@", "-export const b = 1;", `+export const b = "${FAKE_AWS_KEY}";`,
-      "*** Add File: src/c.ts", "+export const c = 3;",
-    ), /high-confidence secret/);
+    denied(
+      patch(
+        "*** Add File: src/a.ts",
+        "+export const a = 1;",
+        "*** Update File: src/b.ts",
+        "@@",
+        "-export const b = 1;",
+        `+export const b = "${FAKE_AWS_KEY}";`,
+        "*** Add File: src/c.ts",
+        "+export const c = 3;",
+      ),
+      /high-confidence secret/,
+    );
   });
 
   test("patch: a Move to carries its content and throws with it", () => {
@@ -252,7 +288,10 @@ describe("opencode plugin: file and shell gates", () => {
 
   // OpenCode's parser (packages/util/src/patch.ts) takes any header that starts
   // with "*** Add File: ": a path with U+2028 or CR inside included.
-  for (const [label, sep] of [["U+2028", "\u2028"], ["CR", "\r"]]) {
+  for (const [label, sep] of [
+    ["U+2028", "\u2028"],
+    ["CR", "\r"],
+  ]) {
     test(`patch: a private key under a first header with ${label} in its path throws`, () => {
       denied(patch(`*** Add File: k${sep}.pem`, `+${FAKE_PEM}`, "+MIIEow", "*** Add File: ok.ts", "+export const a = 1;"), /high-confidence secret/);
     });
@@ -297,7 +336,12 @@ describe("opencode plugin: file and shell gates", () => {
 
   test("ctx.location.directory is read for file calls; a missing cwd still denies", async () => {
     let reads = 0;
-    const location = { get directory() { reads++; return PROJ; } };
+    const location = {
+      get directory() {
+        reads++;
+        return PROJ;
+      },
+    };
     const { ctx, registered } = fakeCtx(location);
     await (await importPlugin()).default.setup(ctx);
     const hook = registered[0][1];
@@ -315,7 +359,12 @@ describe("opencode plugin: file and shell gates", () => {
 
 describe("opencode plugin: resolved shell dialect", () => {
   const invoke = (command, shell, extra = {}) => {
-    try { SHELL_HOOK({ command, shell, cwd: PROJ, ...extra }); return null; } catch (e) { return e; }
+    try {
+      SHELL_HOOK({ command, shell, cwd: PROJ, ...extra });
+      return null;
+    } catch (e) {
+      return e;
+    }
   };
   test("an absolute Windows git path is denied with the runtime's PowerShell", () => {
     const e = invoke(String.raw`C:\Tools\Git\bin\git.exe commit --no-verify -m fix`, "C:\\PowerShell\\pwsh.exe");
@@ -330,7 +379,10 @@ describe("opencode plugin: resolved shell dialect", () => {
     const installedCore = requireCjs(path.join(INSTALL, "canonkit", "canonkit-hook.js"));
     const real = installedCore.evaluate;
     const seen = [];
-    installedCore.evaluate = (evt) => { seen.push(evt); return { decision: "allow" }; };
+    installedCore.evaluate = (evt) => {
+      seen.push(evt);
+      return { decision: "allow" };
+    };
     try {
       assert.equal(call(shell("git status"), HOOK), null);
       assert.equal(seen.length, 0);
@@ -338,24 +390,52 @@ describe("opencode plugin: resolved shell dialect", () => {
       assert.equal(seen.length, 1);
       assert.equal(seen[0].cwd, "/actual-shell-cwd");
       assert.equal(seen[0].tool, "Bash");
-    } finally { installedCore.evaluate = real; }
+    } finally {
+      installedCore.evaluate = real;
+    }
   });
   test("malformed invocations and getters fail open", () => {
-    for (const invocation of [null, undefined, 42, {}, { get command() { throw new Error("broken"); } }]) {
+    for (const invocation of [
+      null,
+      undefined,
+      42,
+      {},
+      {
+        get command() {
+          throw new Error("broken");
+        },
+      },
+    ]) {
       assert.doesNotThrow(() => SHELL_HOOK(invocation));
     }
-    assert.equal(call({ get tool() { throw new Error("broken"); } }, HOOK), null);
+    assert.equal(
+      call(
+        {
+          get tool() {
+            throw new Error("broken");
+          },
+        },
+        HOOK,
+      ),
+      null,
+    );
   });
 });
 
 // Real execute.before events, scrubbed (slice 9). <CWD> and <FAKE_AWS_KEY> are
 // filled in here, so the key is never spelled out in the repository.
 const FIXTURES_DIR = path.join(REPO, "test", "fixtures", "opencode");
-const FIXTURES = fs.readdirSync(FIXTURES_DIR).filter((f) => f.endsWith(".json")).sort();
+const FIXTURES = fs
+  .readdirSync(FIXTURES_DIR)
+  .filter((f) => f.endsWith(".json"))
+  .sort();
 const fixture = (file) => {
-  const text = fs.readFileSync(path.join(FIXTURES_DIR, file), "utf8")
-    .split("<CWD>").join(JSON.stringify(PROJ).slice(1, -1))
-    .split("<FAKE_AWS_KEY>").join(FAKE_AWS_KEY);
+  const text = fs
+    .readFileSync(path.join(FIXTURES_DIR, file), "utf8")
+    .split("<CWD>")
+    .join(JSON.stringify(PROJ).slice(1, -1))
+    .split("<FAKE_AWS_KEY>")
+    .join(FAKE_AWS_KEY);
   return JSON.parse(text);
 };
 
@@ -391,9 +471,16 @@ describe("normalizeOpencode: one OpenCode event into evaluate()'s events", () =>
   const files = (evts) => evts.map((e) => [e.tool, e.toolInput.file_path, e.toolInput.content ?? e.toolInput.new_string]);
 
   test("a shell call keeps session fields and uses the native fallback without runtime metadata", () => {
-    assert.deepEqual(normalizeOpencode(shell("git status"), PROJ), [{
-      event: "PreToolUse", cwd: PROJ, session: "S-OC", toolUseId: "call-1", tool: process.platform === "win32" ? "PowerShell" : "Bash", toolInput: { command: "git status" },
-    }]);
+    assert.deepEqual(normalizeOpencode(shell("git status"), PROJ), [
+      {
+        event: "PreToolUse",
+        cwd: PROJ,
+        session: "S-OC",
+        toolUseId: "call-1",
+        tool: process.platform === "win32" ? "PowerShell" : "Bash",
+        toolInput: { command: "git status" },
+      },
+    ]);
   });
 
   test("resolved shell wins over platform and tool-input hints", () => {
@@ -414,16 +501,20 @@ describe("normalizeOpencode: one OpenCode event into evaluate()'s events", () =>
   test("edit, write and patch map to Edit and Write events", () => {
     assert.deepEqual(files(normalizeOpencode(ocEvent("edit", { path: "a.ts", oldString: "x", newString: "y" }), PROJ)), [["Edit", "a.ts", "y"]]);
     assert.deepEqual(files(normalizeOpencode(ocEvent("write", { path: "b.ts", content: "z" }), PROJ)), [["Write", "b.ts", "z"]]);
-    assert.deepEqual(files(normalizeOpencode(patch(
-      "*** Add File: a.ts", "+one", "+two",
-      "*** Update File: c.ts", "*** Move to: d/c.ts", "@@", "+moved",
-      "*** Delete File: e.ts",
-    ), PROJ)), [
-      ["Write", "a.ts", "one\ntwo"],
-      ["Write", "c.ts", "moved"],
-      ["Write", "d/c.ts", "moved"],
-      ["Write", "e.ts", ""],
-    ]);
+    assert.deepEqual(
+      files(
+        normalizeOpencode(
+          patch("*** Add File: a.ts", "+one", "+two", "*** Update File: c.ts", "*** Move to: d/c.ts", "@@", "+moved", "*** Delete File: e.ts"),
+          PROJ,
+        ),
+      ),
+      [
+        ["Write", "a.ts", "one\ntwo"],
+        ["Write", "c.ts", "moved"],
+        ["Write", "d/c.ts", "moved"],
+        ["Write", "e.ts", ""],
+      ],
+    );
   });
 
   test("+ lines no file owns become one Write under no path; a U+2028 path is kept as written", () => {
@@ -441,7 +532,10 @@ describe("normalizeOpencode: one OpenCode event into evaluate()'s events", () =>
 
   test("a Move to destination is gated as its own path", () => {
     const evts = normalizeOpencode(patch("*** Update File: src/old.ts", "*** Move to: src/auth/session.ts", "@@", "+x"), PROJ);
-    assert.deepEqual(evts.map((e) => evaluate(e, { logDir: null, home: ROOT }).kind), [null, "high-risk-surface"]);
+    assert.deepEqual(
+      evts.map((e) => evaluate(e, { logDir: null, home: ROOT }).kind),
+      [null, "high-risk-surface"],
+    );
   });
 
   test("a non-string cwd becomes '' (no project, the stricter side)", () => {
@@ -476,24 +570,55 @@ describe("onExecuteBefore: only an enforce deny throws", () => {
   const withEvaluate = (stub, fn) => {
     const real = coreModule.evaluate;
     coreModule.evaluate = stub;
-    try { return fn(); } finally { coreModule.evaluate = real; }
+    try {
+      return fn();
+    } finally {
+      coreModule.evaluate = real;
+    }
   };
-  const callIt = (evt) => { try { onExecuteBefore(evt, PROJ); return null; } catch (e) { return e; } };
+  const callIt = (evt) => {
+    try {
+      onExecuteBefore(evt, PROJ);
+      return null;
+    } catch (e) {
+      return e;
+    }
+  };
 
   test("an internal exception does not throw", () => {
-    assert.equal(withEvaluate(() => { throw new Error("boom"); }, () => callIt(shell("git commit --no-verify -m x"))), null);
+    assert.equal(
+      withEvaluate(
+        () => {
+          throw new Error("boom");
+        },
+        () => callIt(shell("git commit --no-verify -m x")),
+      ),
+      null,
+    );
   });
 
   test("a deny of a text kind does not throw; a deny of an enforce kind does, with its reason", () => {
-    assert.equal(withEvaluate(() => ({ decision: "deny", kind: "git", reason: "nope" }), () => callIt(shell("ls"))), null);
-    const e = withEvaluate(() => ({ decision: "deny", kind: "secret-block", reason: "stub reason" }), () => callIt(shell("ls")));
+    assert.equal(
+      withEvaluate(
+        () => ({ decision: "deny", kind: "git", reason: "nope" }),
+        () => callIt(shell("ls")),
+      ),
+      null,
+    );
+    const e = withEvaluate(
+      () => ({ decision: "deny", kind: "secret-block", reason: "stub reason" }),
+      () => callIt(shell("ls")),
+    );
     assert.ok(e instanceof Error);
     assert.equal(e.message, "stub reason");
   });
 
   test("the first deny of several events wins", () => {
     let n = 0;
-    const e = withEvaluate(() => ({ decision: "deny", kind: "secret-block", reason: `deny ${++n}` }), () => callIt(patch("*** Add File: a", "+1", "*** Add File: b", "+2")));
+    const e = withEvaluate(
+      () => ({ decision: "deny", kind: "secret-block", reason: `deny ${++n}` }),
+      () => callIt(patch("*** Add File: a", "+1", "*** Add File: b", "+2")),
+    );
     assert.equal(e.message, "deny 1");
     assert.equal(n, 1);
   });
@@ -521,7 +646,9 @@ describe("opencode plugin: sealed", () => {
     const env = { ...process.env, HOME: ROOT, USERPROFILE: ROOT };
     delete env.CLAUDE_PROJECT_DIR;
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", script, pathToFileURL(path.join(INSTALL, OPENCODE_PLUGIN.to)).href, PROJ], {
-      cwd: PROJ, env, encoding: "utf8",
+      cwd: PROJ,
+      env,
+      encoding: "utf8",
     });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout), { exits: 0, stdout: 0, denied: true, passed: true, hooks: 2 });

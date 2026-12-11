@@ -1,2 +1,13 @@
 *.sh text eol=lf
+# Prettier checks for LF (.prettierrc), so a Windows checkout must not turn
+# the files it covers into CRLF.
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.ts text eol=lf
+*.mts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
 test/fixtures/stack-packs-legacy/project/** -text

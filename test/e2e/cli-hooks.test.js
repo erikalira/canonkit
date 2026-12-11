@@ -6,16 +6,30 @@
  * bytes to a file you already had, and a mocked fs proves nothing about that.
  * Shared fixtures: test/helpers/cli-fixtures.js.
  */
-import { test, describe, before, after } from "node:test";
+import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdir, readFile, writeFile, readdir, chmod, symlink, rename, cp } from "node:fs/promises";
+import { mkdir, readFile, writeFile, readdir, chmod, symlink, cp } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { REPO } from "../helpers/cli-harness.js";
-import { scratch, run, snapshot, read, codexCommand, runIn, REQUIRED, claudeDir, settingsOf, commandsIn, ours, backups, FORWARDER, legacyEntry } from "../helpers/cli-fixtures.js";
+import {
+  scratch,
+  run,
+  snapshot,
+  read,
+  codexCommand,
+  runIn,
+  REQUIRED,
+  claudeDir,
+  settingsOf,
+  commandsIn,
+  ours,
+  backups,
+  FORWARDER,
+  legacyEntry,
+} from "../helpers/cli-fixtures.js";
 import { HOOK_FILES } from "../../bin/cli.js";
-
 
 /* ------------------------------------------------------------------ hooks */
 
@@ -83,9 +97,7 @@ describe("hooks", () => {
       writeFile(
         path.join(home, ".claude", "settings.json"),
         JSON.stringify({
-          hooks: Object.fromEntries(
-            events.map((e) => [e, [{ hooks: [{ type: "command", command: "node ~/.claude/hooks/canonkit-hook.js" }] }]]),
-          ),
+          hooks: Object.fromEntries(events.map((e) => [e, [{ hooks: [{ type: "command", command: "node ~/.claude/hooks/canonkit-hook.js" }] }]])),
         }),
       ),
     );
@@ -104,7 +116,10 @@ describe("hooks", () => {
     // The install this guards: wired before PostToolUse existed. Every gate still
     // fires, so nothing looks wrong — and no dispatch ever gets an agent_end.
     const { home } = await scratch("hook-partial");
-    await wire(home, EVENTS.filter((e) => e !== "PostToolUse"));
+    await wire(
+      home,
+      EVENTS.filter((e) => e !== "PostToolUse"),
+    );
 
     const { out } = run(["install", "--no-reference"], { home });
     assert.ok(out.includes("under: PostToolUse"), out);
@@ -126,7 +141,8 @@ describe("hooks", () => {
     const after = JSON.parse(await read(settings));
     assert.deepEqual(after.hooks, JSON.parse(before).hooks);
     delete after.sandbox;
-    const previous = JSON.parse(before); delete previous.sandbox;
+    const previous = JSON.parse(before);
+    delete previous.sandbox;
     assert.deepEqual(after, previous);
   });
 
@@ -151,10 +167,12 @@ describe("hooks", () => {
       await mkdir(claude(home, "hooks"), { recursive: true });
       await writeFile(oldHook(home), OLD);
     };
-    const gate = (home, script) => spawnSync(process.execPath, [script], {
-      input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git commit -m x" }, session_id: "UPG" }),
-      encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home },
-    });
+    const gate = (home, script) =>
+      spawnSync(process.execPath, [script], {
+        input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git commit -m x" }, session_id: "UPG" }),
+        encoding: "utf8",
+        env: { ...process.env, HOME: home, USERPROFILE: home },
+      });
 
     test("an old hook the global settings do not reference still forwards (a project's may)", async () => {
       // A project's .claude/settings.json can run it too, and install cannot
@@ -162,9 +180,12 @@ describe("hooks", () => {
       const { home, project } = await scratch("upgrade-unreferenced");
       await seedOld(home);
       await mkdir(path.join(project, ".claude"), { recursive: true });
-      await writeFile(path.join(project, ".claude", "settings.json"), JSON.stringify({
-        hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node ~/.claude/hooks/meu-time-hook.js" }] }] },
-      }));
+      await writeFile(
+        path.join(project, ".claude", "settings.json"),
+        JSON.stringify({
+          hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node ~/.claude/hooks/meu-time-hook.js" }] }] },
+        }),
+      );
       const { out, status } = run(["install", "--no-reference"], { home });
       assert.equal(status, 0, out);
       assert.ok(existsSync(oldHook(home)), "the forwarder must stay");
@@ -190,7 +211,10 @@ describe("hooks", () => {
     test("a reference in settings.local.json counts as settings still running it", async () => {
       const { home } = await scratch("upgrade-local-settings");
       await seedOld(home);
-      await writeFile(claude(home, "settings.local.json"), '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"node ~/.claude/hooks/meu-time-hook.js"}]}]}}');
+      await writeFile(
+        claude(home, "settings.local.json"),
+        '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"node ~/.claude/hooks/meu-time-hook.js"}]}]}}',
+      );
       const { out } = run(["install", "--no-reference"], { home });
       assert.match(out, /settings\.json still runs meu-time-hook\.js/);
     });
@@ -200,9 +224,12 @@ describe("hooks", () => {
       // rewired: the command would point at a file that is not there.
       const { home } = await scratch("upgrade-referenced");
       await seedOld(home);
-      await writeFile(claude(home, "settings.json"), JSON.stringify({
-        hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node ~/.claude/hooks/meu-time-hook.js" }] }] },
-      }));
+      await writeFile(
+        claude(home, "settings.json"),
+        JSON.stringify({
+          hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node ~/.claude/hooks/meu-time-hook.js" }] }] },
+        }),
+      );
       const { out } = run(["install", "--no-reference"], { home });
       assert.equal(await read(oldHook(home) + ".local.bak"), OLD);
       assert.ok(existsSync(oldHook(home)), "the file settings.json runs must still exist");
@@ -288,23 +315,29 @@ describe("hooks", () => {
       assert.ok(!existsSync(claude(home, "meu-time-activity")));
     });
 
-    test("an old folder held open is left alone and install still succeeds", { skip: process.platform !== "win32" && "folder locks are a Windows behaviour" }, async () => {
-      // A process whose cwd is the folder is how Windows refuses the rename
-      // (EBUSY/EPERM) — the same thing a running dashboard does.
-      const { home } = await scratch("upgrade-log-locked");
-      for (const d of ["meu-time-activity", "canonkit-activity"]) {
-        await mkdir(claude(home, d), { recursive: true });
-        await writeFile(claude(home, d, "events.jsonl"), `{"from":"${d}"}\n`);
-      }
-      const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { cwd: claude(home, "meu-time-activity"), stdio: "ignore" });
-      try {
-        const { out, status } = run(["install", "--no-reference"], { home });
-        assert.equal(status, 0, out);
-        assert.match(out, /could not merge/);
-        assert.equal(await read(claude(home, "meu-time-activity", "events.jsonl")), '{"from":"meu-time-activity"}\n');
-        assert.equal(await read(claude(home, "canonkit-activity", "events.jsonl")), '{"from":"canonkit-activity"}\n');
-      } finally { holder.kill(); }
-    });
+    test(
+      "an old folder held open is left alone and install still succeeds",
+      { skip: process.platform !== "win32" && "folder locks are a Windows behaviour" },
+      async () => {
+        // A process whose cwd is the folder is how Windows refuses the rename
+        // (EBUSY/EPERM) — the same thing a running dashboard does.
+        const { home } = await scratch("upgrade-log-locked");
+        for (const d of ["meu-time-activity", "canonkit-activity"]) {
+          await mkdir(claude(home, d), { recursive: true });
+          await writeFile(claude(home, d, "events.jsonl"), `{"from":"${d}"}\n`);
+        }
+        const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { cwd: claude(home, "meu-time-activity"), stdio: "ignore" });
+        try {
+          const { out, status } = run(["install", "--no-reference"], { home });
+          assert.equal(status, 0, out);
+          assert.match(out, /could not merge/);
+          assert.equal(await read(claude(home, "meu-time-activity", "events.jsonl")), '{"from":"meu-time-activity"}\n');
+          assert.equal(await read(claude(home, "canonkit-activity", "events.jsonl")), '{"from":"canonkit-activity"}\n');
+        } finally {
+          holder.kill();
+        }
+      },
+    );
 
     test("an old dashboard is reported, not deleted", async () => {
       const { home } = await scratch("upgrade-dashboard");
@@ -358,7 +391,6 @@ describe("hooks", () => {
 
 /* ------------------------------------------------------------ wire-hooks */
 
-
 describe("install --wire-hooks", () => {
   test("writes every event with its matcher into a settings.json that did not exist", async () => {
     const { home } = await scratch("wire-fresh");
@@ -402,9 +434,12 @@ describe("install --wire-hooks", () => {
   test("rewrites a meu-time command in place instead of adding a second hook", async () => {
     const { home } = await scratch("wire-legacy");
     await mkdir(claudeDir(home), { recursive: true });
-    await writeFile(claudeDir(home, "settings.json"), JSON.stringify({
-      hooks: { PreToolUse: [legacyEntry(REQUIRED.PreToolUse)], Stop: [legacyEntry(), legacyEntry()] },
-    }));
+    await writeFile(
+      claudeDir(home, "settings.json"),
+      JSON.stringify({
+        hooks: { PreToolUse: [legacyEntry(REQUIRED.PreToolUse)], Stop: [legacyEntry(), legacyEntry()] },
+      }),
+    );
     runIn(["install", "--no-reference", "--wire-hooks"], { home });
     const { hooks } = await settingsOf(home);
     const text = JSON.stringify(hooks);
@@ -430,9 +465,12 @@ describe("install --wire-hooks", () => {
     const { home } = await scratch("wire-old-matcher");
     await mkdir(claudeDir(home), { recursive: true });
     const cmd = { type: "command", command: "node ~/.claude/hooks/canonkit-hook.js" };
-    await writeFile(claudeDir(home, "settings.json"), JSON.stringify({
-      hooks: { PreToolUse: [{ matcher: "Edit|Write|Bash|Agent|Task", hooks: [cmd] }], PostToolUse: [{ matcher: "Agent|Task", hooks: [cmd] }] },
-    }));
+    await writeFile(
+      claudeDir(home, "settings.json"),
+      JSON.stringify({
+        hooks: { PreToolUse: [{ matcher: "Edit|Write|Bash|Agent|Task", hooks: [cmd] }], PostToolUse: [{ matcher: "Agent|Task", hooks: [cmd] }] },
+      }),
+    );
     runIn(["install", "--no-reference", "--wire-hooks"], { home });
     const { hooks } = await settingsOf(home);
     assert.equal(hooks.PreToolUse.length, 1);
@@ -447,9 +485,12 @@ describe("install --wire-hooks", () => {
     const { home } = await scratch("wire-shared");
     await mkdir(claudeDir(home), { recursive: true });
     const theirs = { type: "command", command: "node ~/fmt.js" };
-    await writeFile(claudeDir(home, "settings.json"), JSON.stringify({
-      hooks: { PreToolUse: [{ matcher: "Edit|Write", hooks: [theirs, { type: "command", command: "node ~/.claude/hooks/canonkit-hook.js" }] }] },
-    }));
+    await writeFile(
+      claudeDir(home, "settings.json"),
+      JSON.stringify({
+        hooks: { PreToolUse: [{ matcher: "Edit|Write", hooks: [theirs, { type: "command", command: "node ~/.claude/hooks/canonkit-hook.js" }] }] },
+      }),
+    );
     runIn(["install", "--no-reference", "--wire-hooks"], { home });
     const { hooks } = await settingsOf(home);
     const shared = hooks.PreToolUse.find((e) => commandsIn([e]).includes(theirs.command));
@@ -493,10 +534,13 @@ describe("install --wire-hooks", () => {
     const { home } = await scratch("wire-wrapper");
     await mkdir(claudeDir(home), { recursive: true });
     const wrapper = "bash -c 'node ~/.claude/hooks/meu-time-hook.js 2>>/tmp/hook.err'";
-    await writeFile(claudeDir(home, "settings.json"), JSON.stringify({
-      env: { API_TOKEN: "do-not-print-me" },
-      hooks: { Stop: [{ hooks: [{ type: "command", command: wrapper }] }] },
-    }));
+    await writeFile(
+      claudeDir(home, "settings.json"),
+      JSON.stringify({
+        env: { API_TOKEN: "do-not-print-me" },
+        hooks: { Stop: [{ hooks: [{ type: "command", command: wrapper }] }] },
+      }),
+    );
     const { out, status } = runIn(["install", "--no-reference", "--wire-hooks"], { home });
     assert.equal(status, 0, out);
     const { hooks } = await settingsOf(home);
@@ -512,9 +556,12 @@ describe("install --wire-hooks", () => {
     const { home } = await scratch("wire-shell-syntax");
     await mkdir(claudeDir(home), { recursive: true });
     const odd = ["node x;curl|sh;/canonkit-hook.js", 'node "$(whoami)/canonkit-hook.js"', "node `pwd`/canonkit-hook.js"];
-    await writeFile(claudeDir(home, "settings.json"), JSON.stringify({
-      hooks: { Notification: odd.map((command) => ({ hooks: [{ type: "command", command }] })) },
-    }));
+    await writeFile(
+      claudeDir(home, "settings.json"),
+      JSON.stringify({
+        hooks: { Notification: odd.map((command) => ({ hooks: [{ type: "command", command }] })) },
+      }),
+    );
     const { out } = runIn(["install", "--no-reference", "--wire-hooks"], { home });
     assert.deepEqual(commandsIn((await settingsOf(home)).hooks.Notification), odd);
     for (let i = 0; i < odd.length; i++) assert.match(out, new RegExp(`hooks\\.Notification\\[${i}\\]\\.hooks\\[0\\]`));
@@ -665,7 +712,6 @@ describe("install --wire-hooks", () => {
   });
 });
 
-
 /* ---------------------------------------------------------------- doctor */
 
 /* ------------------------------------------------------- codex wire-hooks */
@@ -699,15 +745,19 @@ describe("install --wire-hooks for Codex", () => {
   test("keeps every other group, event and key in order, appends its own, and backs up first", async () => {
     const { home } = await scratch("codex-keep");
     await mkdir(codexDir(home), { recursive: true });
-    const original = JSON.stringify({
-      description: "mine",
-      hooks: {
-        SessionStart: [theirs("node ~/start.js")],
-        PreToolUse: [theirs("node ~/a.js", "Bash"), theirs("node ~/b.js", "apply_patch")],
-        Stop: [theirs("node ~/stop.js")],
+    const original = JSON.stringify(
+      {
+        description: "mine",
+        hooks: {
+          SessionStart: [theirs("node ~/start.js")],
+          PreToolUse: [theirs("node ~/a.js", "Bash"), theirs("node ~/b.js", "apply_patch")],
+          Stop: [theirs("node ~/stop.js")],
+        },
+        futureKey: { x: 1 },
       },
-      futureKey: { x: 1 },
-    }, null, 2);
+      null,
+      2,
+    );
     await writeFile(hooksJson(home), original);
     const { out, status } = wire(home);
     assert.equal(status, 0, out);
@@ -776,7 +826,13 @@ describe("install --wire-hooks for Codex", () => {
   test("a group shared with the user's hooks keeps its matcher, and is reported", async () => {
     const { home } = await scratch("codex-shared");
     await mkdir(codexDir(home), { recursive: true });
-    const shared = { matcher: "Bash", hooks: [{ type: "command", command: "node ~/a.js" }, { type: "command", command: codexCommand(home) }] };
+    const shared = {
+      matcher: "Bash",
+      hooks: [
+        { type: "command", command: "node ~/a.js" },
+        { type: "command", command: codexCommand(home) },
+      ],
+    };
     const original = JSON.stringify({ hooks: { PreToolUse: [shared] } });
     await writeFile(hooksJson(home), original);
     const { out } = wire(home);

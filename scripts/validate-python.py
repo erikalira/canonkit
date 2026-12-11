@@ -203,6 +203,34 @@ def validate_skills():
                 print(f"FAIL\tskills/orchestrate/SKILL.md lost '{heading}'")
 
 
+    validate_role_procedures()
+
+
+def validate_role_procedures():
+    """On-demand procedures of core agents: they ship inside the orchestrate skill."""
+    folder = pathlib.Path("skills/orchestrate/roles")
+    shipped = {path.name for path in folder.glob("*.md")}
+    cited = set()
+    problems = []
+    for path in sorted(pathlib.Path("agents").glob("*.md")):
+        text = path.read_text(encoding="utf-8")
+        names = set(re.findall(r"\broles/([a-z0-9-]+\.md)", text))
+        if not names:
+            continue
+        cited |= names
+        if not re.search(r"^tier: *core$", text, re.M):
+            problems.append(f"{path.stem} is not core: a project-installed specialist cannot rely on a user-level skill")
+        for root in (".claude", ".agents", ".copilot"):
+            if f"~/{root}/skills/orchestrate/" not in text:
+                problems.append(f"{path.stem} cites roles/ without the ~/{root}/skills/orchestrate/ path")
+    problems += [f"roles/{name} is cited but not shipped" for name in sorted(cited - shipped)]
+    problems += [f"roles/{name} is shipped but no agent reads it" for name in sorted(shipped - cited)]
+    for problem in problems:
+        print("FAIL\t" + problem)
+    if not problems:
+        print(f"OK\t{len(shipped)} on-demand agent procedures shipped and cited")
+
+
 def validate_escalation():
     agents = sorted(p.stem for p in pathlib.Path("agents").glob("*.md"))
     outgoing = collections.defaultdict(set)

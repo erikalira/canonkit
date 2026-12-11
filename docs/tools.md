@@ -157,7 +157,7 @@ calls still resolve as before.
 > the hook telemetry, so a sandboxed command that runs the dashboard or reads the
 > telemetry sees the folder as missing. Opening it is a trade-off:
 >
-> > Every sandboxed command could read your activity history: session IDs, project names, agent names, and the paths of files that gates flagged, including secret-looking files. Older records can also hold the first 80 characters of commands and dispatch descriptions. It holds no prompts and no tool output.
+> > Every sandboxed command could read your activity history: session IDs, project names, agent names, tool names, models, token and size counts, timestamps, and the paths of files that gates flagged, including secret-looking files. Older records can also hold the first 80 characters of commands and dispatch descriptions. It holds no prompts and no tool output.
 >
 > So `canonkit install` asks only in the **No, customize** review, in its own question
 > with "Keep closed" preselected. **Yes**, **No, keep current**, `--recommended`,
@@ -171,7 +171,9 @@ calls still resolve as before.
 >
 > The sandbox follows symbolic links, so if `~/.claude` or the folder is a link, the
 > entry could expose the link target: install then does not offer it, says why and
-> prints the snippet for you to add by hand. You need no exception at all to run the
+> prints the snippet for you to add by hand. It checks again right before writing, and
+> drops the entry if either became a link after you chose it. A linked home folder or
+> parent is not refused. You need no exception at all to run the
 > dashboard from your own terminal, which is the documented way
 > ([telemetry.md](telemetry.md#sandboxed-commands)).
 

@@ -413,12 +413,15 @@ are below 300 UTF-8 bytes. Specialist descriptions are excluded from the default
 profiles. These are source word counts, not tokenizer output, installed-profile
 measurements or evidence of routing effectiveness. No paid model eval was run.
 
-**Current source profiles (2026-11-29):** using the same word-count method, the
-Claude profile with hooks registered is 3,289 words (agents block 2,208, rendered
-routing block 725, ten core-agent descriptions 231, four skill descriptions
-125). Claude without hooks is 2,951; Codex is 2,909; OpenCode is 2,934. The
-3,500-word operational ceiling leaves 211 words (6.4%) above the largest
-measured profile. The guard checks all four profiles. The rubric's score curve
+**Current source profiles (recounted 2026-12-11 at ce74d20):** using the same
+word-count method, the Claude profile with hooks registered is 2,970 words
+(agents block 1,906, rendered routing block 700, ten core-agent descriptions
+231, four skill descriptions 133). Claude without hooks is 2,632; Codex is
+2,645; OpenCode is 2,640. The 3,500-word operational ceiling leaves 530 words
+(15.1%) above the largest measured profile. The 2026-11-29 count was 3,289 for
+the Claude profile with hooks (agents block 2,208, routing block 725, skill
+descriptions 125); the agents block shrank when role procedures moved out of
+it. The guard checks all four profiles. The rubric's score curve
 is unchanged: its score-10 point remains 2,500 words, with score 10 through
 about 3,050 as specified in the learning-loop procedure.
 
