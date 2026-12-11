@@ -1,7 +1,12 @@
 {
   "bin/cli.js": {
     "complexity": {
-      "count": 19
+      "count": 17
+    }
+  },
+  "bin/doctor.js": {
+    "complexity": {
+      "count": 2
     }
   },
   "bin/exec.js": {

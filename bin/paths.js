@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import { realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const AGENTS_DIR = path.join(PACKAGE_ROOT, "agents");
@@ -36,6 +37,8 @@ const SKILLS_DIR = path.join(PACKAGE_ROOT, "skills");
 const TOOLS_DIR = path.join(PACKAGE_ROOT, "tools");
 
 const HOOK = "canonkit-hook.js";
+// This package's own hook, loaded as the CommonJS module it is.
+const requireHook = () => createRequire(import.meta.url)(path.join(HOOKS_DIR, HOOK));
 
 // Two runtimes read different files, and forgetting either one is the failure
 // these markers exist to prevent. Claude Code reads .claude/agents/ and
@@ -112,6 +115,7 @@ export {
   SKILLS_DIR,
   TOOLS_DIR,
   HOOK,
+  requireHook,
   ROSTER,
   ROUTING,
   OPENCODE,
