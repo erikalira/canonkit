@@ -104,6 +104,41 @@ once cleaned of the domain it grew up in; a new example that names a product or
 its flows is that drift coming back. Domain knowledge goes in a specialist,
 installed only where it applies, or in the project's own `AGENTS.md`.
 
+## On-demand role procedures
+
+`skills/orchestrate/roles/*.md` hold procedures that one core agent needs only for
+some tasks (`pipe-operations.md`, `perry-measurement.md`, `bob-screens.md`). They
+are not part of the always-loaded context: the agent body names the file and the
+task that triggers reading it, and the agent reads it then, from the
+`orchestrate` skill's folder (`~/.claude/skills/orchestrate/`,
+`~/.agents/skills/orchestrate/` or `~/.copilot/skills/orchestrate/`). If the file
+cannot be read, the agent says so in its report instead of working from memory.
+`install` copies them with the skill and `uninstall` removes them.
+
+`npm run validate` (`validate_role_procedures` in `scripts/validate-python.py`)
+fails when:
+
+- an agent cites `roles/<name>.md` and no such file ships;
+- a file in `roles/` ships and no agent cites it;
+- the citing agent is not `tier: core`, because a project-installed specialist
+  cannot rely on a user-level skill;
+- the citing agent lacks any of the three `~/<root>/skills/orchestrate/` paths
+  (`.claude`, `.agents`, `.copilot`).
+
+To add one: write the file, cite it from the core agent's body with the three
+paths, then run `npm run validate`.
+
+## Why these resident rules exist
+
+Some rules stay in `reference/agents-block.md` (always loaded) even though the
+`orchestrate` skill could hold them. The branch rule is the reason: on
+2026-10-30 a session created `feat/universal-layout` from `origin/main`, which
+set `origin/main` as the branch's upstream, and an ordinary push sent all of
+canonkit 2.1 to main with no PR. The session then blamed the user's branching
+habit, but branches the user creates did not have this problem. The rule is
+resident so that it applies without a skill load. After a git mishap, check the transcripts and the reflog
+for who caused it before giving advice.
+
 ## Validation
 
 ### 1. Run portable validation

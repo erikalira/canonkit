@@ -661,6 +661,10 @@ sandbox were turned off. `doctor` reports how many each scope holds
 those commands run outside the sandbox and still use their rules. It never edits
 or deletes a permission.
 
+The two reports overlap: for the same scope, `saved-approvals` counts every
+explicit `allow` rule, and `redundant-approvals` counts only the `Bash` ones, a
+subset of that count. Read them as one set of rules seen twice, not as two sets.
+
 Codex and OpenCode security diagnosis is read-only in this release. Codex has
 its own native Windows sandbox implementations; Claude's Windows limitation must
 not be applied to it. OpenCode permissions and subagent policies are not evidence

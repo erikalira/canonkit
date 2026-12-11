@@ -115,19 +115,20 @@ Earlier items:
   migrations, as its own change with Gard and Pipe
   ([handoff](docs/plans/ecc-skills-knowledge-groups-handoff.md), item 2).
 
-- [ ] **Allow rules for the OpenSpec skills** (decided 2026-11-16, target the
-  next release, not 3.2.1). When `canonkit tool add openspec` sets up Claude,
-  write `Skill(<name>)` allow rules with exact names for the five skills
+- [ ] **Allow rules for the OpenSpec skills** (decided 2026-11-16 for the next
+  release, not 3.2.1; **decided and reverted 2026-12-11 by user decision**).
+  The idea: when `canonkit tool add openspec` sets up Claude, write
+  `Skill(<name>)` allow rules with exact names for the five skills
   (`openspec-propose`, `-apply-change`, `-archive-change`, `-explore`,
-  `-sync-specs`) in the project's `.claude/settings.json`. Such a rule skips
-  only the prompt to invoke the skill; its edits and commands still ask. This
-  changes the install contract: it is the first `allow` rule canonkit writes
-  (README.md:67 says it adds none). To do: confirm the native `Skill(...)`
-  rule syntax (is `Skill(name:*)` valid?); record ownership in the install
-  receipt so `uninstall` removes the rules and `doctor` does not count them as
-  `saved-approvals` (bin/security.js:617); update the README and
-  `docs/install.md`. MEDIUM: implementation by Bob, review by Gard.
-  - Implemented and reverted on 2026-12-11 by user decision: all five skills declare `allowed-tools: Bash(openspec:*)`, so the rules would let openspec commands run unprompted.
+  `-sync-specs`) in the project's `.claude/settings.json`. It was implemented
+  and reverted: all five skills declare `allowed-tools: Bash(openspec:*)`, so a
+  `Skill` allow rule would let openspec commands run unprompted. Do not re-add
+  it without Gard. Kept open only for the original open points, in case it
+  returns: it would be the first `allow` rule canonkit writes (the README says
+  it adds none); the native `Skill(...)` syntax is unconfirmed; the install
+  receipt would need to own the rules so `uninstall` removes them and `doctor`
+  does not count them as `saved-approvals`; the README and `docs/install.md`
+  would change. MEDIUM: implementation by Bob, review by Gard.
 
 - [x] **Trim subagent startup context** (discussed
   2026-11-17). `access` cut the tool-schema share; before this change, the agent

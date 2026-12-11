@@ -9,6 +9,10 @@ When the platform can run the sandbox and the observed Claude settings enable it
 - **THEN** doctor reports WARN with that scope and the number of Bash rules, and says no excluded command was observed
 - **AND** no settings file is changed
 
+#### Scenario: Overlap with saved approvals
+- **WHEN** a scope holds Bash allow rules and the existing `saved-approvals` WARN also fires for it
+- **THEN** both lines are reported: `saved-approvals` counts every explicit allow rule of the scope and `redundant-approvals` counts the Bash subset of that count, so the numbers describe the same rules and are not added together
+
 #### Scenario: Commands excluded from the sandbox
 - **WHEN** an observed scope configures `sandbox.excludedCommands`
 - **THEN** the report says to keep the rules for those commands, which run outside the sandbox and still use them

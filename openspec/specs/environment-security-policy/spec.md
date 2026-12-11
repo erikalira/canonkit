@@ -368,7 +368,7 @@ On a sandbox-capable platform with a supported Claude version, when the Claude t
 - **GIVEN** the folder is not covered by user `allowRead`
 - **WHEN** the person chooses *No, customize* in an interactive installation
 - **THEN** a separate menu offers the telemetry read and has "Keep closed" preselected
-- **AND** it says that every sandboxed command could then read the activity history: session IDs, project names, agent names and the paths of files that gates flagged, secret-looking files included; that older records can also hold the first 80 characters of commands and dispatch descriptions; and that it holds no prompts and no tool output
+- **AND** it says that every sandboxed command could then read the activity history: session IDs, project names, agent names, tool names, models, token and size counts, timestamps, and the paths of files that gates flagged, secret-looking files included; that older records can also hold the first 80 characters of commands and dispatch descriptions; and that it holds no prompts and no tool output
 
 #### Scenario: Person opts in
 - **WHEN** the person selects the option that adds the telemetry read
@@ -395,6 +395,15 @@ On a sandbox-capable platform with a supported Claude version, when the Claude t
 #### Scenario: Telemetry folder is a symbolic link
 - **WHEN** `~/.claude/canonkit-activity` or `~/.claude` is a symbolic link
 - **THEN** the telemetry read is not offered or written, and the output says why and prints the snippet for the person to add by hand
+
+#### Scenario: Folder becomes a link after the choice
+- **GIVEN** the person chose the telemetry read, and `~/.claude` or `~/.claude/canonkit-activity` became a symbolic link before the write
+- **WHEN** installation re-checks right before writing
+- **THEN** the entry is dropped and not written, and the output says why and prints the snippet
+
+#### Scenario: Linked home folder
+- **WHEN** the home folder or one of its parents is a symbolic link, and neither `~/.claude` nor the telemetry folder is
+- **THEN** the telemetry read is not refused, because `~/...` still resolves to the folder the hooks write
 
 ### Requirement: Telemetry read stays outside the recommended set
 The telemetry read exception SHALL NOT be listed among the rows that the recommended-setup *Yes* or `--recommended` apply, and SHALL NOT be written by *Yes*, *No, keep current*, `--recommended`, `--yes`, a dry run or an installation without an interactive terminal. Those paths SHALL print the snippet and say that the customize review offers it.
