@@ -4,11 +4,6 @@
       "count": 17
     }
   },
-  "bin/doctor.js": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "bin/exec.js": {
     "complexity": {
       "count": 1

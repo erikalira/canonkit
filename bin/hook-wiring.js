@@ -3,7 +3,7 @@
  * them into each harness's own configuration, undoing that wiring, and the
  * upgrade from the pre-rename hook.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
@@ -953,35 +953,216 @@ function unwireTrackedPermissions(beforeBytes, afterBytes, currentBytes) {
   return Buffer.from(serializeSettings(out, currentBytes.toString("utf8")));
 }
 
+/* ---------------------------------------------------------- doctor's rows */
+
+// Each takes doctor's environment: { claudeDir, add(status, check, detail,
+// more, scope), text(file) -> normalized contents or null }.
+
+/** Adds the "hook wiring" row; returns whether any canonkit hook is wired. */
+function checkClaudeWiring({ claudeDir, add, text }) {
+  // hook wiring: registered per event with its matcher. settings.local.json is
+  // read as well: the runtime merges it, so a hook wired there runs.
+  const hooks = {};
+  const bad = [];
+  for (const f of ["settings.json", "settings.local.json"]) {
+    const raw = text(path.join(claudeDir, f));
+    if (raw === null) continue;
+    if (f === "settings.local.json" && raw === "") continue; // empty: a sandbox placeholder, nothing wired
+    let parsed;
+    try {
+      parsed = JSON.parse(readSettingsText(raw));
+    } catch {
+      bad.push(f);
+      continue;
+    }
+    for (const [event, entries] of Object.entries(isObject(parsed?.hooks) ? parsed.hooks : {})) {
+      if (Array.isArray(entries)) hooks[event] = [...(hooks[event] ?? []), ...entries];
+    }
+  }
+  const gaps = wiringGaps(hooks, HOOK);
+  const claudeHooksActive = Object.values(hooks)
+    .flat()
+    .some((group) => Array.isArray(group?.hooks) && group.hooks.some(mentionsHook));
+  if (bad.length) {
+    add("FAIL", "hook wiring", `${bad.map((f) => `~/.claude/${f}`).join(", ")} is not valid JSON: the runtime cannot read its hooks`);
+  } else if (!claudeHooksActive) {
+    add("OK", "hook wiring", "optional canonkit hooks inactive; native approval modes remain authoritative");
+  } else if (gaps.length) {
+    add("FAIL", "hook wiring", `not registered with the required matcher under: ${gaps.map(([e]) => e).join(", ")} — run npx canonkit install --wire-hooks`);
+  } else {
+    add("OK", "hook wiring", `registered with its matcher under ${Object.keys(HOOK_EVENTS[HOOK]).join(", ")}`);
+  }
+  return claudeHooksActive;
+}
+
+// The installed copies against this package's, by name. Bytes, not text: the
+// files are copies, and any difference is not this package's code.
+function compareHookFiles(files) {
+  const missing = [],
+    stale = [];
+  for (const [name, at, ours] of files) {
+    let bytes;
+    try {
+      bytes = readRegularSync(at);
+    } catch {
+      bytes = null;
+    }
+    if (bytes === null) missing.push(name);
+    else if (!bytes.equals(readFileSync(ours))) stale.push(name);
+  }
+  return { missing, stale };
+}
+
+// A hand-editable config doctor only reads: undefined when it is not JSON.
+const parsedOrUndefined = (raw) => {
+  try {
+    return raw === null ? null : JSON.parse(raw.replace(/^﻿/, ""));
+  } catch {
+    return undefined;
+  }
+};
+
+// codex hook: checked where it was installed, which only --wire-hooks starts.
+// Required, not a nicety: a Codex hook that cannot load lets every call through
+// and Codex shows nothing (slice 7), so this is the one place it is seen.
+function checkCodexHook(env) {
+  const codexDir = codexHooksDir();
+  if (!existsSync(codexDir)) return;
+  checkCodexHookFiles(env, codexDir);
+  checkCodexHookWiring(env);
+}
+
+function checkCodexHookFiles({ add }, codexDir) {
+  const { missing, stale } = compareHookFiles(HOOK_FILES.codex.map((f) => [f, path.join(codexDir, f), path.join(HOOKS_DIR, f)]));
+  const where = tilde(codexDir);
+  if (missing.length)
+    add("FAIL", "codex hook files", `missing from ${where}: ${missing.join(", ")} — Codex lets every call through; run npx canonkit install --codex`);
+  else if (stale.length)
+    add(
+      "FAIL",
+      "codex hook files",
+      `differ from this package's in ${where}: ${stale.join(", ")} — run npx canonkit install --codex (a local edit is kept as .local.bak)`,
+    );
+  else add("OK", "codex hook files", `${HOOK_FILES.codex.length} files in ${where}, same as this package's`);
+}
+
+function checkCodexHookWiring({ add, text }) {
+  const hooksFile = codexHooksPath();
+  const fix = "run npx canonkit install --codex --wire-hooks";
+  const raw = text(hooksFile);
+  const parsed = parsedOrUndefined(raw);
+  // Found by the exact command install writes: one naming another copy runs
+  // files these rows did not check.
+  const own = (Array.isArray(parsed?.hooks?.PreToolUse) ? parsed.hooks.PreToolUse : []).filter(
+    (g) => isObject(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isObject(h) && h.type === "command" && h.command === codexCommand()),
+  );
+  if (raw === null) add("FAIL", "codex hook wiring", `${tilde(hooksFile)} does not exist: Codex never runs the hook — ${fix}`);
+  else if (parsed === undefined) add("FAIL", "codex hook wiring", `${tilde(hooksFile)} is not valid JSON: Codex cannot read its hooks`);
+  else if (!own.length) add("FAIL", "codex hook wiring", `no PreToolUse group in ${tilde(hooksFile)} runs ${codexCommand()} — ${fix}`);
+  else if (!own.some((g) => g.matcher === CODEX_MATCHER))
+    add("FAIL", "codex hook wiring", `its PreToolUse matcher is ${JSON.stringify(own[0].matcher ?? null)}, not ${CODEX_MATCHER} — ${fix}`);
+  else add("OK", "codex hook wiring", `registered under PreToolUse with matcher ${CODEX_MATCHER} (whether it is trusted is Codex's: /hooks)`);
+}
+
+// opencode hook: checked where either half was installed. As with Codex, a
+// plugin that cannot load lets every call through, and its one warning shows
+// only under --print-logs (slice 9), so this is where a broken install is seen.
+function checkOpencodeHook(env) {
+  const ocHooks = opencodeHooksDir();
+  const ocPlugin = opencodePluginPath();
+  if (!existsSync(ocHooks) && !existsSync(ocPlugin)) return;
+  checkOpencodeHookFiles(env, ocHooks, ocPlugin);
+  checkOpencodeAsks(env);
+}
+
+function checkOpencodeHookFiles({ add }, ocHooks, ocPlugin) {
+  const files = [
+    ...HOOK_FILES.opencode.map((f) => [`canonkit/${f}`, path.join(ocHooks, f), path.join(HOOKS_DIR, f)]),
+    [OPENCODE_PLUGIN.to, ocPlugin, path.join(HOOKS_DIR, OPENCODE_PLUGIN.from)],
+  ];
+  const { missing, stale } = compareHookFiles(files);
+  const where = tilde(opencodeDir());
+  if (missing.length)
+    add("FAIL", "opencode hook files", `missing from ${where}: ${missing.join(", ")} — OpenCode lets every call through; run npx canonkit install --opencode`);
+  else if (stale.length)
+    add(
+      "FAIL",
+      "opencode hook files",
+      `differ from this package's in ${where}: ${stale.join(", ")} — run npx canonkit install --opencode (a local edit is kept as .local.bak)`,
+    );
+  else add("OK", "opencode hook files", `${files.length} files in ${where}, same as this package's (OpenCode 2 only)`);
+}
+
+// The asks are config, not a gate, so a gap is a WARN.
+function checkOpencodeAsks({ add, text }) {
+  const cfg = opencodeConfigPath();
+  const jsonc = path.join(opencodeDir(), "opencode.jsonc");
+  const fix = "run npx canonkit install --opencode --wire-hooks";
+  const raw = text(cfg);
+  const parsed = parsedOrUndefined(raw);
+  const list = isObject(parsed) ? (parsed.permissions ?? []) : null;
+  const warn = (detail) => add("WARN", "opencode permissions", detail);
+  if (existsSync(jsonc))
+    return warn(`${tilde(jsonc)} exists and doctor does not read it: check that its "permissions" end with ${OPENCODE_ASKS.map(ruleText).join(" and ")}`);
+  if (raw === null) return warn(`${tilde(cfg)} does not exist: OpenCode does not ask before git commit/git push — ${fix}`);
+  if (!Array.isArray(list)) return warn(`${tilde(cfg)} is not a JSON object with a "permissions" list: cannot check the git commit/push asks`);
+  const gaps = asksNotInEffect(list);
+  if (!gaps.length) return add("OK", "opencode permissions", `git commit/git push ask, in effect in ${tilde(cfg)} (as typed: pattern-limited)`);
+  const missing = `${gaps.map(ruleText).join(" and ")} missing from ${tilde(cfg)} or followed by a rule that allows shell calls`;
+  if (deniesShell(parsed)) return warn(`${missing}, and it denies shell calls, so --wire-hooks leaves them to you: ${asksByHand(gaps)}`);
+  warn(`${missing} (the last match wins) — ${fix}`);
+}
+
+// forwarder: the pre-rename file, and any settings in sight still running it.
+function checkForwarder({ claudeDir, add }) {
+  const forwarder = path.join(claudeDir, "hooks", LEGACY.hook);
+  const { running, unreadable } = legacyRunners(claudeDir);
+  const runBy = running.map(slash).join(", ");
+  const unread = unreadable.length ? `; could not read ${unreadable.map(slash).join(", ")}` : "";
+  // The file in ~/.claude/hooks is user level; a row is project scope only when every
+  // settings file it names (running it or unreadable) sits in the project, not in ~/.claude.
+  const projectOnly = [...running, ...unreadable].every((f) => pathKey(path.dirname(f)) !== pathKey(claudeDir));
+  if (existsSync(forwarder)) {
+    add(
+      "WARN",
+      "forwarder",
+      `${tilde(forwarder)} is still on disk${runBy ? `, run by ${runBy}` : ""}${unread}. npx canonkit install --wire-hooks rewires ~/.claude/settings.json; check other projects, then remove the forwarder manually`,
+    );
+  } else if (running.length) {
+    add(
+      "FAIL",
+      "forwarder",
+      `${runBy} still run ${LEGACY.hook}, which is not on disk: every gate there is off. Point it at ${HOOK}${unread}`,
+      [],
+      projectOnly ? "project" : undefined,
+    );
+  } else if (unreadable.length) {
+    add("WARN", "forwarder", `no ${LEGACY.hook} left${unread}`, [], projectOnly ? "project" : undefined);
+  } else {
+    add("OK", "forwarder", `no ${LEGACY.hook} left, and no settings in sight run it`);
+  }
+}
+
 export {
-  HOOK_EVENTS,
   installHooks,
   LEGACY,
   upgradeFromMeuTime,
-  legacyRunners,
   isObject,
   wiringGaps,
   readSettingsForWiring,
-  mentionsHook,
-  CODEX_MATCHER,
-  codexHooksDir,
   codexHooksPath,
-  codexCommand,
   readCodexHooksForWiring,
   refuseUnquotableCodexPath,
   installCodexHooks,
-  opencodeHooksDir,
-  opencodePluginPath,
   opencodeConfigPath,
-  OPENCODE_ASKS,
-  ruleText,
-  asksNotInEffect,
-  deniesShell,
-  asksByHand,
   readOpencodeConfigForWiring,
   refuseOpencodeBelow2,
   installOpencodeHooks,
   configuration,
   unwireTrackedHooks,
   unwireTrackedPermissions,
+  checkClaudeWiring,
+  checkCodexHook,
+  checkOpencodeHook,
+  checkForwarder,
 };

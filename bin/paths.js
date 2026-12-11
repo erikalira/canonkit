@@ -5,9 +5,9 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import os from "node:os";
 import { realpathSync } from "node:fs";
-import { createRequire } from "node:module";
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const AGENTS_DIR = path.join(PACKAGE_ROOT, "agents");
