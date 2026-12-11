@@ -117,7 +117,7 @@ When a loaded Claude settings scope enables the sandbox and the Claude install i
 
 #### Scenario: Folder opened
 - **WHEN** the folder is covered by a user `allowRead` entry
-- **THEN** `doctor` reports an OK line saying sandboxed commands can read the telemetry folder, and what that history holds (session IDs, project names, agent names, paths of files that gates flagged)
+- **THEN** `doctor` reports an OK line saying sandboxed commands can read the telemetry folder, and what that history holds (session IDs, project names, agent names, usage metadata such as tool names, models, token and size counts and timestamps, paths of files that gates flagged)
 
 #### Scenario: Kit-owned entry is not a review-worthy exception
 - **GIVEN** the receipt records `~/.claude/canonkit-activity` as appended by canonkit
