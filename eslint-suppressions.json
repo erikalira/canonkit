@@ -1,7 +1,7 @@
 {
   "bin/cli.js": {
     "complexity": {
-      "count": 17
+      "count": 14
     }
   },
   "bin/exec.js": {
@@ -42,6 +42,11 @@
   "bin/stack-packs.js": {
     "complexity": {
       "count": 2
+    }
+  },
+  "bin/tools.js": {
+    "complexity": {
+      "count": 3
     }
   },
   "dashboard/execution-model.js": {
