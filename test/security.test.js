@@ -431,7 +431,8 @@ test("project instructions receipt: undo restores only what canonkit wrote and r
 test("the Project instructions JSON documented in install.md is what the installer writes", async () => {
   const doc = await readFile(new URL("../docs/install.md", import.meta.url), "utf8");
   const section = doc.slice(doc.indexOf("### Project instructions: load AGENTS.md next to CLAUDE.md"));
-  const block = /```json\n([\s\S]*?)\n```/.exec(section)?.[1];
+  // A Windows checkout may hold CRLF.
+  const block = /```json\r?\n([\s\S]*?)\r?\n```/.exec(section)?.[1];
   assert.ok(block, "install.md has the JSON block");
   assert.deepEqual(JSON.parse(block), compileInstructionFiles({}, env("linux", "2.1.314")).data);
 });

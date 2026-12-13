@@ -1891,9 +1891,11 @@ test("project instructions: keep current writes nothing and prints the row", asy
 });
 
 test("project instructions: customize lists it checked, and unchecking keeps the current value", async (t) => {
-  const f = await fixture(t, "2.1.314");
+  // With the sandbox available (macOS always, Linux with its tools) install also asks about runtime reads: declined here.
+  const f = await fixture(t, "2.1.314", { sandbox: true });
+  const confirm = async () => false;
   await put(f.global, { custom: "user" });
-  const kept = await interactive(f, { securityAnswer: "customize", selectedRows: [] });
+  const kept = await interactive(f, { confirm, securityAnswer: "customize", selectedRows: [] });
   assert.equal(kept.status, 0, kept.out);
   const question = kept.questions.find((item) => item.name === "security-choices");
   const choice = question.choices.find((item) => item.value === INSTRUCTIONS_ROW);
@@ -1902,7 +1904,7 @@ test("project instructions: customize lists it checked, and unchecking keeps the
   assert.equal(instructionFiles(await json(f.global)), undefined);
   assert.equal((await json(f.global)).sandbox, undefined);
 
-  const picked = await interactive(f, { securityAnswer: "customize", selectedRows: [INSTRUCTIONS_ROW] });
+  const picked = await interactive(f, { confirm, securityAnswer: "customize", selectedRows: [INSTRUCTIONS_ROW] });
   assert.equal(picked.status, 0, picked.out);
   const user = await json(f.global);
   assert.equal(instructionFiles(user), "claude-md-and-agents-md");
