@@ -1,9 +1,11 @@
 # canonkit — Claude Code specifics
 
 The team (roster, risk scale, HIGH-risk routing, dispatch rules) is defined in
-`~/AGENTS.md`, which projects under the home folder load as an ancestor; in a
-project outside it, read `~/AGENTS.md` before dispatching any agent. This block
-holds only Claude Code specifics and is reinstalled like the agents:
+`~/AGENTS.md`. Claude Code loads it for projects under the home folder unless a
+project `CLAUDE.md` blocks it and Project instructions is not
+`claude-md-and-agents-md`; if the roster is not in your context, or the project
+is outside the home folder, read `~/AGENTS.md` before dispatching any agent. This
+block holds only Claude Code specifics and is reinstalled like the agents:
 local rules go outside the markers.
 
 Before delivery, follow `orchestrate` completion for documentation and release

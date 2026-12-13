@@ -8,6 +8,7 @@ import { projectStateDir, collectEnvironment, classifyEnvironment, TELEMETRY_REA
 import { applySecurityAnswer } from "../../bin/cli.js";
 import { CLI, runCli, startCli, writeCommand } from "../helpers/cli-harness.js";
 import { runMain } from "../helpers/interactive-install.js";
+import { managedSettingsDir } from "../../bin/roster-check.js";
 
 async function fixture(t, version = "2.1.314", { sandbox = false } = {}) {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "canonkit-security-cli-")));
@@ -1700,4 +1701,280 @@ test("doctor: an ambiguous user allowRead (not an array of strings) leaves the t
     await put(f.global, { sandbox: { filesystem: { allowRead: allowReadValue } } });
     assert.deepEqual(rows(f.run(["doctor"])), [], JSON.stringify(allowReadValue));
   }
+});
+
+// Project instructions row (team-instruction-delivery): fixtures set the Claude Code version and HOME explicitly.
+const INSTRUCTIONS_ROW = "user:pluginConfigs.cc-plugin-agents-md@builtin.options.instructionFiles";
+const instructionFiles = (settings, id = "cc-plugin-agents-md@builtin") => settings.pluginConfigs?.[id]?.options?.instructionFiles;
+
+const rosterRows = (result) => result.out.split("\n").filter((line) => /security claude roster/.test(line));
+// The roster doctor looks for; without it there is nothing to load.
+const putRoster = (f) => writeFile(path.join(f.home, "AGENTS.md"), "# roster\n");
+// Doctor reads this machine's managed settings, which a fixture cannot redirect and which would override its values.
+function skipOnManagedMachine(t) {
+  const dir = managedSettingsDir();
+  if (!["managed-settings.json", "managed-settings.d"].some((name) => existsSync(path.join(dir, name)))) return false;
+  t.skip(`managed Claude Code settings exist in ${dir} and override the fixture's`);
+  return true;
+}
+// Doctor's project has to be under the fixture home for ~/AGENTS.md to be an ancestor of it.
+async function projectUnderHome(f) {
+  // On a Windows developer machine the temp folder sits under the real profile, so the upward walk finds
+  // the real .claude/CLAUDE.md above the fixture. Plant one there so every OS runs under that condition.
+  await mkdir(path.join(f.root, ".claude"), { recursive: true });
+  await writeFile(path.join(f.root, ".claude", "CLAUDE.md"), "# memory above the fixture home\n");
+  const project = path.join(f.home, "work");
+  await mkdir(path.join(project, ".git"), { recursive: true });
+  await writeFile(path.join(project, ".git", "HEAD"), "ref: refs/heads/main\n");
+  return project;
+}
+
+test("project instructions: uninstall removes the entry canonkit wrote, keeps a changed value and rejects a forged receipt", async (t) => {
+  const install = async (before) => {
+    const f = await fixture(t, "2.1.314");
+    await put(f.global, before);
+    const result = await runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "recommended" });
+    assert.equal(result.status, 0, result.out);
+    return f;
+  };
+  const untouched = await install({ custom: "user" });
+  assert.equal(instructionFiles(await json(untouched.global)), "claude-md-and-agents-md");
+  assert.equal(untouched.run(["uninstall", "--claude"]).status, 0);
+  assert.deepEqual(await json(untouched.global), { custom: "user" });
+
+  const changed = await install({ custom: "user" });
+  const current = await json(changed.global);
+  current.pluginConfigs["cc-plugin-agents-md@builtin"].options.instructionFiles = "claude-md";
+  await put(changed.global, current);
+  assert.equal(changed.run(["uninstall", "--claude"]).status, 0);
+  assert.equal(instructionFiles(await json(changed.global)), "claude-md");
+
+  const forged = await install({ custom: "user" });
+  const receipt = path.join(forged.home, ".canonkit", "install-manifest.json");
+  const manifest = await json(receipt);
+  const changes = manifest.entries["claude:json:settings.json"].securityChanges;
+  changes["pluginConfigs.cc-plugin-agents-md@builtin.options.instructionFiles"].afterValue = "managed-only";
+  await put(receipt, manifest);
+  const beforeBytes = await fileBytes(forged.global);
+  const rejected = forged.run(["uninstall", "--claude"]);
+  assert.notEqual(rejected.status, 0, rejected.out);
+  assert.deepEqual(await fileBytes(forged.global), beforeBytes);
+});
+
+test("project instructions: a later doctor does not fail when the user changes the value canonkit wrote", async (t) => {
+  const f = await fixture(t, "2.1.314");
+  await runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "recommended" });
+  const user = await json(f.global);
+  user.pluginConfigs["cc-plugin-agents-md@builtin"].options.instructionFiles = "claude-md";
+  await put(f.global, user);
+  assert.doesNotMatch(f.run(["doctor"]).out, /FAIL +security (claude tracked-policy|receipt)/);
+});
+
+test("project instructions: before 2.1.281 install warns and doctor does not report OK for a direct load", async (t) => {
+  if (skipOnManagedMachine(t)) return;
+  const f = await fixture(t, "2.1.280");
+  const project = await projectUnderHome(f);
+  await putRoster(f);
+  const installed = await runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "recommended" });
+  assert.match(installed.out, /WARN security project-instructions: before Claude Code 2\.1\.281 some sessions .*2\.1\.280 is installed/);
+  // With both files loading, what sits above the project cannot block the roster: only the version caveat is left.
+  assert.equal(instructionFiles(await json(f.global), "agents-md@builtin"), "claude-md-and-agents-md");
+  const [row] = rosterRows(f.run(["doctor"], project));
+  assert.match(row, /^WARN .*may not load here: before Claude Code 2\.1\.281/);
+});
+
+test("doctor roster: a memory file over the size limit is not read and is reported as unknown", async (t) => {
+  if (skipOnManagedMachine(t)) return;
+  const f = await fixture(t, "2.1.314");
+  await putRoster(f);
+  const project = await projectUnderHome(f);
+  await writeFile(path.join(project, "CLAUDE.md"), `@~/AGENTS.md\n${"x".repeat(1024 * 1024 + 1)}`);
+  const rows = rosterRows(f.run(["doctor"], project));
+  assert.ok(
+    rows.some((line) => /^WARN .*unknown: imports in .*CLAUDE\.md could not be followed/.test(line)),
+    rows.join("\n"),
+  );
+  assert.ok(rows.every((line) => line.startsWith("WARN")));
+});
+
+test("doctor roster: no OK without ~/AGENTS.md or for a project outside home", async (t) => {
+  if (skipOnManagedMachine(t)) return;
+  const f = await fixture(t, "2.1.314");
+  const project = await projectUnderHome(f);
+  assert.match(rosterRows(f.run(["doctor"], project))[0], /^WARN .*does not exist/);
+  await putRoster(f);
+  assert.match(rosterRows(f.run(["doctor"]))[0], /^WARN .*outside your home folder/);
+});
+
+test("doctor roster: a project CLAUDE.md under the default value warns with both fixes; the setting or an import clears it; doctor stays read-only", async (t) => {
+  if (skipOnManagedMachine(t)) return;
+  const f = await fixture(t, "2.1.314");
+  await put(f.global, { custom: "user" });
+  await putRoster(f);
+  const project = await projectUnderHome(f);
+  const claudeMd = path.join(project, "CLAUDE.md");
+  await writeFile(claudeMd, "# project rules\n");
+  const before = await bytes(f.root);
+  const blocked = f.run(["doctor"], project);
+  const [row] = rosterRows(blocked);
+  assert.match(row, /^WARN /);
+  assert.ok(row.includes(claudeMd), row);
+  assert.match(row, /Project instructions to claude-md-and-agents-md/);
+  assert.match(row, /"pluginConfigs":\{"cc-plugin-agents-md@builtin"/);
+  assert.match(row, /@~\/AGENTS\.md/);
+  assert.deepEqual(await bytes(f.root), before, "doctor wrote a file");
+
+  // Exit code is the existing contract: a roster WARN does not change it.
+  // A project-file import is external: it needs the approval dialog, so it is not OK.
+  await writeFile(claudeMd, "# project rules\n@~/AGENTS.md\n");
+  assert.match(rosterRows(f.run(["doctor"], project))[0], /^WARN .*external-import dialog/);
+
+  await writeFile(claudeMd, "# project rules\n");
+  const userMemory = path.join(f.home, ".claude", "CLAUDE.md");
+  await writeFile(userMemory, "@~/AGENTS.md\n");
+  const imported = f.run(["doctor"], project);
+  assert.match(rosterRows(imported)[0], /^OK .*through an import in /);
+  assert.equal(imported.status, blocked.status);
+  await rm(userMemory);
+
+  await put(f.global, { pluginConfigs: { "cc-plugin-agents-md@builtin": { options: { instructionFiles: "claude-md-and-agents-md" } } } });
+  const loaded = f.run(["doctor"], project);
+  assert.match(rosterRows(loaded)[0], /^OK .*claude-md-and-agents-md in user settings/);
+  assert.equal(loaded.status, blocked.status);
+
+  await writeFile(claudeMd, "@AGENTS.md\n");
+  assert.ok(rosterRows(f.run(["doctor"], project)).some((line) => /^WARN .*redundant/.test(line)));
+});
+
+test("doctor roster: an explicit claude-md in user settings warns, and settings in the project are ignored for it", async (t) => {
+  if (skipOnManagedMachine(t)) return;
+  const f = await fixture(t, "2.1.314");
+  await putRoster(f);
+  const project = await projectUnderHome(f);
+  await writeFile(path.join(project, "CLAUDE.md"), "# rules\n");
+  await put(f.global, { pluginConfigs: { "cc-plugin-agents-md@builtin": { options: { instructionFiles: "claude-md" } } } });
+  assert.match(rosterRows(f.run(["doctor"], project))[0], /^WARN .*claude-md in user settings/);
+  // Claude Code ignores the key in project settings, so doctor does too.
+  await put(f.global, { custom: "user" });
+  await put(path.join(project, ".claude", "settings.json"), {
+    pluginConfigs: { "cc-plugin-agents-md@builtin": { options: { instructionFiles: "claude-md-and-agents-md" } } },
+  });
+  assert.match(rosterRows(f.run(["doctor"], project))[0], /^WARN .*skips AGENTS\.md under the default value/);
+});
+
+test("project instructions: Yes (recommended) writes the row next to the existing keys and keeps every other key", async (t) => {
+  const f = await fixture(t, "2.1.314");
+  await put(f.global, { custom: "user", permissions: { allow: ["fixture-allow"] }, pluginConfigs: { "other@x": { options: { a: 1 } } } });
+  const result = await runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "recommended" });
+  assert.equal(result.status, 0, result.out);
+  const user = await json(f.global);
+  assert.equal(instructionFiles(user), "claude-md-and-agents-md");
+  assert.equal(user.sandbox.network.strictAllowlist, true);
+  assert.equal(user.custom, "user");
+  assert.deepEqual(user.pluginConfigs["other@x"], { options: { a: 1 } });
+  assert.match(result.out, /Applying user Claude setting: pluginConfigs\.cc-plugin-agents-md@builtin\.options\.instructionFiles/);
+  // Never written to project or local settings, which Claude Code ignores for it.
+  assert.doesNotMatch(await readFile(f.local, "utf8"), /pluginConfigs/);
+  assert.equal(existsSync(path.join(f.project, ".claude", "settings.local.json")), false);
+});
+
+test("project instructions: keep current writes nothing and prints the row", async (t) => {
+  const f = await fixture(t, "2.1.314");
+  await put(f.global, { custom: "user" });
+  const before = await fileBytes(f.global);
+  const result = await runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "keep" });
+  assert.equal(result.status, 0, result.out);
+  assert.deepEqual(await fileBytes(f.global), before);
+  assert.match(result.out, /RECOMMENDATION security settings \(not written; apply with canonkit install --recommended\):/);
+  assert.match(result.out, /pluginConfigs\.cc-plugin-agents-md@bu.*\+ {2}claude-md-and-agents-md/);
+  assert.match(result.out, /"pluginConfigs": \{ "cc-plugin-agents-md@builtin": /);
+});
+
+test("project instructions: customize lists it checked, and unchecking keeps the current value", async (t) => {
+  // With the sandbox available (macOS always, Linux with its tools) install also asks about runtime reads: declined here.
+  const f = await fixture(t, "2.1.314", { sandbox: true });
+  const confirm = async () => false;
+  await put(f.global, { custom: "user" });
+  const kept = await interactive(f, { confirm, securityAnswer: "customize", selectedRows: [] });
+  assert.equal(kept.status, 0, kept.out);
+  const question = kept.questions.find((item) => item.name === "security-choices");
+  const choice = question.choices.find((item) => item.value === INSTRUCTIONS_ROW);
+  assert.equal(choice.selected, true);
+  assert.match(choice.title, /^USER /);
+  assert.equal(instructionFiles(await json(f.global)), undefined);
+  assert.equal((await json(f.global)).sandbox, undefined);
+
+  const picked = await interactive(f, { confirm, securityAnswer: "customize", selectedRows: [INSTRUCTIONS_ROW] });
+  assert.equal(picked.status, 0, picked.out);
+  const user = await json(f.global);
+  assert.equal(instructionFiles(user), "claude-md-and-agents-md");
+  assert.equal(user.sandbox, undefined, "the unchecked network row stays off");
+});
+
+test("project instructions: without a terminal nothing is written unless --recommended; --recommended --dry-run only previews", async (t) => {
+  const f = await fixture(t, "2.1.314");
+  await put(f.global, { custom: "user" });
+  const plain = f.run(INSTALL);
+  assert.equal(plain.status, 0, plain.out);
+  const afterPlain = await json(f.global);
+  assert.equal(afterPlain.pluginConfigs, undefined);
+  assert.equal(afterPlain.sandbox.network.strictAllowlist, true, "the existing user row keeps its unattended default");
+  assert.match(plain.out, /RECOMMENDATION security project-instructions: not written/);
+  assert.match(plain.out, /"pluginConfigs": \{ "cc-plugin-agents-md@builtin": \{ "options": \{ "instructionFiles": "claude-md-and-agents-md" \} \} \}/);
+
+  const g = await fixture(t, "2.1.314");
+  await put(g.global, { custom: "user" });
+  const beforeDry = await bytes(g.home);
+  const dry = g.run([...INSTALL, "--recommended", "--dry-run", "--verbose"]);
+  assert.equal(dry.status, 0, dry.out);
+  assert.match(dry.out, /would apply user security: pluginCon.*\+ {2}claude-md-and-agents-md/);
+  assert.match(dry.out, /conditional on Claude >= 2\.1\.285; version not probed in dry run/);
+  assert.deepEqual(await bytes(g.home), beforeDry);
+});
+
+test("project instructions: an explicit claude-md or managed-only is never changed, under either plugin ID", async (t) => {
+  for (const [id, value] of [
+    ["cc-plugin-agents-md@builtin", "claude-md"],
+    ["cc-plugin-agents-md@builtin", "managed-only"],
+    ["agents-md@builtin", "claude-md"],
+    ["agents-md@builtin", "managed-only"],
+  ]) {
+    const f = await fixture(t, "2.1.314");
+    await put(f.global, { pluginConfigs: { [id]: { options: { instructionFiles: value } } } });
+    const result = await runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "recommended" });
+    assert.equal(result.status, 0, result.out);
+    const user = await json(f.global);
+    assert.deepEqual(user.pluginConfigs, { [id]: { options: { instructionFiles: value } } }, `${id} ${value}`);
+  }
+});
+
+test("project instructions: an unsupported or undetected Claude Code version lists no row", async (t) => {
+  for (const version of ["2.1.276", "not-a-version"]) {
+    const f = await fixture(t, version);
+    await put(f.global, { custom: "user" });
+    const result = await runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "recommended" });
+    assert.equal(result.status, 0, result.out);
+    assert.equal((await json(f.global)).pluginConfigs, undefined, version);
+  }
+});
+
+test("project instructions: 2.1.277 to 2.1.284 writes the legacy plugin ID, and a second install changes nothing", async (t) => {
+  const f = await fixture(t, "2.1.280");
+  await put(f.global, { custom: "user" });
+  const run = () => runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "recommended" });
+  assert.equal((await run()).status, 0);
+  const user = await json(f.global);
+  assert.equal(instructionFiles(user, "agents-md@builtin"), "claude-md-and-agents-md");
+  assert.equal(user.pluginConfigs["cc-plugin-agents-md@builtin"], undefined);
+  const once = await bytes(f.home);
+  assert.equal((await run()).status, 0);
+  assert.deepEqual(await bytes(f.home), once);
+});
+
+test("project instructions: the default value under the legacy ID on a newer version is rewritten under the new ID", async (t) => {
+  const f = await fixture(t, "2.1.314");
+  await put(f.global, { pluginConfigs: { "agents-md@builtin": { options: { instructionFiles: "claude-md-or-agents-md" } } } });
+  const result = await runMain(INSTALL, { home: f.home, cwd: f.project, env: { PATH: f.bin }, interactive: false, securityAnswer: "recommended" });
+  assert.equal(result.status, 0, result.out);
+  assert.equal(instructionFiles(await json(f.global)), "claude-md-and-agents-md");
 });

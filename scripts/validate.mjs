@@ -388,6 +388,56 @@ async function readmeSecurityProblems(readme) {
   return problems;
 }
 
+/**
+ * The routing block loads in every Claude Code project. Claude Code loads `~/AGENTS.md` as an
+ * ancestor only when no project CLAUDE.md blocks it (or Project instructions loads both), so a
+ * sentence that says it loads as an ancestor must carry its condition, and the block must tell the
+ * agent to read `~/AGENTS.md` itself when the roster is not in context. Returns the problems found.
+ */
+function routingLoadingProblems(routing) {
+  const problems = [];
+  const CONDITION = /\b(unless|if|when|only|except|skips?|blocks?|not)\b/i;
+  const text = routing.replace(/\r\n/g, "\n").replace(/\n(?!\n)/g, " ");
+  for (const sentence of text.split(/(?<=[.;])\s+/))
+    if (/\bancestors?\b/i.test(sentence) && !CONDITION.test(sentence))
+      problems.push(`routing-block.md claims ~/AGENTS.md loads as an ancestor without a condition: "${sentence.trim().slice(0, 100)}"`);
+  if (!/read\s+`?~\/AGENTS\.md`?[^.]*\bbefore\s+dispatch/i.test(text))
+    problems.push("routing-block.md does not tell the agent to read ~/AGENTS.md before dispatching when the roster is not in context");
+  return problems;
+}
+
+function validateRoutingLoading(reporter) {
+  const problems = routingLoadingProblems(readFileSync(path.join(REPO_ROOT, "reference/routing-block.md"), "utf8"));
+  if (problems.length) for (const problem of problems) reporter.fail(problem);
+  else reporter.pass("routing block states ~/AGENTS.md loading with its condition and fallback");
+}
+
+/**
+ * Orchestrator profile prompts name CanonKit's instructions and skills; they must not copy the
+ * roster, which has one definition (reference/agents-block.md). Whitespace-insensitive. Returns the problems found.
+ *
+ * @param {string | null} orchestrators docs/orchestrators.md, or null when the file is absent
+ * @param {string} agentsBlock reference/agents-block.md
+ */
+function orchestratorRosterProblems(orchestrators, agentsBlock) {
+  if (orchestrators === null) return [];
+  const header = /^\|\s*Agent\s*\|[^\n]*$/m.exec(agentsBlock.replace(/\r\n/g, "\n"))?.[0] ?? "| Agent | Owns | Blocking authority |";
+  const squash = (value) => value.replace(/\s+/g, "");
+  return squash(orchestrators).includes(squash(header))
+    ? ["docs/orchestrators.md copies the roster table header from reference/agents-block.md; name the roster instead of copying it"]
+    : [];
+}
+
+function validateOrchestratorRoster(reporter) {
+  const file = path.join(REPO_ROOT, "docs/orchestrators.md");
+  const problems = orchestratorRosterProblems(
+    existsSync(file) ? readFileSync(file, "utf8") : null,
+    readFileSync(path.join(REPO_ROOT, "reference/agents-block.md"), "utf8"),
+  );
+  if (problems.length) for (const problem of problems) reporter.fail(problem);
+  else reporter.pass("docs/orchestrators.md (when present) does not copy the roster table");
+}
+
 async function validateReadmeSecurity(reporter) {
   const problems = await readmeSecurityProblems(readFileSync(path.join(REPO_ROOT, "README.md"), "utf8"));
   if (problems.length) for (const problem of problems) reporter.fail(problem);
@@ -538,6 +588,8 @@ async function validate(options) {
   runStructured(reporter, python.command, [...python.args, path.join(SCRIPT_DIR, "_check_routing.py")], "Python routing");
   runStructured(reporter, process.execPath, [path.join(SCRIPT_DIR, "check-enforced.mjs"), REPO_ROOT], "[ENFORCED] fitness");
   runStructured(reporter, process.execPath, [path.join(SCRIPT_DIR, "check-roster.mjs"), REPO_ROOT], "README roster");
+  validateRoutingLoading(reporter);
+  validateOrchestratorRoster(reporter);
 
   reporter.heading("Skills");
   runPythonCheck(reporter, python, "skills");
@@ -591,4 +643,4 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   });
 }
 
-export { checkBashScript, findPython, validateFrontmatter, readmeSecurityProblems };
+export { checkBashScript, findPython, validateFrontmatter, readmeSecurityProblems, routingLoadingProblems, orchestratorRosterProblems };

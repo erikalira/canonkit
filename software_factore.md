@@ -1,5 +1,18 @@
 # CanonKit — Skill-First Architecture & Software Factory Integration
 
+> **Nota de escopo (2026-12-13, change OpenSpec `orchestrator-ready-factory`).**
+> Os três itens abaixo estão **fora de escopo**. Onde este documento os mencionar,
+> esta nota prevalece.
+>
+> - **Experimentos e benchmarks.** Motivo: regra do projeto — medição não é
+>   condição para implementar uma melhoria clara.
+> - **Adapter do OpenBot** (ou de outro orquestrador). Motivo: o CanonKit é
+>   agnóstico de orquestrador; um guia e a matriz de cobertura bastam
+>   ([docs/orchestrators.md](docs/orchestrators.md),
+>   [docs/harness-coverage.md](docs/harness-coverage.md)).
+> - **Fila, scheduler ou máquina de estados no CanonKit.** Motivo: é papel do
+>   orquestrador; o estado durável já vive em OpenSpec, Git e no tracker.
+
 ## 1. Missão
 
 Evolua o CanonKit para uma arquitetura de engenharia de software agêntica baseada em conhecimento reutilizável, governança proporcional ao risco, delegação seletiva e integração opcional com orquestradores externos.
@@ -141,6 +154,8 @@ Considere a seguinte divisão como arquitetura conceitual, não como exigência 
 | Learning Loop      | Evolução revisada do conhecimento e das instruções                             |
 
 Não implemente no CanonKit uma fila global de tarefas, sistema de mensagens, scheduler, gerenciador de sessões ou infraestrutura distribuída apenas para replicar capacidades existentes no OpenBot.
+
+> Fora de escopo: fila e scheduler no CanonKit (ver nota de escopo no topo).
 
 Não delegue ao OpenBot a autoridade sobre regras de segurança e engenharia do CanonKit.
 
@@ -765,7 +780,8 @@ Avalie um conjunto mínimo de estados, reutilizando estados do OpenBot, GitHub e
 - Failed.
 - Cancelled.
 
-Não implemente uma máquina de estados concorrente no CanonKit sem necessidade demonstrada.
+> Fora de escopo: máquina de estados no CanonKit. A lista acima descreve estados
+> do orquestrador, do GitHub e do OpenSpec (ver nota de escopo no topo).
 
 Defina uma fonte de verdade para cada tipo de estado:
 
@@ -1525,24 +1541,15 @@ Possibilidades:
 - Importação de skills a partir da fonte canônica.
 - Configuração reproduzível.
 - Automação por interfaces públicas e estáveis.
-- Adapter opcional do OpenBot.
 
-Não introduza um adapter apenas por antecipar integrações futuras.
-
-Antes de implementá-lo, confirme:
-
-- Processo manual repetitivo.
-- Interface suportada.
-- Benefício operacional.
-- Compatibilidade de licença.
-- Custo de manutenção aceitável.
-- Segurança.
-- Capacidade de remoção.
-- Ausência de dependência obrigatória.
+> Fora de escopo: adapter do OpenBot (ver nota de escopo no topo).
 
 Não utilize endpoints privados, bancos internos ou formatos não documentados como contrato estável.
 
 ## 47. P5 — Fábrica multiprojeto
+
+> Fila, distribuição de tarefas e estado de execução desta seção são do
+> orquestrador; no CanonKit estão fora de escopo (ver nota no topo).
 
 Depois de validar isolamento e continuidade:
 
@@ -1579,6 +1586,9 @@ O CanonKit deve continuar sendo independente desses projetos.
 Não incorpore regras específicas de um projeto à instalação core sem evidência de reutilização.
 
 ## 48. P6 — Automação orientada por eventos
+
+> Disparo e agendamento de workflows são do orquestrador; um scheduler no
+> CanonKit está fora de escopo (ver nota no topo).
 
 Evolução futura.
 
@@ -1681,6 +1691,9 @@ Avalie inicialmente a evolução da interface React Flow existente.
 Uma representação 3D deve ser uma mudança separada, condicionada à estabilidade dos eventos e ao valor da visualização.
 
 ## 52. P10 — Integrações com outros orquestradores
+
+> Adapters no CanonKit estão fora de escopo (ver nota no topo); outro
+> orquestrador entra como guia e linhas na matriz de cobertura.
 
 Somente após a integração inicial amadurecer.
 

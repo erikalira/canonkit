@@ -154,8 +154,8 @@ describe("install", () => {
     assert.match(agentsMd, /<!-- agent-team-config:end -->/);
 
     const claudeMd = await read(path.join(home, ".claude", "CLAUDE.md"));
-    // AGENTS.md already loads as an ancestor of the project; an import would
-    // load it twice, and the block holds no roster of its own to copy.
+    // Where AGENTS.md loads as an ancestor an import would load it twice, and
+    // the block holds no roster of its own to copy.
     assert.doesNotMatch(claudeMd, /^@\S*AGENTS\.md/m);
     assert.doesNotMatch(claudeMd, /^\| \*\*Archie\*\*/m);
     assert.match(claudeMd, /<!-- agent-team-config:routing:start -->/);
