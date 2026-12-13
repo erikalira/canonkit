@@ -1,10 +1,10 @@
-# Spec Delta
+# team-instruction-delivery Specification
 
 ## Purpose
 
 Makes sure the team roster in `~/AGENTS.md` reaches Claude Code in every project, including projects that have their own `CLAUDE.md`, and that CanonKit says so only when it holds.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The recommended setup loads AGENTS.md alongside CLAUDE.md
 For a Claude Code target whose detected version supports the Project instructions setting, the recommended setup SHALL list one USER row that sets it to `claude-md-and-agents-md` in `~/.claude/settings.json`, using the plugin ID that version reads. The row SHALL follow the recommended-setup answer like the other listed rows, and SHALL be shown only when the value is absent or is the default `claude-md-or-agents-md`.
@@ -96,7 +96,7 @@ Install SHALL record the Project instructions write in its receipt. Uninstall SH
 #### Scenario: Older version
 - **GIVEN** a detected version below 2.1.281
 - **WHEN** the roster would load only because Claude Code reads `AGENTS.md` itself
-- **THEN** doctor warns instead of reporting OK, names the detected version, and gives updating Claude Code or an import in the user memory file as fixes
+- **THEN** doctor warns instead of reporting OK, names the detected version, and gives updating Claude Code as the fix
 
 #### Scenario: Doctor stays read-only
 - **WHEN** doctor runs in any of these states
