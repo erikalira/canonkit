@@ -180,14 +180,27 @@ const isInside = (dir, file, platform) => {
   return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 };
 
-/** With both files loading, a CLAUDE.md that still imports an AGENTS.md is redundant: Claude Code skips a file it already loaded. */
-function redundantImportRows(searches) {
-  return searches
-    .filter((entry) => entry.direct?.some((file) => path.basename(file).toLowerCase() === "agents.md"))
-    .map((entry) => ({
-      status: "WARN",
-      detail: `${entry.file} imports an AGENTS.md; with ${INSTRUCTION_FILES_VALUE} Claude Code skips a file it has already loaded, so the import is redundant and can be removed`,
-    }));
+/** The AGENTS.md paths Claude Code reads by itself from `cwd`: that folder and each one above, the filesystem root skipped. */
+function autoLoadedAgentsFiles(cwd, platform) {
+  const files = new Set();
+  for (let dir = path.resolve(cwd); path.dirname(dir) !== dir; dir = path.dirname(dir)) files.add(fold(path.join(dir, "AGENTS.md"), platform));
+  return files;
+}
+
+/**
+ * With both files loading, a CLAUDE.md import of an AGENTS.md that loads by itself is redundant: Claude Code
+ * skips a file it already loaded. Any other AGENTS.md loads only through the import, so it is never flagged.
+ */
+function redundantImportRows(searches, cwd, platform) {
+  const loaded = autoLoadedAgentsFiles(cwd, platform);
+  return searches.flatMap((entry) =>
+    (entry.direct ?? [])
+      .filter((file) => loaded.has(fold(file, platform)))
+      .map((file) => ({
+        status: "WARN",
+        detail: `${entry.file} imports ${file}; with ${INSTRUCTION_FILES_VALUE} Claude Code skips a file it has already loaded, so the import is redundant and can be removed`,
+      })),
+  );
 }
 
 const APPROVAL = "an import outside the working folder loads only after you approve the external-import dialog";
@@ -234,7 +247,7 @@ function verdict(input) {
   if (combined && underHome)
     return [
       { status: "OK", direct: true, detail: `~/AGENTS.md loads here: Project instructions is ${value} in ${by}${adminOnly}` },
-      ...redundantImportRows(searches),
+      ...redundantImportRows(searches, cwd, platform),
     ];
   const user = searches.at(-1);
   if (user.found)
@@ -267,7 +280,7 @@ function verdict(input) {
 }
 
 /** An OK that rests on Claude Code reading AGENTS.md itself does not hold for every session before 2.1.281. */
-function olderVersionCaveat(row, claudeVersion, userMemory) {
+function olderVersionCaveat(row, claudeVersion) {
   if (!row.direct || !claudeVersion || atLeast(claudeVersion, INSTRUCTION_FILES_FLOORS.allSessions)) return row;
   const none = !atLeast(claudeVersion, INSTRUCTION_FILES_FLOORS.plugin);
   const why = none
@@ -275,7 +288,7 @@ function olderVersionCaveat(row, claudeVersion, userMemory) {
     : `may not load here: before Claude Code ${INSTRUCTION_FILES_FLOORS.allSessions} some sessions (Amazon Bedrock, telemetry disabled) read CLAUDE.md files only`;
   return {
     status: "WARN",
-    detail: `~/AGENTS.md ${why}, and ${claudeVersion} is installed. Fix: update Claude Code, or add "@~/AGENTS.md" to ${userMemory}`,
+    detail: `~/AGENTS.md ${why}, and ${claudeVersion} is installed. Fix: update Claude Code`,
   };
 }
 
@@ -336,7 +349,9 @@ function rosterRows({ home, cwd, claudeDir, managed, user, claudeVersion = null,
     platform,
     target,
   });
-  rows[0] = olderVersionCaveat(rows[0], claudeVersion, userMemory);
+  const caveat = olderVersionCaveat(rows[0], claudeVersion);
+  // On such a version an import may be what loads the file, so updating is the only advice: no note to remove one.
+  if (caveat !== rows[0]) rows.splice(0, rows.length, caveat);
   const unknown = searches.flatMap((entry) => entry.unknown);
   if (unknown.length && rows[0].status === "WARN" && !searches.some((entry) => entry.found))
     rows.push({

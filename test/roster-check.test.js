@@ -291,6 +291,36 @@ test("with the setting on, a CLAUDE.md that imports AGENTS.md is noted as redund
   );
 });
 
+test("only an import of an AGENTS.md that loads by itself is called redundant", () => {
+  const claude = path.join(PROJECT, "CLAUDE.md");
+  const redundant = (text) =>
+    run({ user: SETTING("claude-md-and-agents-md"), files: { [claude]: text } }).filter((row) => /import is redundant/.test(row.detail));
+  // A sibling folder, a subfolder and a bare file under ~/.claude are not on the working folder's ancestor path.
+  for (const text of ["@../policies/AGENTS.md", "@docs/AGENTS.md", "@~/.claude/AGENTS.md"]) assert.deepEqual(redundant(text), [], text);
+  for (const [text, target] of [
+    ["@AGENTS.md", path.join(PROJECT, "AGENTS.md")],
+    ["@../AGENTS.md", path.join(HOME, "work", "AGENTS.md")],
+    ["@~/AGENTS.md", ROSTER],
+  ]) {
+    const rows = redundant(`@../policies/AGENTS.md\n${text}`);
+    assert.equal(rows.length, 1, text);
+    assert.ok(rows[0].detail.includes(`imports ${target};`), rows[0].detail);
+  }
+});
+
+test("before 2.1.281 the only advice is to update Claude Code, never to add or remove an import", () => {
+  const files = { [path.join(PROJECT, "CLAUDE.md")]: "@~/AGENTS.md" };
+  for (const claudeVersion of ["2.1.276", "2.1.280"]) {
+    const rows = run({ user: SETTING("claude-md-and-agents-md"), files, claudeVersion });
+    assert.deepEqual(
+      rows.map((row) => row.status),
+      ["WARN"],
+      JSON.stringify(rows),
+    );
+    assert.match(rows[0].detail, /Fix: update Claude Code$/);
+  }
+});
+
 test("the legacy plugin ID is read as well", () => {
   assert.deepEqual(effectiveInstructionFiles(null, SETTING("claude-md", "agents-md@builtin")), { value: "claude-md", source: "user" });
 });
