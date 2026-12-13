@@ -75,7 +75,10 @@ questions after Yes).
 `cc-plugin-agents-md@builtin`; from 2.1.277 up to 2.1.285 it is `agents-md@builtin`; below
 2.1.277, or with no detected version, no row. If a reinstall finds the old ID
 with the default value on a newer version, the row writes the new ID; an
-explicit `claude-md` or `managed-only` under either ID is left alone.
+explicit `claude-md` or `managed-only` under either ID is left alone. A dry run
+does not probe the version and previews the row as conditional. From 2.1.277 up to
+2.1.281 some sessions still read `CLAUDE.md` only, so the row is offered with a
+warning and `doctor` does not report a load that depends on it as OK.
 
 **4. Doctor computes "does the roster load here" from files, not from a session.**
 It reads the effective value (managed over user; project and local ignored, as
@@ -115,7 +118,7 @@ roster table.
 
 - [The setting changes loading in every project, not only CanonKit ones] →
   shown as a row with its reason, under the same consent; keep current and
-  customize leave it out; doctor explains how to undo it.
+  customize leave it out; `docs/install.md` explains how to undo it.
 - [Plugin ID or values change in a later Claude Code release] → version-floored
   like the network rows; doctor reports an unknown or ignored value instead of
   claiming OK; the docs link the memory page.
@@ -132,7 +135,7 @@ roster table.
 
 Ships in a minor release. Existing installs get the row on the next interactive
 install or `--recommended` run; nothing changes without that answer. Rollback:
-remove the `pluginConfigs` entry from `~/.claude/settings.json` (doctor prints
-the exact key), or choose keep current. The routing block is resynced by
+remove the `pluginConfigs` entry from `~/.claude/settings.json`
+(`docs/install.md` names the key), or choose keep current. The routing block is resynced by
 `canonkit reference`. Release notes name the behavior change for projects that
 have both `CLAUDE.md` and `AGENTS.md`.

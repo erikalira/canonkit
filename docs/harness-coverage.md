@@ -42,12 +42,14 @@ your user settings is inferred to be missing.
 | --- | --- | --- | --- |
 | `git-bypass` block | enforced | absent (inferred) | A hook deny applies under `bypassPermissions` (S); filesystem hooks load with their settings source (F) |
 | `secret-block` | enforced | absent (inferred) | Same (S, F) |
+| `shell-file-access`: deny file reads and writes through the shell | enforced | absent (inferred) | Same (S, F). A tripwire, not a sandbox (H) |
 | `git`: confirm commit and push | advisory | absent (inferred) | A hook `ask` under bypass is not documented (S, M) |
 | `secret-ask` | advisory | absent (inferred) | Same (S, M) |
 | `high-risk-surface`: edits and shell writes | advisory | absent (inferred) | Same (S, M) |
 | `perf-budget`: edits, and only Perry loosens a budget | advisory | absent (inferred) | Same (S, M) |
 | `definition-of-done`: no self-merge on HIGH | enforced (inferred) | absent (inferred) | A Stop hook is not a permission decision, and hooks still run under bypass (S, F). A review from another session is not recognized |
 | `dispatch-log` | enforced (inferred) | absent (inferred) | Hooks still run under bypass (S, F) |
+| `context-size`: context reminder | enforced (inferred) | absent (inferred) | Same (S, F) |
 | Instructions, roster, agents and skills | advisory | absent (inferred) | Text the model follows; user files need their settings source (F, P) |
 | CanonKit's sandbox and permission settings | advisory | advisory | "not a security boundary" (R). The source does not say whether project settings load with setup off |
 
@@ -61,12 +63,14 @@ changed hook until you trust it in `/hooks` (H).
 | --- | --- | --- |
 | `git-bypass` block | advisory | Native Codex denies (H); not documented under OpenBot (R, P) |
 | `secret-block` | advisory | Same (H, R, P) |
+| `shell-file-access` | absent | Not offered in Codex (H) |
 | `git`: confirm commit and push | advisory | The Codex adapter cannot ask (H); `approvalPolicy: never` (R) |
 | `secret-ask` | advisory | By judgment in Codex (H) |
 | `high-risk-surface` | advisory | By judgment in Codex (H) |
 | `perf-budget`: including only Perry loosens a budget | advisory | By judgment in Codex (H) |
 | `definition-of-done`: no self-merge on HIGH | absent | Not offered in Codex (H) |
 | `dispatch-log` | absent | Not offered in Codex (H) |
+| `context-size` | absent | Not offered in Codex (H) |
 | Instructions and skills | advisory | Text the model follows; how OpenBot loads them is not documented (P) |
 | Sandbox and permission restrictions | absent | CanonKit writes none for Codex (H), and agents run with `danger-full-access` (R) |
 

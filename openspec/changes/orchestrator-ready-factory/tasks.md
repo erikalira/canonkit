@@ -40,4 +40,7 @@ Quinn checks acceptance against the specs before archive. No paid evals.
 ## 4. Integration
 
 - [x] 4.1 (2026-12-13, HEAD a5be969 + working tree: `npm test` 1507 tests, 1486 pass, 0 fail, 21 skipped; `npm run validate` passed with 1 warning, Bash syntax not run.) Run `npm test` and `npm run validate` after the last edit; record the counts and revision here. Check that new fixtures set the Claude Code version and home explicitly, so they do not depend on `PATH` or the OS (CI matrix: Node 22/24 on Ubuntu, macOS, Windows).
-- [ ] 4.2 Run `graphify update .` and the `orchestrate` Integration Review. Spencer checks the docs for drift before sync or archive.
+- [x] 4.2 Run `graphify update .` and the `orchestrate` Integration Review. Spencer checks the docs for drift before sync or archive.
+  - 2026-12-13, 5c481dc: `graphify update .` found no topology change. Integration Review by the lead: no contradiction between Archie, Gard and Quinn; the machine-wide effect of the setting is documented; Gard's P3 wording notes stay open.
+  - Review: Spencer · 5c481dc + uncommitted documentation edits · no veto · 2026-12-13. Release notes completed and drift fixed; the design's "doctor explains how to undo" claim now points to `docs/install.md`. `npm test` 1507 tests, 1486 pass, 0 fail, 21 skipped; `npm run validate` passed with 1 warning (Bash syntax not run).
+  - Pending before archive: Quinn's acceptance check of the three spec scenarios added here; main-spec sync.

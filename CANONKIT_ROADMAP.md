@@ -117,7 +117,7 @@ Scott registra a hipótese (no change OpenSpec ou na decisão existente)
 **Implementação provável:**
 
 - estender essa matriz, sem criar outra: capacidade × harness com `enforced` / `advisory` / `absent` — gates de segurança, Stop gate, lembrete de contexto, telemetria de dispatch e de tool results, access levels, seleção de modelo/effort, skills;
-- `doctor` exibe, para os harnesses instalados, o que é `advisory` ou `ausente`, com link para a matriz;
+- `doctor` exibe, para os harnesses instalados, o que é `advisory` ou `absent`, com link para a matriz;
 - teste hermético garantindo que matriz e `doctor` usam a mesma fonte.
 
 **Critério de aceite:** um usuário de Codex/OpenCode/Copilot sabe pelo `doctor` o que **não** está protegido; capacidade nova exige atualizar uma única fonte.

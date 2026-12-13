@@ -28,8 +28,16 @@ For a Claude Code target whose detected version supports the Project instruction
 - **THEN** the setting is not written; with `--recommended` it is written and printed as an `Applying user` line
 
 #### Scenario: Unsupported or unknown version
-- **WHEN** the Claude Code version is below the setting's floor or cannot be detected
+- **WHEN** the Claude Code version is below the setting's floor or cannot be detected by a run that probes it
 - **THEN** no row is listed and nothing is written for it
+
+#### Scenario: Dry run without a version probe
+- **WHEN** `install --recommended --dry-run` runs and does not probe the version
+- **THEN** the row is previewed for the current plugin ID, marked as conditional on the version, and nothing is written
+
+#### Scenario: Version that honors the setting only in some sessions
+- **WHEN** the detected version is from 2.1.277 up to 2.1.281 and the row is listed
+- **THEN** install warns that some sessions (Amazon Bedrock, telemetry disabled) read `CLAUDE.md` files only until Claude Code is updated
 
 ### Requirement: An explicit user choice of instruction files is preserved
 Install SHALL NOT change a Project instructions value of `claude-md` or `managed-only`, and SHALL NOT write the setting to project or local settings files, which Claude Code ignores for it.
@@ -84,6 +92,11 @@ Install SHALL record the Project instructions write in its receipt. Uninstall SH
 #### Scenario: Roster file absent
 - **WHEN** `~/AGENTS.md` does not exist, or the current directory is outside the home folder and nothing imports it
 - **THEN** doctor does not report the roster as loaded
+
+#### Scenario: Older version
+- **GIVEN** a detected version below 2.1.281
+- **WHEN** the roster would load only because Claude Code reads `AGENTS.md` itself
+- **THEN** doctor warns instead of reporting OK, names the detected version, and gives updating Claude Code or an import in the user memory file as fixes
 
 #### Scenario: Doctor stays read-only
 - **WHEN** doctor runs in any of these states

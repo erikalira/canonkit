@@ -270,7 +270,10 @@ project restrictions: `permissions.block*OutsideWorkingDirectories` and
 sandbox switches. User settings (`~/.claude/settings.json`) hold the strict
 network lock and detected runtime read exceptions. The [README security
 reference](../README.md#recommended-security-settings) explains each key and
-its scope.
+its scope. The same screen also lists one USER row that is not a security key,
+[Project instructions](#project-instructions-load-agentsmd-next-to-claudemd);
+unlike the network lock, a run without a terminal and without `--recommended`
+does not write it.
 
 The recommended setup screen includes weaker values, absent strict keys,
 runtime reads and legacy-hook migration from the same install plan. **Yes, use
