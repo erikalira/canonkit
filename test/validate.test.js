@@ -155,3 +155,39 @@ test("the README recommended security settings match the installer, and a hand e
   );
   assert.ok((await readmeSecurityProblems("# no section")).some((problem) => /has no/.test(problem)));
 });
+
+test("routing block check fails on unconditional ancestor-loading wording and passes on the conditional one", async () => {
+  const { routingLoadingProblems } = await import(new URL("../scripts/validate.mjs", import.meta.url));
+  const oldLine =
+    "The team is defined in\n`~/AGENTS.md`, which projects under the home folder load as an ancestor; in a\nproject outside it, read `~/AGENTS.md` before dispatching any agent.";
+  assert.ok(routingLoadingProblems(oldLine).some((problem) => /without a condition/.test(problem)));
+  assert.ok(routingLoadingProblems(oldLine.replace(/\n/g, "\r\n")).some((problem) => /without a condition/.test(problem)));
+  const newLine =
+    "The team is defined in\n`~/AGENTS.md`. Claude Code loads it as an ancestor unless a project `CLAUDE.md` blocks it;\nif the roster is not in your context, read `~/AGENTS.md` before dispatching any agent.";
+  assert.deepEqual(routingLoadingProblems(newLine), []);
+  // The fallback must stay: a conditional claim without it leaves the agent without the roster.
+  assert.ok(
+    routingLoadingProblems("Claude Code loads `~/AGENTS.md` unless a project CLAUDE.md blocks it.").some((problem) =>
+      /does not tell the agent to read/.test(problem),
+    ),
+  );
+  // The shipped block passes.
+  assert.deepEqual(routingLoadingProblems(readFileSync(path.join(REPO, "reference", "routing-block.md"), "utf8")), []);
+});
+
+test("orchestrator guide check fails when the roster table header is copied, whitespace aside, and passes when absent or clean", async () => {
+  const { orchestratorRosterProblems } = await import(new URL("../scripts/validate.mjs", import.meta.url));
+  const block = readFileSync(path.join(REPO, "reference", "agents-block.md"), "utf8");
+  assert.ok(block.includes("| Agent | Owns | Blocking authority |"), "the header the check reads is in the roster block");
+  assert.deepEqual(orchestratorRosterProblems(null, block), []);
+  assert.deepEqual(orchestratorRosterProblems("Use the roster in `~/AGENTS.md`; read the Orchestrate skill.\n", block), []);
+  for (const copy of [
+    "| Agent | Owns | Blocking authority |\n|---|---|---|\n| **Bob** | code | none |",
+    "|Agent|Owns|Blocking   authority|",
+    "Profile prompt:\r\n|  Agent  |\tOwns | Blocking authority  |\r\n",
+  ])
+    assert.ok(
+      orchestratorRosterProblems(`prompt\n${copy}\n`, block).some((problem) => /copies the roster table/.test(problem)),
+      copy,
+    );
+});

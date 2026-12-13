@@ -4,7 +4,7 @@
  */
 import path from "node:path";
 import os from "node:os";
-import { existsSync, statSync, accessSync, constants as fsc } from "node:fs";
+import { existsSync, statSync, accessSync, realpathSync, constants as fsc } from "node:fs";
 import { spawnSync } from "node:child_process";
 import {
   settingsPath,
@@ -39,6 +39,8 @@ import {
   telemetryReadSymlink,
   TELEMETRY_READ_ITEM,
   TELEMETRY_EXPOSURE,
+  isInstructionFilesKey,
+  MAX_SECURITY_BYTES,
   readSecurityBytes,
   inspectCodex,
   inspectOpencode,
@@ -56,6 +58,7 @@ import { readChoices, userConfigPath } from "./model-config.js";
 import { modelDiagnosis } from "./models-command.js";
 import { renderDoctorReport } from "./doctor-report.js";
 import { sandboxPlaceholderDiagnosis } from "./sandbox-files.js";
+import { diagnoseRoster, readManagedInstructionFiles } from "./roster-check.js";
 
 /* ---------------------------------------------------------------- security */
 
@@ -89,6 +92,52 @@ async function readClaudeSources(root, add) {
     }
   }
   return sources;
+}
+
+/** Only "it is not there" is absence; a permission error or an oversized file propagates and reads as unknown. */
+const absentFile = (err) => ["ENOENT", "ENOTDIR", "ENOTREG"].includes(err.code);
+
+function readMemoryText(file) {
+  try {
+    if (statSync(file).size > MAX_SECURITY_BYTES) throw new Error(`${file} exceeds the size limit`);
+    return readRegularSync(file).toString("utf8");
+  } catch (err) {
+    if (absentFile(err)) return null;
+    throw err;
+  }
+}
+
+const isFile = (file) => {
+  try {
+    return statSync(file).isFile();
+  } catch (err) {
+    if (absentFile(err)) return false;
+    throw err;
+  }
+};
+
+const resolvedHome = () => {
+  try {
+    return realpathSync(os.homedir());
+  } catch {
+    return os.homedir();
+  }
+};
+
+// roster: does Claude Code load ~/AGENTS.md here? Computed from files, no session is started.
+async function checkRoster({ add, evidence, sources }) {
+  const rows = diagnoseRoster({
+    // process.cwd() is already resolved, so home must be too for "is this project under home" to hold.
+    home: resolvedHome(),
+    cwd: process.cwd(),
+    claudeDir: claudeHome(),
+    managed: await readManagedInstructionFiles(),
+    user: sources.find((source) => source.label === "user") ?? null,
+    claudeVersion: evidence.claudeVersion,
+    readText: readMemoryText,
+    exists: isFile,
+  });
+  for (const row of rows) add(row.status, "security claude roster", row.detail);
 }
 
 function checkClaudeVersion({ add, evidence }) {
@@ -279,6 +328,8 @@ async function checkTracked({ add, sources }, receipt, id, label) {
         continue;
       }
       if (get(installed, keys) !== record.afterValue) throw new Error("Ownership evidence does not match");
+      // Project instructions is the user's to change; the roster row reports what the current value does.
+      if (isInstructionFilesKey(key)) continue;
       if (get(source?.data, keys) !== record.afterValue)
         add(
           "FAIL",
@@ -354,6 +405,7 @@ async function securityDiagnosis() {
   const sources = await readClaudeSources(root, add);
   const security = { add, root, evidence, sources };
   checkClaudeVersion(security);
+  await checkRoster(security);
   await checkClaudeControls(security);
   checkDesiredProjectControls(security);
   await checkUserReadExceptions(security);

@@ -6,6 +6,7 @@ specialists and stack packs, model recommendations, security scope, reference
 blocks and skills, and upgrading from an older name.
 
 Hooks and their configuration have their own page: [hooks.md](hooks.md).
+Running the team under an orchestrator such as OpenBot: [orchestrators.md](orchestrators.md).
 
 Owner: canonkit maintainers (Spencer). Last reviewed: 2026-11-12.
 
@@ -317,6 +318,72 @@ is tracked like the runtime reads, and `uninstall` removes it only if it is stil
 present unchanged. When a loaded settings scope enables the sandbox and canonkit is installed
 for Claude Code, `canonkit doctor` reports it as an OK line, closed by choice or
 readable, and never as a warning; in other cases it says nothing about it.
+
+### Project instructions: load AGENTS.md next to CLAUDE.md
+
+By default Claude Code (setting value `claude-md-or-agents-md`) reads `AGENTS.md`
+only when no `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` exists in the
+working folder or above it; `~/.claude/CLAUDE.md` does not count. In a project
+with its own `CLAUDE.md`, the team roster in `~/AGENTS.md` therefore does not
+load. The recommended setup lists one USER row that sets Project instructions to
+`claude-md-and-agents-md`, so both files load. It is not a security key and is
+not in the README security table; it is written to `~/.claude/settings.json`
+(Claude Code reads it only from user settings, a `--settings` file or managed
+settings, and ignores it in project and local settings, where install never writes
+it):
+
+```json
+{
+  "pluginConfigs": {
+    "cc-plugin-agents-md@builtin": { "options": { "instructionFiles": "claude-md-and-agents-md" } }
+  }
+}
+```
+
+The plugin ID is `cc-plugin-agents-md@builtin` from Claude Code 2.1.285 and
+`agents-md@builtin` from 2.1.277; below 2.1.277, or when the version cannot be
+detected, no row is listed. A dry run does not probe the version, so
+`--recommended --dry-run` previews the row marked conditional. The row follows the
+recommended-setup answer like the others: **Yes** and `--recommended` write it,
+**No, keep current** writes nothing and prints the snippet above, **No,
+customize** shows it prechecked and unchecking keeps your current value, and a
+run without a terminal and without `--recommended` writes nothing and prints the
+snippet. A value of `claude-md` or `managed-only`, under either ID, is your
+explicit choice and is never changed.
+
+Before Claude Code 2.1.281, some sessions (Amazon Bedrock, telemetry disabled)
+read `CLAUDE.md` files only, whatever this setting says. The row is still offered
+from 2.1.277, because other sessions on those versions honor it and the rest do
+once Claude Code is updated; install prints a warning and `canonkit doctor` does
+not report OK for a load that depends on it. Updating Claude Code fixes it, and an
+`@~/AGENTS.md` import in `~/.claude/CLAUDE.md` works on any version.
+
+What changes: the setting applies to every project on the machine, not only
+canonkit ones, and a project's own `AGENTS.md` now loads next to its `CLAUDE.md`.
+That is intended for projects that carry a specialist block in `AGENTS.md`; a
+`CLAUDE.md` that also imports `@AGENTS.md` becomes redundant. Treat a project's
+`AGENTS.md` as you treat its `CLAUDE.md`: it is an instruction written by whoever
+writes the repository, with the same weight, so review it before working in a
+repository you do not trust. An `@` import inside it that points outside the project loads without a new
+prompt if you already approved that project's external imports.
+
+`canonkit doctor` reports whether `~/AGENTS.md` loads in the current project (a
+`security claude roster` line). Claude Code reads `AGENTS.md` only from the working
+folder and above, so the setting does not reach a project outside your home folder;
+there, import the file from `~/.claude/CLAUDE.md`. An `@~/AGENTS.md` import in a
+project's own `CLAUDE.md` is an external import: it loads only after you approve
+the dialog Claude Code shows for that project, so doctor does not report it as OK.
+When the roster does not load, doctor names the cause and the fixes. A managed
+value overrides yours and only an administrator can change it.
+
+`uninstall` removes the entry canonkit wrote, or restores the default it replaced,
+only while it still holds `claude-md-and-agents-md`; a value you changed stays. To
+undo it by hand, delete the `pluginConfigs` entry above from
+`~/.claude/settings.json` (or set `instructionFiles` back to
+`claude-md-or-agents-md`). A removed entry or a default value counts as not set, so
+a later install answered **Yes**, or `--recommended`, writes it again; set
+`claude-md` if you want it left alone. Settings reference:
+[Claude Code memory](https://code.claude.com/docs/en/memory).
 
 ### Returning existing Claude installations to native approvals
 
@@ -1437,9 +1504,16 @@ or push before you answer. It is installed with the other user-level skills.
 
 `AGENTS.md` is runtime-neutral and is the only definition of the team. The
 routing block keeps only what is Claude Code mechanics (hooks and what they
-enforce) and only points to `~/AGENTS.md`, without `@`: projects live under a
-folder that contains `AGENTS.md`, Claude Code already loads it as an ancestor, and
-an import would load it twice. The block carries no team table of its own.
+enforce) and only points to `~/AGENTS.md`, without `@`. Projects live under a
+folder that contains `AGENTS.md`, and Claude Code loads it as an ancestor, but not
+always: by default (`claude-md-or-agents-md`) it reads `AGENTS.md` only when no
+`CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` exists in the working folder
+or above it, so a project with its own `CLAUDE.md` does not get the roster. The
+install covers that case with the Project instructions setting (see
+[Project instructions](#project-instructions-load-agentsmd-next-to-claudemd)), and
+the block tells the agent to read `~/AGENTS.md` itself when the roster is not in its
+context. An `@~/AGENTS.md` import is not used, because where the file does load as an
+ancestor the import would load it twice. The block carries no team table of its own.
 
 The double load was observed, not assumed: on 2026-10-16 a real session on Windows
 showed `~/AGENTS.md` loaded once through the import, resolved as `C:\...`, and once

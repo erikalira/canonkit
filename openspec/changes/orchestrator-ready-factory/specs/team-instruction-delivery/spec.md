@@ -39,6 +39,22 @@ Install SHALL NOT change a Project instructions value of `claude-md` or `managed
 - **WHEN** install runs with any answer, including `--recommended`
 - **THEN** the value is unchanged and no row is listed for it
 
+### Requirement: Uninstall undoes the setting CanonKit wrote
+Install SHALL record the Project instructions write in its receipt. Uninstall SHALL restore the previous state only while the entry still holds the written value, SHALL keep a value the user changed, and SHALL accept from a receipt only the known plugin IDs and values.
+
+#### Scenario: Untouched entry
+- **GIVEN** install added the entry and it still holds `claude-md-and-agents-md`
+- **WHEN** uninstall runs
+- **THEN** the entry is removed, or set back to the previous default, and containers CanonKit created are removed
+
+#### Scenario: User changed the value
+- **WHEN** the entry holds another value at uninstall
+- **THEN** it is kept
+
+#### Scenario: Forged receipt
+- **WHEN** a receipt names another key or value for this record
+- **THEN** uninstall rejects it and writes nothing from it
+
 ### Requirement: Doctor reports whether the roster reaches Claude Code
 `canonkit doctor` SHALL report, for Claude Code, the effective Project instructions value from user and managed settings, and SHALL warn when that value does not load `~/AGENTS.md` in the current project because a `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` exists in its directory or above it and none of them imports `~/AGENTS.md`. The warning SHALL name the file that blocks loading and the fix.
 
@@ -60,6 +76,14 @@ Install SHALL NOT change a Project instructions value of `claude-md` or `managed
 #### Scenario: Project without any CLAUDE.md
 - **WHEN** no `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` exists in the project or above it
 - **THEN** doctor reports the roster as loaded under the default value
+
+#### Scenario: Import that needs approval
+- **WHEN** the only import of `~/AGENTS.md` is in a project memory file and the value is the default
+- **THEN** doctor does not report OK; it says the import loads only if the external-import dialog was approved
+
+#### Scenario: Roster file absent
+- **WHEN** `~/AGENTS.md` does not exist, or the current directory is outside the home folder and nothing imports it
+- **THEN** doctor does not report the roster as loaded
 
 #### Scenario: Doctor stays read-only
 - **WHEN** doctor runs in any of these states

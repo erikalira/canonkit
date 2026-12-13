@@ -730,6 +730,69 @@ export function compileNetworkSecurity(data, environment) {
   return { data: out, changes, gaps };
 }
 
+// "Project instructions" (Claude Code memory docs): whether ~/AGENTS.md loads next to a project
+// CLAUDE.md. Not a security key, so it is not in SECURITY_SETTINGS (the README table mirrors that).
+// Read by Claude Code only from user settings, a --settings file or managed settings.
+// `allSessions`: from 2.1.277 to 2.1.280 some sessions (Amazon Bedrock, telemetry disabled) still
+// read CLAUDE.md files only. The row's floor stays at `plugin`: the value is read by the other
+// sessions and takes effect for the rest once Claude Code is updated, so install and doctor say so.
+export const INSTRUCTION_FILES_FLOORS = Object.freeze({ plugin: "2.1.277", renamedPlugin: "2.1.285", allSessions: "2.1.281" });
+export const INSTRUCTION_FILES_PLUGINS = Object.freeze({ current: "cc-plugin-agents-md@builtin", legacy: "agents-md@builtin" });
+export const INSTRUCTION_FILES_VALUE = "claude-md-and-agents-md";
+export const INSTRUCTION_FILES_DEFAULT = "claude-md-or-agents-md";
+export const INSTRUCTION_FILES_REASON =
+  "Claude Code also loads ~/AGENTS.md (your team roster) in projects that have their own CLAUDE.md; by default it skips AGENTS.md there. This changes what loads in every project, including a project's own AGENTS.md; undo by removing the pluginConfigs entry";
+const instructionFilesKey = (/** @type {string} */ plugin) => `pluginConfigs.${plugin}.options.instructionFiles`;
+/** The plugin ID the detected Claude Code reads, or null below the setting's floor or with no detected version. */
+export const instructionFilesPlugin = (/** @type {string | null | undefined} */ version) =>
+  atLeast(version, INSTRUCTION_FILES_FLOORS.renamedPlugin)
+    ? INSTRUCTION_FILES_PLUGINS.current
+    : atLeast(version, INSTRUCTION_FILES_FLOORS.plugin)
+      ? INSTRUCTION_FILES_PLUGINS.legacy
+      : null;
+
+/**
+ * Adds the Project instructions row to user settings. Only an absent value or the default is changed;
+ * an explicit choice (claude-md, managed-only, an unknown value) under either plugin ID is kept.
+ *
+ * @param {SecuritySettings} data
+ * @param {Environment} environment
+ */
+export function compileInstructionFiles(data, environment) {
+  const out = structuredClone(data),
+    /** @type {string[]} */
+    changes = [];
+  // A dry run does not probe the version: preview the row for the current ID, marked conditional (as the sandbox rows are).
+  const conditional = environment.claudeVersion == null && environment.versionEvidence === "not-probed-dry-run";
+  const plugin = instructionFilesPlugin(environment.claudeVersion) ?? (conditional ? INSTRUCTION_FILES_PLUGINS.current : null);
+  if (!plugin) return { data: out, changes, conditional: false };
+  const configs = /** @type {any} */ (out).pluginConfigs;
+  if (configs !== undefined && !object(configs)) throw new Error("Invalid pluginConfigs shape in user Claude settings");
+  const valueOf = (/** @type {string} */ id) => {
+    const entry = configs?.[id];
+    if (entry !== undefined && !object(entry)) throw new Error("Invalid pluginConfigs entry shape in user Claude settings");
+    if (entry?.options !== undefined && !object(entry.options)) throw new Error("Invalid pluginConfigs options shape in user Claude settings");
+    return entry?.options?.instructionFiles;
+  };
+  for (const id of Object.values(INSTRUCTION_FILES_PLUGINS)) {
+    const value = valueOf(id);
+    if (value !== undefined && value !== INSTRUCTION_FILES_DEFAULT) return { data: out, changes, conditional: false };
+  }
+  const root = /** @type {any} */ (out);
+  root.pluginConfigs ??= {};
+  root.pluginConfigs[plugin] ??= {};
+  root.pluginConfigs[plugin].options ??= {};
+  root.pluginConfigs[plugin].options.instructionFiles = INSTRUCTION_FILES_VALUE;
+  changes.push(instructionFilesKey(plugin));
+  return { data: out, changes, conditional };
+}
+
+const INSTRUCTION_FILES_KEYS = Object.freeze(Object.values(INSTRUCTION_FILES_PLUGINS).map(instructionFilesKey));
+/** Whether a settings key path is the Project instructions entry, under either plugin ID. */
+export const isInstructionFilesKey = (/** @type {string} */ key) => INSTRUCTION_FILES_KEYS.includes(key);
+/** The reason text for a row key, or "" when it is not the Project instructions key. */
+export const instructionFilesReason = (/** @type {string} */ key) => (isInstructionFilesKey(key) ? INSTRUCTION_FILES_REASON : "");
+
 // Runtime read exceptions (user scope). Everything here is path arithmetic on
 // strings given by the caller, except detectRuntimeRoots, which looks at PATH.
 const pathFor = (/** @type {NodeJS.Platform} */ platform) => (platform === "win32" ? path.win32 : path.posix);
@@ -976,17 +1039,28 @@ export function applyRuntimeReads(data, items) {
   return out;
 }
 
-// Ownership of scalar booleans (`scalars`: key paths) and of strings appended to
-// string arrays (`arrays`: key paths). An array record lists only the items
-// canonkit appended, so undo can leave everything the user added or edited.
+// Ownership of scalar booleans (`scalars`: key paths), of strings appended to
+// string arrays (`arrays`: key paths) and of the Project instructions value
+// (`instructions`: key paths). An array record lists only the items canonkit
+// appended, so undo can leave everything the user added or edited. An
+// instructions record holds only the exact values canonkit writes or replaces.
 const ALLOW_READ = ["sandbox", "filesystem", "allowRead"];
+/** A forged or damaged record must not be able to write anything but these constants. */
+const isInstructionsRecord = (/** @type {any} */ record) =>
+  object(record) &&
+  Object.keys(record).every((field) => ["beforeValue", "afterValue", "parentPresent"].includes(field)) &&
+  record.afterValue === INSTRUCTION_FILES_VALUE &&
+  typeof record.parentPresent === "boolean" &&
+  (!Object.hasOwn(record, "beforeValue") || record.beforeValue === INSTRUCTION_FILES_DEFAULT);
 /**
  * @param {string[][]} scalars
  * @param {string[][]} [arrays]
+ * @param {string[][]} [instructions]
  */
-function securityOwnership(scalars, arrays = []) {
+function securityOwnership(scalars, arrays = [], instructions = []) {
   const allowed = new Set(scalars.map((parts) => parts.join(".")));
   const allowedArrays = new Set(arrays.map((parts) => parts.join(".")));
+  const allowedInstructions = new Set(instructions.map((parts) => parts.join(".")));
   const get = (/** @type {any} */ data, /** @type {string[]} */ parts) => parts.reduce((value, key) => value?.[key], data);
   const validArray = (/** @type {any} */ record) =>
     object(record) &&
@@ -1002,6 +1076,10 @@ function securityOwnership(scalars, arrays = []) {
     for (const [key, record] of Object.entries(/** @type {Record<string, any>} */ (metadata))) {
       if (allowedArrays.has(key)) {
         if (!validArray(record)) throw new Error("Invalid security ownership metadata");
+        continue;
+      }
+      if (allowedInstructions.has(key)) {
+        if (!isInstructionsRecord(record)) throw new Error("Invalid security ownership metadata");
         continue;
       }
       if (
@@ -1031,6 +1109,17 @@ function securityOwnership(scalars, arrays = []) {
           old[key] && old[key].afterValue === prior ? old[key] : { beforePresent: prior !== undefined, ...(prior === undefined ? {} : { beforeValue: prior }) };
         metadata[key] = { ...baseline, afterValue: installed };
       }
+      for (const parts of instructions) {
+        const prior = get(before, parts),
+          installed = get(after, parts),
+          key = parts.join(".");
+        if (same(prior, installed) || installed !== INSTRUCTION_FILES_VALUE || (prior !== undefined && prior !== INSTRUCTION_FILES_DEFAULT)) continue;
+        metadata[key] = {
+          ...(prior === undefined ? {} : { beforeValue: prior }),
+          afterValue: installed,
+          parentPresent: object(get(before, parts.slice(0, -1))),
+        };
+      }
       for (const parts of arrays) {
         const prior = get(before, parts),
           installed = get(after, parts),
@@ -1050,7 +1139,11 @@ function securityOwnership(scalars, arrays = []) {
   };
 }
 export const projectSecurityOwnership = securityOwnership(OWNED);
-export const networkSecurityOwnership = securityOwnership([["sandbox", "network", "strictAllowlist"]], [ALLOW_READ]);
+export const networkSecurityOwnership = securityOwnership(
+  [["sandbox", "network", "strictAllowlist"]],
+  [ALLOW_READ],
+  INSTRUCTION_FILES_KEYS.map((key) => key.split(".")),
+);
 
 /**
  * @param {Buffer | null} beforeBytes
@@ -1084,8 +1177,12 @@ function undoOwned(beforeBytes, _afterBytes, currentBytes, ownership, metadata) 
     if (!same(now, record.afterValue)) continue;
     const parent = get(current, keys.slice(0, -1));
     if (!parent) continue;
-    if (!record.beforePresent) delete parent[/** @type {string} */ (keys.at(-1))];
+    // An instructions record says presence by whether it has a beforeValue, and keeps parents it found.
+    const instructions = Object.hasOwn(record, "parentPresent");
+    const restore = instructions ? Object.hasOwn(record, "beforeValue") : record.beforePresent;
+    if (!restore) delete parent[/** @type {string} */ (keys.at(-1))];
     else parent[/** @type {string} */ (keys.at(-1))] = record.beforeValue;
+    if (instructions && record.parentPresent) continue;
     for (let depth = keys.length - 1; depth > 0; depth--) {
       const ancestor = get(current, keys.slice(0, depth - 1));
       if (object(ancestor?.[keys[depth - 1]]) && !Object.keys(ancestor[keys[depth - 1]]).length) delete ancestor[keys[depth - 1]];

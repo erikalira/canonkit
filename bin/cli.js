@@ -33,6 +33,11 @@ import {
   collectEnvironment,
   parseSecuritySettings,
   compileNetworkSecurity,
+  compileInstructionFiles,
+  instructionFilesReason,
+  isInstructionFilesKey,
+  INSTRUCTION_FILES_FLOORS,
+  atLeast,
   withModelsRead,
   detectRuntimeRoots,
   compileRuntimeReads,
@@ -328,7 +333,7 @@ async function prepareSecurity(ctx, targets, { wireHooks = false, projectInScope
     migration,
     originalData: structuredClone(userSettings),
     sourceData: structuredClone(globalSource),
-    ...compileNetworkSecurity(globalSource, evidence),
+    ...compileUserSettings(globalSource, evidence),
   };
   globalPlan.rows = globalPlan.changes.map((key) => {
     const current = key.split(".").reduce((value, part) => value?.[part], globalSource);
@@ -442,7 +447,29 @@ async function prepareSecurity(ctx, targets, { wireHooks = false, projectInScope
 const TELEMETRY_ANSWER = "telemetry:~/.claude/canonkit-activity";
 const TELEMETRY_SNIPPET = `  "sandbox": { "filesystem": { "allowRead": ["${TELEMETRY_READ_ITEM}"] } }`;
 const AUTO_APPROVAL = "sandbox.autoAllowBashIfSandboxed";
-const settingReason = (key) => SECURITY_SETTINGS.find((row) => row.key === key)?.reason ?? "";
+const settingReason = (key) => SECURITY_SETTINGS.find((row) => row.key === key)?.reason || instructionFilesReason(key);
+/**
+ * The user-settings plan: the network row plus the Project instructions row, each switchable so
+ * a customize answer can keep one and not the other. Both rows compile against the same source.
+ */
+function compileUserSettings(source, evidence, { network = true, instructions = true } = {}) {
+  const net = compileNetworkSecurity(source, evidence);
+  const files = compileInstructionFiles(source, evidence);
+  let data = structuredClone(source);
+  const changes = [];
+  if (network) {
+    data = net.data;
+    changes.push(...net.changes);
+  }
+  if (instructions) {
+    // Disjoint top-level keys from the network compiler (pluginConfigs vs sandbox).
+    if (files.data.pluginConfigs !== undefined) data.pluginConfigs = files.data.pluginConfigs;
+    changes.push(...files.changes);
+  }
+  return { data, changes, gaps: net.gaps, instructionsConditional: files.conditional && instructions };
+}
+const instructionsSnippet = (row) =>
+  `  "pluginConfigs": { "${row.path.split(".")[1]}": { "options": { "instructionFiles": ${JSON.stringify(row.recommended)} } } }`;
 const fitMenuLine = (value, width = 78) => (value.length <= width ? value : `${value.slice(0, width - 1)}…`);
 const wrapText = (value, width = 78) => {
   const words = String(value).split(/\s+/).filter(Boolean);
@@ -464,7 +491,15 @@ const actionRowText = (action, row) => {
   return `${prefix}${rowText({ ...row, label: row.path }, { padded: false, limit: 78 - prefix.length })}`;
 };
 function applySecurityAnswer(security, { securityAnswer = "default", selectedRows = [] } = {}) {
-  if (!security || securityAnswer === "default") return security;
+  if (!security) return security;
+  if (securityAnswer === "default") {
+    // No terminal and no --recommended: the Project instructions row changes what loads in every
+    // project, so it needs an explicit answer and is never part of the unattended default.
+    const global = security.global;
+    global.data = compileUserSettings(global.sourceData, security.evidence, { instructions: false }).data;
+    global.changes = global.changes.filter((key) => !isInstructionFilesKey(key));
+    return security;
+  }
   if (securityAnswer === "keep") {
     // The install plan starts with recommended changes already compiled. A
     // keep decision must disable those writes as well as leave proposed
@@ -513,13 +548,12 @@ function applySecurityAnswer(security, { securityAnswer = "default", selectedRow
   const migrationRow = global.rows.find((row) => row.path === "hooks.legacyCanonkit");
   const migrationSelected = !!globalMigration && checked(migrationRow);
   const globalSource = migrationSelected ? globalMigration.data : global.originalData;
-  const network = compileNetworkSecurity(globalSource, security.evidence);
   const networkRow = global.rows.find((row) => row.path === "sandbox.network.strictAllowlist");
-  const networkSelected = networkRow && checked(networkRow);
-  if (!networkSelected) {
-    network.data = structuredClone(globalSource);
-    network.changes = [];
-  }
+  const instructionsRow = global.rows.find((row) => isInstructionFilesKey(row.path));
+  const network = compileUserSettings(globalSource, security.evidence, {
+    network: !!networkRow && checked(networkRow),
+    instructions: !!instructionsRow && checked(instructionsRow),
+  });
   Object.assign(global, network, { sourceData: structuredClone(globalSource), migration: migrationSelected ? globalMigration : null });
   if (migrationSelected) global.changes.push("hooks.legacyCanonkit");
   const runtimeItems = (global.runtimeReads?.proposed ?? []).filter((root) => checked(global.rows.find((row) => row.answerKey === `runtime:${root.item}`)));
@@ -559,7 +593,9 @@ function allSecurityRows(security) {
 }
 
 /** Resolve a security answer using arrow-key menus; no writes happen here. */
-async function reviewSecurity(ctx, security, { interactive = false, securityAnswer, prompt } = {}) {
+async function reviewSecurity(ctx, security, { interactive = false, securityAnswer, prompt, yes = false } = {}) {
+  // Why nothing is asked, in the words of the run: --yes on a terminal is not "no terminal".
+  const unasked = ctx.dryRun ? "dry run" : yes ? "--yes" : "no terminal";
   if (!security) return { securityAnswer: "default", selectedRows: [] };
   const runtime = security.global.runtimeReads;
   for (const item of runtime?.unhandled ?? [])
@@ -569,6 +605,11 @@ async function reviewSecurity(ctx, security, { interactive = false, securityAnsw
       `WARN security project-local: ${entry.path} is ${entry.current} in this project's .claude/settings.local.json; set it to ${entry.recommended} there (${settingReason(entry.path)}). canonkit does not write that file`,
     );
   }
+  const version = security.evidence.claudeVersion;
+  if (version && !atLeast(version, INSTRUCTION_FILES_FLOORS.allSessions) && security.global.rows.some((row) => isInstructionFilesKey(row.path)))
+    ctx.log(
+      `WARN security project-instructions: before Claude Code ${INSTRUCTION_FILES_FLOORS.allSessions} some sessions (Amazon Bedrock, telemetry disabled) read CLAUDE.md files only, so this setting has no effect there until you update (${version} is installed)`,
+    );
   const proposed = runtime?.proposed ?? [];
   const telemetry = security.global.telemetryRead;
   if (telemetry?.gaps.includes("telemetry-read-symlink")) {
@@ -586,11 +627,17 @@ async function reviewSecurity(ctx, security, { interactive = false, securityAnsw
     ctx.log(TELEMETRY_SNIPPET);
   };
   if (!interactive && !securityAnswer) {
+    const instructions = security.global.rows.find((row) => isInstructionFilesKey(row.path) && row.marker !== "=");
+    if (instructions)
+      ctx.log(
+        `RECOMMENDATION security project-instructions: not written (${unasked}); use canonkit install --recommended to apply it, or put this in user Claude settings (${instructionFilesReason(instructions.path)}):`,
+      );
+    if (instructions) ctx.log(instructionsSnippet(instructions));
     telemetryHint();
     if (proposed.length) {
       const snippet = `  "sandbox": { "filesystem": { "allowRead": ${JSON.stringify(proposed.map((root) => root.item))} } }`;
       ctx.log(
-        `RECOMMENDATION security runtime-reads: add these to sandbox.filesystem.allowRead in user Claude settings (${ctx.dryRun ? "dry run" : "no terminal"}: not written; use canonkit install --recommended to apply them${runtime.conditional ? `; conditional on Claude >= ${SECURITY_VERSION_FLOORS.sandbox}, version not probed in dry run` : ""}):`,
+        `RECOMMENDATION security runtime-reads: add these to sandbox.filesystem.allowRead in user Claude settings (${unasked}: not written; use canonkit install --recommended to apply them${runtime.conditional ? `; conditional on Claude >= ${SECURITY_VERSION_FLOORS.sandbox}, version not probed in dry run` : ""}):`,
       );
       ctx.log(snippet);
     }
@@ -603,6 +650,13 @@ async function reviewSecurity(ctx, security, { interactive = false, securityAnsw
       if (changes.length) {
         ctx.log("RECOMMENDATION security settings (not written; apply with canonkit install --recommended):");
         for (const row of changes) ctx.log(rowTextForSecurity(row));
+      }
+      const instructions = changes.find((row) => isInstructionFilesKey(row.path));
+      if (instructions) {
+        ctx.log(
+          "RECOMMENDATION security project-instructions: kept current; user Claude settings unchanged. To load ~/AGENTS.md next to a project CLAUDE.md, add this later:",
+        );
+        ctx.log(instructionsSnippet(instructions));
       }
       if (proposed.length) {
         const snippet = `  "sandbox": { "filesystem": { "allowRead": ${JSON.stringify(proposed.map((root) => root.item))} } }`;
@@ -703,7 +757,11 @@ async function applyClaudeUserPlan(ctx) {
     throw new Error("Concurrent edit of user Claude settings; security configuration was preserved");
   if (ctx.recommendedSetup) {
     const rows = (plan.rows ?? []).filter((row) => row.marker !== "=" && plan.changes.some((key) => row.path === key || row.path.startsWith(`${key}:`)));
-    for (const row of rows) ctx.log(actionRowText(`${ctx.dryRun ? "would apply" : "Applying"} user security:`, row));
+    for (const row of rows) {
+      ctx.log(actionRowText(`${ctx.dryRun ? "would apply" : "Applying"} user security:`, row));
+      if (plan.instructionsConditional && isInstructionFilesKey(row.path))
+        ctx.log(wrapText(`  (conditional on Claude >= ${INSTRUCTION_FILES_FLOORS.renamedPlugin}; version not probed in dry run)`));
+    }
     if (plan.telemetryApplied)
       ctx.log(`${ctx.dryRun ? "would apply" : "Applying"} user Claude setting: sandbox.filesystem.allowRead += ${TELEMETRY_READ_ITEM}`);
   } else {
@@ -1343,9 +1401,12 @@ async function syncClaudeRouting(ctx, { existingOnly = false } = {}) {
   const existingBlock = existing === null ? null : removeManagedBlock(existing, ROUTING).block;
   if (existingOnly && !existingBlock) return;
   // Claude Code reads ~/.claude/CLAUDE.md. The routing block only points at
-  // ~/AGENTS.md in plain text: projects live under a folder that contains it, so
-  // Claude Code already loads it as an ancestor, and an `@` import would load it
-  // a second time.
+  // ~/AGENTS.md in plain text and tells the agent to read it when the roster is
+  // not in context: Claude Code loads it as an ancestor only when the project has
+  // no CLAUDE.md of its own or Project instructions is claude-md-and-agents-md
+  // (the install row for that setting covers the other case), and an `@` import
+  // would load it a second time where it does load (observed 2026-10-16; see
+  // docs/install.md).
   const claudeMd = path.join(claudeHome(), "CLAUDE.md");
 
   // The Claude Code mechanics — hooks and their enforcement — mean nothing to
@@ -2265,7 +2326,8 @@ async function decideSetup(preview, security, run) {
 async function decideSecurity(preview, security, setupAnswer, { flags, interactive, prompt, givenSecurityAnswer, dryRun }) {
   if (!security) return { securityAnswer: "default", selectedRows: [] };
   const review = (options) => reviewSecurity(preview, security, { ...options, prompt });
-  if (setupAnswer === "default") return review({ interactive: interactive && !flags.includes("--yes") && !dryRun, securityAnswer: givenSecurityAnswer });
+  const yes = interactive && flags.includes("--yes");
+  if (setupAnswer === "default") return review({ interactive: interactive && !yes && !dryRun, securityAnswer: givenSecurityAnswer, yes });
   if (setupAnswer === "recommended" || setupAnswer === "keep") return review({ interactive: false, securityAnswer: setupAnswer });
   if (setupAnswer === "customize") return review({ interactive: true, securityAnswer: "customize" });
   return { securityAnswer: setupAnswer, selectedRows: [] };

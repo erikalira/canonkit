@@ -23,6 +23,8 @@ import {
   collectEnvironment,
   compileSecurity,
   compileNetworkSecurity,
+  compileInstructionFiles,
+  instructionFilesReason,
   parseSecuritySettings,
   parseProjectLocalSandboxSettings,
   undoSecurity,
@@ -330,6 +332,108 @@ test("global network compiler adds only strictAllowlist without adding domains o
   assert.deepEqual(compileNetworkSecurity(before, env("win32", "2.1.218")).data, before);
   assert.ok(compileNetworkSecurity(before, env("linux", "2.1.284")).gaps.includes("strict-network-repository-lock-requires-2.1.285"));
   assert.deepEqual(compileNetworkSecurity(before, env("linux", "2.1.285")).gaps, []);
+});
+
+test("project instructions row: plugin ID follows the detected version and only absent or default values change", () => {
+  const NEW = "cc-plugin-agents-md@builtin",
+    OLD = "agents-md@builtin";
+  const entry = (id, value) => ({ pluginConfigs: { [id]: { options: { instructionFiles: value } } } });
+  const key = (id) => `pluginConfigs.${id}.options.instructionFiles`;
+  const version = (v) => ({ ...env("linux", v) });
+  // Version bands: below the floor and undetected add nothing.
+  for (const v of ["2.1.276", null, "unknown"]) {
+    const out = compileInstructionFiles({ custom: 1 }, version(v));
+    assert.deepEqual(out, { data: { custom: 1 }, changes: [], conditional: false }, String(v));
+  }
+  for (const [v, id] of [
+    ["2.1.277", OLD],
+    ["2.1.284", OLD],
+    ["2.1.285", NEW],
+    ["2.1.314", NEW],
+  ]) {
+    const out = compileInstructionFiles({ custom: 1 }, version(v));
+    assert.deepEqual(out.changes, [key(id)], v);
+    assert.deepEqual(out.data, { custom: 1, ...entry(id, "claude-md-and-agents-md") }, v);
+    assert.equal(instructionFilesReason(out.changes[0]).length > 0, true);
+  }
+  // The default value is changed, other options and plugins are kept.
+  const withDefault = { pluginConfigs: { [NEW]: { options: { instructionFiles: "claude-md-or-agents-md", other: 1 } }, "x@y": { a: 1 } } };
+  const changed = compileInstructionFiles(withDefault, version("2.1.314"));
+  assert.deepEqual(changed.data.pluginConfigs[NEW].options, { instructionFiles: "claude-md-and-agents-md", other: 1 });
+  assert.deepEqual(changed.data.pluginConfigs["x@y"], { a: 1 });
+  assert.equal(withDefault.pluginConfigs[NEW].options.instructionFiles, "claude-md-or-agents-md", "input is not mutated");
+  // Already set: nothing to do (idempotent).
+  assert.deepEqual(compileInstructionFiles(entry(NEW, "claude-md-and-agents-md"), version("2.1.314")).changes, []);
+  // Explicit choices and unknown values under either ID are preserved.
+  for (const id of [NEW, OLD])
+    for (const value of ["claude-md", "managed-only", "claude-md-and-agents-md", "something-new", 7]) {
+      const data = entry(id, value);
+      for (const v of ["2.1.280", "2.1.314"]) {
+        const out = compileInstructionFiles(data, version(v));
+        assert.deepEqual(out.changes, [], `${id} ${value} ${v}`);
+        assert.deepEqual(out.data, data);
+      }
+    }
+  // Default under the legacy ID on a newer version is written under the new ID.
+  const migrated = compileInstructionFiles(entry(OLD, "claude-md-or-agents-md"), version("2.1.314"));
+  assert.deepEqual(migrated.changes, [key(NEW)]);
+  // Odd shapes refuse without echoing values.
+  for (const data of [{ pluginConfigs: [] }, { pluginConfigs: { [NEW]: "SECRET" } }, { pluginConfigs: { [NEW]: { options: "SECRET" } } }])
+    assert.throws(
+      () => compileInstructionFiles(data, version("2.1.314")),
+      (error) => /Invalid pluginConfigs/.test(error.message) && !/SECRET/.test(error.message),
+    );
+  assert.equal(instructionFilesReason("sandbox.enabled"), "");
+  // A dry run does not probe the version: the row is previewed for the current ID and flagged conditional.
+  const dry = compileInstructionFiles({}, { ...version(null), versionEvidence: "not-probed-dry-run" });
+  assert.deepEqual(dry.changes, [key(NEW)]);
+  assert.equal(dry.conditional, true);
+  assert.equal(compileInstructionFiles({}, { ...version(null), versionEvidence: "probe-failed" }).changes.length, 0);
+});
+
+test("project instructions receipt: undo restores only what canonkit wrote and rejects anything but the exact constants", () => {
+  const NEW = "cc-plugin-agents-md@builtin";
+  const key = `pluginConfigs.${NEW}.options.instructionFiles`;
+  const bytes = (data) => Buffer.from(JSON.stringify(data));
+  const entry = (value, extra = {}) => ({ pluginConfigs: { [NEW]: { options: { instructionFiles: value, ...extra } } } });
+  const install = (before) => compileInstructionFiles(before, env("linux", "2.1.314")).data;
+  const receipt = (before, after = install(before ?? {})) => networkSecurityOwnership.capture(before === null ? null : bytes(before), bytes(after), {});
+  const undo = (before, current, securityChanges = receipt(before)) => {
+    const out = undoNetworkSecurity(before === null ? null : bytes(before), null, bytes(current), { securityChanges });
+    return out === null ? null : JSON.parse(out.toString("utf8"));
+  };
+  // Nothing before: the record has no previous value, and the containers canonkit created go.
+  assert.deepEqual(receipt({ custom: 1 }), { [key]: { afterValue: "claude-md-and-agents-md", parentPresent: false } });
+  assert.deepEqual(undo({ custom: 1 }, install({ custom: 1 })), { custom: 1 });
+  assert.equal(undo(null, install({})), null, "a settings file canonkit created goes with it");
+  // Other plugins stay, and a previous default is restored.
+  const others = { pluginConfigs: { "x@y": { a: 1 } } };
+  assert.deepEqual(undo(others, install(others)), others);
+  const before = entry("claude-md-or-agents-md", { other: 1 });
+  assert.deepEqual(undo(before, install(before)), before);
+  // A value the user changed is kept.
+  assert.deepEqual(undo({ custom: 1 }, entry("claude-md")), entry("claude-md"));
+  // Forged records: another key, another value, another previous value, extra or missing fields.
+  const good = receipt({})[key];
+  for (const forged of [
+    { "pluginConfigs.evil@x.options.instructionFiles": good },
+    { "env.PATH": good },
+    { [key]: { ...good, afterValue: "managed-only" } },
+    { [key]: { ...good, beforeValue: "claude-md" } },
+    { [key]: { ...good, beforeValue: { nested: true } } },
+    { [key]: { ...good, parentPresent: "no" } },
+    { [key]: { ...good, beforePresent: true } },
+    { [key]: { afterValue: "claude-md-and-agents-md" } },
+  ])
+    assert.throws(() => undo({}, install({}), forged), /Invalid security ownership metadata/, JSON.stringify(forged));
+});
+
+test("the Project instructions JSON documented in install.md is what the installer writes", async () => {
+  const doc = await readFile(new URL("../docs/install.md", import.meta.url), "utf8");
+  const section = doc.slice(doc.indexOf("### Project instructions: load AGENTS.md next to CLAUDE.md"));
+  const block = /```json\n([\s\S]*?)\n```/.exec(section)?.[1];
+  assert.ok(block, "install.md has the JSON block");
+  assert.deepEqual(JSON.parse(block), compileInstructionFiles({}, env("linux", "2.1.314")).data);
 });
 
 test("invalid owned shapes refuse without echoing private values", () => {

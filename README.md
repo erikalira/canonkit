@@ -483,6 +483,8 @@ forwarder for the old hook name. See
 | [docs/hooks.md](https://github.com/erikalira/canonkit/blob/main/docs/hooks.md) | hook wiring, the gates per runtime, failure mode, `canonkit.json` rules and glob dialect |
 | [docs/telemetry.md](https://github.com/erikalira/canonkit/blob/main/docs/telemetry.md) | dispatch metrics, log fields, context contributors, the dashboard |
 | [docs/team.md](https://github.com/erikalira/canonkit/blob/main/docs/team.md) | full roster, domain boundaries, agent conventions, Integration Review |
+| [docs/orchestrators.md](https://github.com/erikalira/canonkit/blob/main/docs/orchestrators.md) | running the team under an orchestrator such as OpenBot: the setting to check, gates that become advisory, profile prompts |
+| [docs/harness-coverage.md](https://github.com/erikalira/canonkit/blob/main/docs/harness-coverage.md) | which controls are enforced, advisory or absent under an orchestrator |
 | [docs/tools.md](https://github.com/erikalira/canonkit/blob/main/docs/tools.md) | graphify and openspec integration, with their security notes |
 | [docs/maintaining.md](https://github.com/erikalira/canonkit/blob/main/docs/maintaining.md) | editing an agent, file format, `validate.sh`, tests |
 | [docs/evals.md](https://github.com/erikalira/canonkit/blob/main/docs/evals.md) | routing and quality evals, methodology and results |

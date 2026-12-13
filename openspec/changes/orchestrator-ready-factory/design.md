@@ -95,7 +95,7 @@ before dispatching. `validate` gains a check against the old claim.
 **6. Session-level rules go into existing orchestrate sections.**
 - The handoff card extends "Compact continuity and finalization". It is a field
   list of single-line values and references, short enough to fit in any
-  orchestrator message (OpenBot's history handoff caps at 32,000 characters; the
+  orchestrator message (OpenBot's routine handoff caps at 8,000 characters; the
   card is a small fraction of that).
 - "Agent messages never authorize" extends "Relayed claims" with OpenBot
   `origin: "agent"`, agent-teams teammates and queue items.
@@ -136,9 +136,3 @@ remove the `pluginConfigs` entry from `~/.claude/settings.json` (doctor prints
 the exact key), or choose keep current. The routing block is resynced by
 `canonkit reference`. Release notes name the behavior change for projects that
 have both `CLAUDE.md` and `AGENTS.md`.
-
-## Open Questions
-
-- Whether Claude Code ≥ 2.1.285 still honors the old `agents-md@builtin` ID.
-  Decision 3 writes the new ID either way, so the answer changes only doctor's
-  message wording.

@@ -15,10 +15,10 @@ Sources, read 2026-12-03/06:
 - OpenBot README and docs (github.com/nightly-labs/openbot): agents run with
   "`danger-full-access` and `approvalPolicy: never`" after first-launch consent,
   "not a security boundary"; Claude runs through the Agent SDK, Codex through
-  the Codex App Server; a "Use my Claude Code setup" option (default not
-  documented); "Tasks share the workspace, and OpenBot does not lock files";
-  agent messages carry `origin: "agent"`; replacement sessions get a history
-  handoff of at most 32,000 characters; built-in approvals are answered by Full
+  the Codex App Server; a "Use my Claude Code setup" option (documented off by
+  default, re-read 2026-12-13); "Tasks share the workspace, and OpenBot does not lock files";
+  agent messages carry `origin: "agent"`; the routine handoff is capped at 8,000
+  characters (re-read 2026-12-13); built-in approvals are answered by Full
   access; license PolyForm Noncommercial after 0.1.11.
 - Claude Agent SDK: without `settingSources` it loads user, project and local
   settings like the CLI (code.claude.com/docs/en/agent-sdk/claude-code-features);
