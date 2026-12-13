@@ -36,3 +36,17 @@ project installed; canonkit wrote only this block.
 
 Managed by canonkit: `npx canonkit tool add|remove <name>` changes this list.
 <!-- agent-team-config:complements:end -->
+
+<!-- agent-team-config:specialists:start -->
+# Project subagents
+
+Besides the core team (see ~/AGENTS.md), this project installs the specialists below.
+Use the Agent tool to delegate to them when the request clearly fits their role.
+
+- **dana** (veto) — data and experimentation: event taxonomy, telemetry schemas, metric definitions, funnels, A/B tests.
+
+A specialist is in play when its domain is, not for completeness.
+Installed by canonkit: `npx canonkit add|remove <name>` changes this list, and
+the runtime-specific files in .claude/agents/, .codex/agents/, .opencode/agents/
+and .github/agents/ are copies the next add overwrites.
+<!-- agent-team-config:specialists:end -->
