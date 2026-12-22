@@ -3,8 +3,8 @@
 Use the `learning-loop` skill on request to investigate a recurring gate, an eval
 failure, an explicit correction or an overruled veto. Learning means improving
 canonical instructions or project configuration, rather than accumulating a
-separate memory the agents must retrieve. Virgo maintains instruction changes;
-Quinn reviews acceptance evidence when applicable to the risk.
+separate memory the agents must retrieve. harness-maintainer maintains instruction changes;
+qa-reviewer reviews acceptance evidence when applicable to the risk.
 
 For example, ask:
 

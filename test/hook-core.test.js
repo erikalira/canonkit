@@ -530,7 +530,7 @@ describe("configured paths have a neutral confirmation message", () => {
       assert.match(r.reason, /which checks/);
       assert.match(r.reason, /rollback/);
       assert.match(r.reason, /highRisk\.exclude cannot override it/);
-      assert.doesNotMatch(r.reason, /auth\/secret|Archie\/Gard|is a HIGH-risk surface/);
+      assert.doesNotMatch(r.reason, /auth\/secret|architect\/security-reviewer|is a HIGH-risk surface/);
       assert.equal(r.logs.find((l) => l.record.kind === r.kind)?.record.rule, "include");
     });
   }
@@ -543,7 +543,7 @@ describe("configured paths have a neutral confirmation message", () => {
       const r = evaluate(evt, envFor(fx.plain));
       assert.equal(r.decision, "ask");
       assert.match(r.reason, /HIGH-risk surface \(auth\/secret\/migration\/contract\)/);
-      assert.match(r.reason, /Archie\/Gard review/);
+      assert.match(r.reason, /architect\/security-reviewer review/);
     }
   });
 });

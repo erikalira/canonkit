@@ -72,6 +72,28 @@ const safe = (v) => (typeof v === "string" && SAFE_ID.test(v) ? v : "");
 // The hook's agent-type validator: namespaced plugin agents keep their own row.
 const safeType = (v) => (typeof v === "string" && /^[\w.:-]{1,128}$/.test(v) ? v : "");
 
+// Events keep the agent name they were recorded under, so a role and its pre-4.0
+// persona name are one agent in the totals. Standalone copy of bin/renames.js
+// (this file is installed on its own); test/dashboard.test.js compares the two.
+const FORMER_NAMES = {
+  "product-owner": "scott",
+  architect: "archie",
+  "software-engineer": "bob",
+  "qa-reviewer": "quinn",
+  "security-reviewer": "gard",
+  "ux-reviewer": "pixie",
+  "performance-reviewer": "perry",
+  devops: "pipe",
+  "tech-writer": "spencer",
+  "harness-maintainer": "virgo",
+  "data-analyst": "dana",
+  "game-designer": "maya",
+  "visual-designer": "nova",
+  "audio-designer": "echo",
+  "ml-engineer": "iris",
+};
+const roleOf = (agent) => Object.keys(FORMER_NAMES).find((role) => FORMER_NAMES[role] === agent) ?? agent;
+
 function addTo(groups, tool, chars, calls = 1, max = chars) {
   const g = groups.get(tool) || { tool, chars: 0, calls: 0, max_chars: 0 };
   g.chars += chars;
@@ -225,11 +247,12 @@ function retainedTotals(sessions) {
     unknown.chars += s.threads.unknown.chars;
     unknown.calls += s.threads.unknown.calls;
     for (const a of s.agents) {
-      const g = types.get(a.agent) || { agent: a.agent, dispatches: 0, measured: 0, groups: new Map() };
+      const role = roleOf(a.agent);
+      const g = types.get(role) || { agent: role, dispatches: 0, measured: 0, groups: new Map() };
       g.dispatches++;
       if (a.status === "measured") g.measured++;
       merge(g.groups, a.contributors);
-      types.set(a.agent, g);
+      types.set(role, g);
     }
   }
   const m = rows(main);

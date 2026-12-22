@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "files": {
-    "react:agents:SKILL.md": "fe85eb5996de29a09ecb183cfe6e9ef89b05be006e236050ac9aa5c6639e0855",
-    "react:claude:SKILL.md": "fe85eb5996de29a09ecb183cfe6e9ef89b05be006e236050ac9aa5c6639e0855",
-    "go:agents:SKILL.md": "7c0c68d368f7ab7dc0fc66fb3027e7a9f0ac88d376c469dec9bf5504bf464bdc",
-    "go:claude:SKILL.md": "7c0c68d368f7ab7dc0fc66fb3027e7a9f0ac88d376c469dec9bf5504bf464bdc"
+    "react:agents:SKILL.md": "df26704b1420928b8d26558d534e4ffbae70f4eb78aaef1e4ba684bceaf67e15",
+    "react:claude:SKILL.md": "df26704b1420928b8d26558d534e4ffbae70f4eb78aaef1e4ba684bceaf67e15",
+    "go:agents:SKILL.md": "2a9dfa0caa41aaf42debc94b226039d76a25a79409d74cb24208c8781838eac2",
+    "go:claude:SKILL.md": "2a9dfa0caa41aaf42debc94b226039d76a25a79409d74cb24208c8781838eac2"
   },
   "pending": null
 }

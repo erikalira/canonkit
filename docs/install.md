@@ -8,7 +8,7 @@ blocks and skills, and upgrading from an older name.
 Hooks and their configuration have their own page: [hooks.md](hooks.md).
 Running the team under an orchestrator such as OpenBot: [orchestrators.md](orchestrators.md).
 
-Owner: canonkit maintainers (Spencer). Last reviewed: 2026-11-12.
+Owner: canonkit maintainers (tech-writer). Last reviewed: 2026-11-12.
 
 Interactive install previews use text headings and `=`, `->`, `+` and `!`
 markers so current, recommended, added and unresolved values remain readable
@@ -99,7 +99,7 @@ project steps without writing files or running tool setup.
 ### 2. Install selected project items
 
 ```bash
-npx canonkit install --specialist maya --stack typescript --tool openspec
+npx canonkit install --specialist game-designer --stack typescript --tool openspec
 ```
 
 For scripts or CI, select project items explicitly; these flags can be repeated.
@@ -836,7 +836,7 @@ and in the background, and compare the token usage each run reports.
 ## Choosing models
 
 Each agent declares how demanding its normal work is, as a **need level** in its
-frontmatter: `light`, `standard` or `deep` (archie and iris are `deep`, the others
+frontmatter: `light`, `standard` or `deep` (`architect` and `ml-engineer` are `deep`, the others
 `standard`, nothing is `light` today). The level names no vendor model. You map
 each level to a model and a reasoning effort that your harness actually offers, and
 canonkit applies that. With no choices, every agent inherits the session's model
@@ -926,7 +926,7 @@ Without a terminal, edit the file directly:
   "harnesses": {
     "claude": {
       "levels": { "standard": { "model": "sonnet", "effort": "medium" }, "deep": { "model": "opus", "effort": "high" } },
-      "agents": { "quinn": { "effort": "high" } }
+      "agents": { "qa-reviewer": { "effort": "high" } }
     }
   }
 }
@@ -1306,8 +1306,12 @@ Run **from inside the project** that will receive the agents.
 
 ```bash
 cd ~/my-project
-npx canonkit add maya nova
+npx canonkit add game-designer visual-designer
 ```
+
+From 4.0 the old names (`maya`, `nova`, `echo`, `dana`, `iris`) are still read by
+`add` and `remove` and mean the role (`maya` is `game-designer`). `remove` and `add`
+also delete an old-named copy of that specialist in the project, and list it.
 
 Choosing which specialists a project has remains your explicit decision — the
 install menu or `add` command only installs what you choose. Four native profiles and
@@ -1329,7 +1333,7 @@ than command history.
 
 ```bash
 npx canonkit list            # what this project has installed
-npx canonkit remove nova     # removes the file and the entry
+npx canonkit remove visual-designer     # removes the file and the entry
 ```
 
 The one-line description that goes into the project's `AGENTS.md` is read from
@@ -1346,7 +1350,7 @@ outside the markers is preserved, and the script refuses to run inside the
 Stack packs are skills, not additional agents. They supply language/framework or
 design-practice knowledge to the existing owners without changing the roster or
 adding a review verdict. UI design, UI review and game-art direction are independent
-optional packs; none installs Nova, Maya, another pack or HOME instructions.
+optional packs; none installs visual-designer, game-designer, another pack or HOME instructions.
 The [stack-pack table in the README](../README.md#stack-packs-per-project) lists
 all available packs, their guidance and individual install commands. Install only
 the ones wanted, from the consuming project's directory:
@@ -1376,7 +1380,7 @@ stack detection, download, toolchain/dependency installation or build execution.
 `install`, `reference` and user-level `uninstall` neither install nor remove project
 packs. Core skills remain in `skills/`; pack sources ship in `stack-packs/`.
 
-`add` and `remove` also accept mixed lists such as `add maya react`. All names
+`add` and `remove` also accept mixed lists such as `add game-designer react`. All names
 and pack destinations are checked before any specialist writes. The current
 directory is the project boundary; the command does not search upward for a
 different root. Pack writes refuse HOME, canonkit's own checkout and symlinks or
@@ -1389,8 +1393,8 @@ collision and is preserved. The receipt contains instruction-file metadata,
 not credentials or machine-specific absolute paths. Do not share or version
 temporary lock, recovery-lock or staging files.
 
-Agent updates are explicit and separate: re-add an installed Nova in the consuming
-project to update that specialist; use the normal core reinstall to update Pixie.
+Agent updates are explicit and separate: re-add an installed visual-designer in the consuming
+project to update that specialist; use the normal core reinstall to update ux-reviewer.
 Adding a pack does neither. This source change performs no consumer installation.
 
 The expanded CLI reads existing schema-1 receipts without migration. Older CLIs
@@ -1453,7 +1457,7 @@ model and effort on every dispatch, how to suggest a new session and the
 Integration Review procedure. The
 `AGENTS.md` keeps a short always-loaded rule that points to the skill, so the
 rule does not vanish when the skill is not loaded. Its `roles/` folder holds the
-procedures that Bob, Perry and Pipe read only when a task needs them. The skill is installed in
+procedures that software-engineer, performance-reviewer and devops read only when a task needs them. The skill is installed in
 `~/.claude/skills/orchestrate/` (Claude Code) and in `~/.agents/skills/orchestrate/`
 (Codex reads skills from `$HOME/.agents/skills`, per OpenAI's official skills
 documentation), and in `~/.copilot/skills/orchestrate/` (GitHub Copilot). The `context-tune`, `learning-loop` and `backlog-cycle` skills
@@ -1572,15 +1576,12 @@ is always preserved by uninstall.
 ## Upgrading from 2.0: leftover `~/.agents/*.md`
 
 2.0 also copied the core agents to `~/.agents/<agent>.md`. 2.1 stops writing
-them; no harness reads them. From 3.0, `npx canonkit install` (with Claude Code
-selected) deletes each copy that is a regular file byte-identical to the
-packaged agent (line endings aside) and logs it. A copy you modified, or one
-that is not a regular file, is kept and logged as kept. `npx canonkit doctor`
-WARNs on what is left. `--dry-run` shows nothing deleted.
+them; no harness reads them. From 4.0, `npx canonkit install` and
+`npx canonkit doctor` name each leftover under an old persona name (they were
+written before the 4.0 role names) and delete none: whatever such a file holds,
+it is yours to remove. `--dry-run` reports the same list.
 
-To remove a kept copy you no longer want, delete it yourself.
-
-Delete by hand one file at a time. The 10 core names are `scott`, `archie`, `bob`,
+Delete by hand one file at a time. The 10 old names are `scott`, `archie`, `bob`,
 `quinn`, `gard`, `pixie`, `perry`, `pipe`, `spencer` and `virgo`:
 
 ### 1. Remove an individual leftover agent file

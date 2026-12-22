@@ -77,46 +77,48 @@ describe("unified install catalog and target", () => {
     const { project } = await scratch("unified-catalog");
     const catalog = await readInstallCatalog({ project });
     assert.ok(catalog.tools.some((item) => item.name === "openspec" && item.description && /installed|not on PATH/.test(item.state)));
-    assert.ok(catalog.specialists.some((item) => item.name === "maya" && item.description && item.state === "absent"));
+    assert.ok(catalog.specialists.some((item) => item.name === "game-designer" && item.description && item.state === "absent"));
     assert.ok(catalog.stacks.some((item) => item.name === "typescript" && item.description && item.state === "absent"));
   });
 
   test("list command text stays byte-for-byte stable for an empty project", async () => {
     const { root, home, project } = await scratch("unified-list-output");
+    const row = (name, rest) => `  ${name.padEnd(21)} ${rest}`;
     const emptyPath = path.join(root, "empty-path");
     await mkdir(emptyPath);
     const result = await runInstall(["list"], { home, cwd: project, env: { PATH: emptyPath } });
     const expected = [
       `Core team (user level: ${path.join(home, ".claude", "agents")})`,
-      "  archie     deep     -",
-      "  bob        standard -",
-      "  gard       standard -",
-      "  perry      standard -",
-      "  pipe       standard -",
-      "  pixie      standard -",
-      "  quinn      standard -",
-      "  scott      standard -",
-      "  spencer    standard -",
-      "  virgo      standard -",
+      // Names are padded to 21 columns, the width of the longest role name.
+      row("architect", "deep     -"),
+      row("devops", "standard -"),
+      row("harness-maintainer", "standard -"),
+      row("performance-reviewer", "standard -"),
+      row("product-owner", "standard -"),
+      row("qa-reviewer", "standard -"),
+      row("security-reviewer", "standard -"),
+      row("software-engineer", "standard -"),
+      row("tech-writer", "standard -"),
+      row("ux-reviewer", "standard -"),
       "",
       `Copilot profiles (user level: ${path.join(home, ".copilot", "agents")})`,
-      "  archie     -",
-      "  bob        -",
-      "  gard       -",
-      "  perry      -",
-      "  pipe       -",
-      "  pixie      -",
-      "  quinn      -",
-      "  scott      -",
-      "  spencer    -",
-      "  virgo      -",
+      row("architect", "-"),
+      row("devops", "-"),
+      row("harness-maintainer", "-"),
+      row("performance-reviewer", "-"),
+      row("product-owner", "-"),
+      row("qa-reviewer", "-"),
+      row("security-reviewer", "-"),
+      row("software-engineer", "-"),
+      row("tech-writer", "-"),
+      row("ux-reviewer", "-"),
       "",
       `Domain specialists (this project: ${path.join(project, ".claude", "agents")})`,
-      "  dana       standard -",
-      "  echo       standard -",
-      "  iris       deep     -",
-      "  maya       standard -",
-      "  nova       standard -",
+      row("audio-designer", "standard -"),
+      row("data-analyst", "standard -"),
+      row("game-designer", "standard -"),
+      row("ml-engineer", "deep     -"),
+      row("visual-designer", "standard -"),
       "",
       "Optional tools (graphify, openspec): canonkit tool list",
       "",
@@ -171,13 +173,13 @@ describe("unified install catalog and target", () => {
     // here so the test does not depend on this machine's PATH.
     const catalog = { ...found, tools: found.tools.map((item) => ({ ...item, missing: false })) };
     const asks = [];
-    const answers = [{ tools: ["openspec"] }, { specialists: ["maya"] }, { stacks: [] }, { harness: ["claude"] }];
+    const answers = [{ tools: ["openspec"] }, { specialists: ["game-designer"] }, { stacks: [] }, { harness: ["claude"] }];
     const prompt = async (question) => {
       asks.push(question);
       return answers.shift();
     };
     const selected = await chooseProjectItems(catalog, project, { interactive: true, prompt });
-    assert.deepEqual(selected, { tools: ["openspec"], specialists: ["maya"], stacks: [], toolHarnesses: { openspec: ["claude"] }, skippedTools: [] });
+    assert.deepEqual(selected, { tools: ["openspec"], specialists: ["game-designer"], stacks: [], toolHarnesses: { openspec: ["claude"] }, skippedTools: [] });
     assert.equal(asks.length, 4);
     assert.match(asks[0].message, /Optional tools for project/);
     assert.ok(
@@ -288,7 +290,7 @@ describe("unified install catalog and target", () => {
     const catalog = await readInstallCatalog({ project });
     const cancelStack = await chooseProjectItems(catalog, project, {
       interactive: true,
-      prompt: async (question) => (question.name === "stacks" ? undefined : { [question.name]: question.name === "specialists" ? ["maya"] : [] }),
+      prompt: async (question) => (question.name === "stacks" ? undefined : { [question.name]: question.name === "specialists" ? ["game-designer"] : [] }),
     });
     assert.equal(cancelStack, null);
     assert.deepEqual(await snapshot(home), beforeHome);
@@ -305,7 +307,7 @@ describe("unified install catalog and target", () => {
     process.env.HOME = home;
     process.chdir(project);
     try {
-      const answers = [{ targets: ["claude"] }, { "project-scope": true }, { tools: [] }, { specialists: ["maya"] }, undefined];
+      const answers = [{ targets: ["claude"] }, { "project-scope": true }, { tools: [] }, { specialists: ["game-designer"] }, undefined];
       const status = await main(["install"], { interactive: true, prompt: async () => answers.shift() });
       assert.equal(status, 1);
     } finally {
@@ -763,9 +765,9 @@ describe("unified install catalog and target", () => {
     assert.equal(result.status, 0, result.out);
     const stagedCatalog = JSON.parse(await readFile(path.join(home, ".canonkit", "model-catalog.json"), "utf8"));
     assert.equal(stagedCatalog.harnesses.codex.status, "discovered", JSON.stringify(stagedCatalog.harnesses.codex));
-    assert.match(result.out, /Installed project Codex agent: archie/);
-    const userAgent = await readFile(path.join(home, ".codex", "agents", "archie.toml"), "utf8");
-    const projectAgent = await readFile(path.join(project, ".codex", "agents", "archie.toml"), "utf8");
+    assert.match(result.out, /Installed project Codex agent: architect/);
+    const userAgent = await readFile(path.join(home, ".codex", "agents", "architect.toml"), "utf8");
+    const projectAgent = await readFile(path.join(project, ".codex", "agents", "architect.toml"), "utf8");
     assert.match(userAgent, /^model = "gpt-6-sol"$/m);
     assert.match(userAgent, /^model_reasoning_effort = "medium"$/m);
     assert.match(projectAgent, /^model = "gpt-6-sol"$/m);
@@ -888,9 +890,9 @@ describe("install project item flags", () => {
         "--no-reference",
         "--yes",
         "--specialist",
-        "maya",
+        "game-designer",
         "--specialist",
-        "nova",
+        "visual-designer",
         "--stack",
         "rust",
         "--stack",
@@ -903,8 +905,8 @@ describe("install project item flags", () => {
       { home, cwd: project, env: { PATH: bin } },
     );
     assert.equal(result.status, 0, result.out);
-    assert.ok((await snapshot(project))[".claude/agents/maya.md"]);
-    assert.ok((await snapshot(project))[".claude/agents/nova.md"]);
+    assert.ok((await snapshot(project))[".claude/agents/game-designer.md"]);
+    assert.ok((await snapshot(project))[".claude/agents/visual-designer.md"]);
     assert.ok((await snapshot(project))[".agents/skills/canonkit-rust/SKILL.md"]);
     assert.ok((await snapshot(project))[".agents/skills/canonkit-typescript/SKILL.md"]);
     assert.match((await snapshot(project))["openspec-ran.txt"], /init --tools claude,codex/);
@@ -950,7 +952,7 @@ describe("install project item flags", () => {
     const beforeProject = await snapshot(project);
     const invalid = await runInstall(["install", "--claude", "--specialist", "unknown"], { home, cwd: project });
     assert.equal(invalid.status, 1);
-    assert.match(invalid.out, /Specialists: .*maya/);
+    assert.match(invalid.out, /Specialists: .*game-designer/);
     assert.deepEqual(await snapshot(home), {});
     assert.deepEqual(await snapshot(project), beforeProject);
     const misuse = await runInstall(["list", "--stack", "rust"], { home, cwd: project });
@@ -1088,11 +1090,14 @@ describe("install project item flags", () => {
     await writeCommand(bin, "openspec", script);
     const beforeHome = await snapshot(home);
     const beforeProject = await snapshot(project);
-    const result = await runInstall(["install", "--claude", "--no-reference", "--dry-run", "--specialist", "maya", "--stack", "rust", "--tool", "openspec"], {
-      home,
-      cwd: project,
-      env: { PATH: bin },
-    });
+    const result = await runInstall(
+      ["install", "--claude", "--no-reference", "--dry-run", "--specialist", "game-designer", "--stack", "rust", "--tool", "openspec"],
+      {
+        home,
+        cwd: project,
+        env: { PATH: bin },
+      },
+    );
     assert.equal(result.status, 0, result.out);
     assert.match(result.out, /\[dry-run\].*Install.*SKILL\.md/);
     assert.deepEqual(await snapshot(home), beforeHome);

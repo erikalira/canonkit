@@ -4,7 +4,7 @@
  */
 import path from "node:path";
 import os from "node:os";
-import { existsSync, statSync, accessSync, realpathSync, constants as fsc } from "node:fs";
+import { existsSync, lstatSync, statSync, accessSync, realpathSync, constants as fsc } from "node:fs";
 import { spawnSync } from "node:child_process";
 import {
   settingsPath,
@@ -485,7 +485,7 @@ async function checkRenamed({ add }) {
     for (const spec of receipt.catalog.values()) {
       if (!spec.replacedBy && !(installed && spec.relative.startsWith("agents/") && !receipt.data.entries[spec.id])) continue;
       const file = receipt.target(spec);
-      if (!existsSync(file)) continue;
+      if (!lstatSync(file, { throwIfNoEntry: false })) continue; // a link counts: existsSync would follow it
       if (spec.replacedBy) kept.push(`${tilde(file)} (now ${path.basename(receipt.catalog.get(spec.replacedBy).relative)})`);
       else unowned.push(tilde(file));
     }

@@ -249,11 +249,11 @@ skills/orchestrate/SKILL.md
 skills/context-tune/SKILL.md
 skills/learning-loop/SKILL.md
 skills/backlog-cycle/SKILL.md
-agents/bob.md
-agents/gard.md
-agents/quinn.md
-agents/archie.md
-agents/virgo.md
+agents/software-engineer.md
+agents/security-reviewer.md
+agents/qa-reviewer.md
+agents/architect.md
+agents/harness-maintainer.md
 bin/agent-access.js
 bin/stack-packs.js
 bin/cli.js
@@ -656,7 +656,7 @@ O terceiro perfil persistente deve existir somente se a coordenação justificar
 
 ## 15. Preservar os agentes atuais do CanonKit
 
-Não cadastre automaticamente Scott, Archie, Bob, Quinn, Gard, Pixie, Perry, Pipe, Spencer, Virgo e todos os especialistas como agentes persistentes do OpenBot.
+Não cadastre automaticamente product-owner, architect, software-engineer, qa-reviewer, security-reviewer, ux-reviewer, performance-reviewer, devops, tech-writer, harness-maintainer e todos os especialistas como agentes persistentes do OpenBot.
 
 Os agentes existentes continuam disponíveis nos runtimes conforme as políticas atuais.
 
@@ -675,7 +675,7 @@ Evite delegação em cascata.
 
 Exemplo indesejável:
 
-Factory Lead → Engineer A → Bob → especialista → Engineer B → outro especialista.
+Factory Lead → Engineer A → software-engineer → especialista → Engineer B → outro especialista.
 
 Cada delegação deve possuir finalidade clara, contexto mínimo e condição de conclusão.
 
@@ -913,11 +913,11 @@ Para cada candidato, determine:
 - Risco de não carregar a skill.
 - Necessidade de carregamento obrigatório para revisores.
 
-## 22. Decisão: delegação seletiva para Bob
+## 22. Decisão: delegação seletiva para software-engineer
 
 Na versão analisada, reference/agents-block.md possui uma regra equivalente a:
 
-> At MEDIUM and HIGH, code and test changes are made by Bob.
+> At MEDIUM and HIGH, code and test changes are made by software-engineer.
 
 Confirme se ela permanece vigente.
 
@@ -925,15 +925,15 @@ Delegar sempre custa cold start, contexto adicional, handoff, releitura de relat
 
 Decisão (2026-12-06), sem experimento comparativo:
 
-- Em MEDIUM, o agente principal implementa quando a execução direta é suficiente e delega ao Bob quando existe uma justificativa concreta da lista Agent-on-Demand (seção 3).
+- Em MEDIUM, o agente principal implementa quando a execução direta é suficiente e delega ao software-engineer quando existe uma justificativa concreta da lista Agent-on-Demand (seção 3).
 - Em HIGH, a regra atual permanece. Ampliar exige revisão arquitetural e de segurança e autorização da mudança correspondente.
 - A separação entre implementador e revisor e a revisão independente de HIGH permanecem.
 
 A regra atual continua valendo até que a mudança em reference/agents-block.md seja autorizada e aplicada.
 
-## 23. Próxima mudança: conhecimento compartilhado do Gard
+## 23. Próxima mudança: conhecimento compartilhado do security-reviewer
 
-O arquivo agents/gard.md já possui uma organização que distingue missão, responsabilidades, autoridade, limites, protocolo de análise e heurísticas.
+O arquivo agents/security-reviewer.md já possui uma organização que distingue missão, responsabilidades, autoridade, limites, protocolo de análise e heurísticas.
 
 Investigue uma extração pequena e de alto valor.
 
@@ -949,7 +949,7 @@ Escolha apenas um grupo de conhecimento para a primeira extração.
 
 Preserve:
 
-- Autoridade do Gard.
+- Autoridade do security-reviewer.
 - Seu perfil de acesso.
 - Restrições.
 - Independência de revisão.
@@ -957,9 +957,9 @@ Preserve:
 - Escala de risco.
 - Procedimentos de aceitação de riscos.
 
-O agente principal e Gard devem poder consumir a mesma fonte de conhecimento.
+O agente principal e security-reviewer devem poder consumir a mesma fonte de conhecimento.
 
-Entretanto, não dependa da descoberta opcional de uma skill para garantir que Gard receba uma instrução essencial durante uma revisão obrigatória.
+Entretanto, não dependa da descoberta opcional de uma skill para garantir que security-reviewer receba uma instrução essencial durante uma revisão obrigatória.
 
 Investigue mecanismos nativos ou geração a partir da fonte canônica para preservar o conhecimento crítico.
 
@@ -971,19 +971,19 @@ Depois da primeira extração, avalie:
 
 | Agente  | Possível conhecimento reutilizável |
 | ------- | ---------------------------------- |
-| Archie  | Arquitetura, contratos, boundaries |
-| Quinn   | Estratégia de testes e regressões  |
-| Pixie   | UX e acessibilidade                |
-| Perry   | Performance e medição              |
-| Pipe    | CI/CD, operação e rollback         |
-| Scott   | Produto e critérios de aceitação   |
-| Spencer | Documentação                       |
-| Virgo   | Manutenção do harness              |
-| Maya    | Game design                        |
-| Nova    | Direção visual                     |
-| Echo    | Áudio                              |
-| Dana    | Analytics e experimentação         |
-| Iris    | ML e computer vision               |
+| architect  | Arquitetura, contratos, boundaries |
+| qa-reviewer   | Estratégia de testes e regressões  |
+| ux-reviewer   | UX e acessibilidade                |
+| performance-reviewer   | Performance e medição              |
+| devops    | CI/CD, operação e rollback         |
+| product-owner   | Produto e critérios de aceitação   |
+| tech-writer | Documentação                       |
+| harness-maintainer   | Manutenção do harness              |
+| game-designer    | Game design                        |
+| visual-designer | Direção visual              |
+| audio-designer    | Áudio                              |
+| data-analyst    | Analytics e experimentação         |
+| ml-engineer    | ML e computer vision               |
 
 Não assuma que cada domínio necessita de uma nova skill.
 
@@ -1125,12 +1125,12 @@ Preserve as regras atuais de ownership.
 
 Em especial:
 
-- Gard não perde autoridade de segurança.
-- Archie não perde autoridade sobre arquitetura e contratos.
-- Quinn não perde responsabilidades de qualidade.
-- Perry não perde a autoridade sobre relaxamento de budgets de performance.
-- Pipe não perde responsabilidade operacional.
-- Scott não perde autoridade de escopo.
+- security-reviewer não perde autoridade de segurança.
+- architect não perde autoridade sobre arquitetura e contratos.
+- qa-reviewer não perde responsabilidades de qualidade.
+- performance-reviewer não perde a autoridade sobre relaxamento de budgets de performance.
+- devops não perde responsabilidade operacional.
+- product-owner não perde autoridade de escopo.
 - Especialistas opcionais continuam respeitando instalação e responsabilidade.
 
 Uma sessão diferente pode fornecer revisão independente, mas isso não significa automaticamente que ela satisfaz todos os requisitos de um owner.
@@ -1255,8 +1255,8 @@ Não execute experimentos comparativos, benchmarks ou matrizes de variantes. Ado
 | Tema                      | Padrão                                                                                      |
 | ------------------------- | ------------------------------------------------------------------------------------------- |
 | OpenBot                   | Opcional; usar quando coordenar várias sessões ou projetos for útil                         |
-| Delegação ao Bob          | Seletiva em MEDIUM (seção 22)                                                               |
-| Conhecimento do Gard      | Uma extração pequena, com carregamento garantido na revisão (seção 23)                      |
+| Delegação ao software-engineer          | Seletiva em MEDIUM (seção 22)                                                               |
+| Conhecimento do security-reviewer      | Uma extração pequena, com carregamento garantido na revisão (seção 23)                      |
 | Revisão independente      | A nativa existente; outro provedor só quando acrescentar uma dimensão concreta              |
 | Sessões                   | Nova por tarefa; persistente por projeto só quando a continuidade ajudar                    |
 | Sessões e projetos        | Nunca compartilhar uma sessão entre projetos                                                |
@@ -1494,9 +1494,9 @@ Não depende do OpenBot nem de P0 e P1.
 
 Entregáveis:
 
-- Auditoria do Bob e do Gard.
+- Auditoria do software-engineer e do security-reviewer.
 - Delegação seletiva em MEDIUM (seção 22).
-- Primeira extração de conhecimento do Gard (seção 23).
+- Primeira extração de conhecimento do security-reviewer (seção 23).
 - Análise de riscos.
 - Rollback.
 
@@ -1680,7 +1680,7 @@ Utilize os eventos reais do sistema para representar:
 - Aprovações.
 - Trabalho paralelo.
 
-Os personagens Scott, Archie, Bob, Quinn, Gard e demais podem representar identidades visuais ou responsabilidades.
+Os personagens product-owner, architect, software-engineer, qa-reviewer, security-reviewer e demais podem representar identidades visuais ou responsabilidades.
 
 Não crie agentes adicionais apenas para preencher o escritório virtual.
 
@@ -1730,7 +1730,7 @@ Execute agora, dentro das permissões disponíveis:
 7. Guia mínimo de integração.
 8. Templates de configuração inicial, se necessários.
 9. Preparação de fixtures ou procedimentos seguros de teste.
-10. Auditoria do Bob e do Gard como candidatos iniciais.
+10. Auditoria do software-engineer e do security-reviewer como candidatos iniciais.
 11. Implementação incremental das mudanças tecnicamente claras, quando autorizada.
 12. Execução dos testes determinísticos aplicáveis.
 13. Atualização do roadmap existente com fases condicionais.

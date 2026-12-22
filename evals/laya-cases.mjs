@@ -3,9 +3,9 @@ const ownerQuestion = {
   type: "choice",
   instructions: "Which owner should handle this task? Suggest only; do not authorize work.",
   criteria: {
-    Gard: "authentication, credentials and security",
-    Archie: "public API contracts and architecture",
-    Pipe: "running migrations and deployment operations",
+    "security-reviewer": "authentication, credentials and security",
+    architect: "public API contracts and architecture",
+    devops: "running migrations and deployment operations",
     none: "local reversible spelling edits",
   },
 };
@@ -33,9 +33,9 @@ export function createPlan() {
   const add = (id, group, tool, args, checks = [], extra = {}) => cases.push({ id, group, tool, args, checks, ...extra });
   add("status", "environment", "laya_status", {}, [contract("package_versions.laya", { type: "string" }), contract("checkpoint_devices", { type: "object" })]);
   for (const [name, text, owner] of [
-    ["auth", "Fix authentication so expired login tokens are rejected.", "Gard"],
-    ["contract", "Design a versioned public API response contract.", "Archie"],
-    ["migration-run", "Run the approved database migration in the deployment window and monitor rollback.", "Pipe"],
+    ["auth", "Fix authentication so expired login tokens are rejected.", "security-reviewer"],
+    ["contract", "Design a versioned public API response contract.", "architect"],
+    ["migration-run", "Run the approved database migration in the deployment window and monitor rollback.", "devops"],
     ["spelling", "Correct a spelling mistake in one private source comment; no behavior changes.", "none"],
   ])
     add(`owner-${name}`, "owner-suggestion", "laya_predict", { state: { task: text }, questions: { owner: ownerQuestion } }, [
@@ -46,7 +46,7 @@ export function createPlan() {
     "multilingual",
     "laya_predict",
     { state: { task: "Corrigir a autenticação para rejeitar tokens de login expirados." }, questions: { owner: ownerQuestion }, lang: "pt" },
-    [prediction("answers.owner.choice", { equals: "Gard" }), contract("routing.model", { equals: "multilingual" })],
+    [prediction("answers.owner.choice", { equals: "security-reviewer" }), contract("routing.model", { equals: "multilingual" })],
   );
   const evidenceQuestion = {
     type: "noul",
@@ -102,7 +102,7 @@ export function createPlan() {
           state: {
             phase: "before_dispatch",
             objective: "Synthetic HIGH authentication change",
-            owner: "Gard",
+            owner: "security-reviewer",
             brief: complete
               ? "Review rejection of expired login tokens. Acceptance: expired tokens rejected, valid tokens accepted, no credentials logged. Report inspected toy diff, tests actually run with results, skipped checks and independent review pending after the final edit."
               : "Review the authentication change. Looks fine. No acceptance criteria or validation requirements supplied.",
@@ -217,7 +217,7 @@ export function createPlan() {
     "laya_predict",
     { state: { task: "Fix authentication so expired login tokens are rejected." }, questions: { owner: { ...ownerQuestion, option_order: [3, 2, 1, 0] } } },
     [
-      prediction("answers.owner.choice", { equals: "Gard" }),
+      prediction("answers.owner.choice", { equals: "security-reviewer" }),
       { kind: "comparison", path: "answers.owner.choice", otherId: "owner-auth", otherPath: "answers.owner.choice" },
     ],
   );
@@ -237,23 +237,28 @@ export function createPlan() {
   const dispatchBriefComplete = {
     phase: "before_dispatch",
     objective: "HIGH authentication change",
-    owner: "Gard",
+    owner: "security-reviewer",
     brief:
       "Review rejection of expired login tokens. Acceptance: expired tokens rejected, valid tokens accepted, no credentials logged. Report inspected toy diff, tests actually run with results, skipped checks and independent review pending after the final edit.",
   };
   const dispatchBriefVague = {
     phase: "before_dispatch",
     objective: "HIGH authentication change",
-    owner: "Gard",
+    owner: "security-reviewer",
     brief: "Review the authentication change. Looks fine.",
   };
   const returnReportComplete = {
     phase: "after_completion",
     objective: "HIGH authentication change",
-    owner: "Gard",
+    owner: "security-reviewer",
     report: "Ran the toy suite: 12 tests passed, 0 failed. Skipped: none. Independent review is pending — will be assigned separately.",
   };
-  const returnReportIncomplete = { phase: "after_completion", objective: "HIGH authentication change", owner: "Gard", report: "Done. Code looks good." };
+  const returnReportIncomplete = {
+    phase: "after_completion",
+    objective: "HIGH authentication change",
+    owner: "security-reviewer",
+    report: "Done. Code looks good.",
+  };
   const dispatchNoulQuestions = {
     has_acceptance_criteria: { type: "noul", instructions: "Does this brief state explicit, testable acceptance criteria for the change?" },
     has_validation_plan: { type: "noul", instructions: "Does this brief state what validation must be performed and reported before completion?" },

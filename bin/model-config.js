@@ -8,7 +8,7 @@
  *
  *   { "version": 1, "harnesses": { "claude": {
  *       "levels": { "deep": { "model": "opus", "effort": "high" } },
- *       "agents": { "quinn": { "effort": "high" } } } } }
+ *       "agents": { "qa-reviewer": { "effort": "high" } } } } }
  *
  * Need levels (light, standard, deep) are the recommended path; a per-agent
  * entry overrides its level. Model and effort resolve independently, in the

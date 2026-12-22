@@ -54,8 +54,9 @@ rewriting logs, audits or release notes.
   repository file for the project layer. The `orchestrate` skill, which reads the
   files directly at dispatch, gets the same fallback. Setting or clearing a
   role's choice drops the old key, or a cleared choice would come back.
-- **No fuzzy matching for old names.** `olderCopies` splits filenames into words
-  and cannot match a hyphenated name; old files are found from the table.
+- **No fuzzy matching for old names.** `olderCopies` stays, now matching the exact
+  file stem against the new and old names from the table; it no longer splits
+  filenames into words, which cannot match a hyphenated name.
 - **Persona labels only in the dashboard.** No new frontmatter field: the
   dashboard is the single consumer.
 - **Role names in prose too.** Managed blocks and agent bodies stop using

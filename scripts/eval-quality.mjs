@@ -20,7 +20,7 @@
  *   node scripts/eval-quality.mjs --runs 3                 # a case holds at 2 of 3
  *   node scripts/eval-quality.mjs --only gard-token-in-log
  *   node scripts/eval-quality.mjs --only gard-guarded-sort-bait,quinn-clean-low
- *   node scripts/eval-quality.mjs --variant gard=out/gard-lean.md   # A/B a body
+ *   node scripts/eval-quality.mjs --variant security-reviewer=out/lean.md  # A/B a body
  *   node scripts/eval-quality.mjs --save out/              # keep each transcript
  *   node scripts/eval-quality.mjs --rescore out/           # re-judge saved runs, call nothing
  *   node scripts/eval-quality.mjs --dry-run                # print the plan, call nothing

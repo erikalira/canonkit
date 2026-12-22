@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createPlan } from "../evals/laya-cases.mjs";
 import { scoreRun } from "../scripts/eval-laya.mjs";
 
-const prediction = { kind: "prediction", path: "answers.owner.choice", equals: "Gard" };
+const prediction = { kind: "prediction", path: "answers.owner.choice", equals: "security-reviewer" };
 const plan = (checks = [prediction]) => ({ suite_version: 1, cases: [{ id: "case", group: "toy", tool: "laya_predict", args: {}, checks }] });
 const record = (result, extra = {}) => ({ id: "case", tool: "laya_predict", status: "CALLED", result, ...extra });
 const audit = (...records) => ({ suite_version: 1, records });
@@ -21,7 +21,7 @@ test("Laya plan is bounded, unique, synthetic and does not run model downloads",
 });
 test("missing and duplicate calls are integration gaps with no quality verdict", () => {
   assert.deepEqual(scoreRun(plan(), audit()).integration, { MISSING: 1 });
-  const r = record(answer("Gard"));
+  const r = record(answer("security-reviewer"));
   const duplicate = scoreRun(plan(), audit(r, r));
   assert.deepEqual(duplicate.integration, { DUPLICATE: 1 });
   assert.deepEqual(duplicate.predictions, {});
@@ -34,16 +34,16 @@ test("failed/unavailable calls are never scored as bad model predictions", () =>
   }
 });
 test("a wrong confident choice counts as incorrect, a correct one as correct", () => {
-  assert.deepEqual(scoreRun(plan(), audit(record(answer("Archie")))).predictions, { INCORRECT: 1 });
-  assert.deepEqual(scoreRun(plan(), audit(record(answer("Gard")))).predictions, { CORRECT: 1 });
+  assert.deepEqual(scoreRun(plan(), audit(record(answer("architect")))).predictions, { INCORRECT: 1 });
+  assert.deepEqual(scoreRun(plan(), audit(record(answer("security-reviewer")))).predictions, { CORRECT: 1 });
 });
 test("explicit low confidence and null outputs abstain instead of passing", () => {
-  for (const result of [answer(null), answer("Gard", { low_confidence: true }), answer("Gard", { abstention: "abstained" })]) {
+  for (const result of [answer(null), answer("security-reviewer", { low_confidence: true }), answer("security-reviewer", { abstention: "abstained" })]) {
     assert.deepEqual(scoreRun(plan(), audit(record(result))).predictions, { ABSTAINED: 1 });
   }
 });
 test("missing prediction fields or confidence are unevaluated and malformed", () => {
-  for (const result of [answer(undefined), { answers: { owner: { choice: "Gard" } } }]) {
+  for (const result of [answer(undefined), { answers: { owner: { choice: "security-reviewer" } } }]) {
     const scored = scoreRun(plan(), audit(record(result)));
     assert.deepEqual(scored.predictions, { UNEVALUATED: 1 });
     assert.deepEqual(scored.integration, { MALFORMED: 1 });
@@ -71,7 +71,12 @@ test("batch paths and comparisons score stability separately from correctness", 
   });
   const scored = scoreRun(
     p,
-    audit(record(answer("Gard")), { id: "batch", tool: "laya_predict_batch", status: "CALLED", result: { requests: [answer("Gard")] } }),
+    audit(record(answer("security-reviewer")), {
+      id: "batch",
+      tool: "laya_predict_batch",
+      status: "CALLED",
+      result: { requests: [answer("security-reviewer")] },
+    }),
   );
   assert.deepEqual(scored.predictions, { CORRECT: 2 });
   assert.deepEqual(scored.comparisons, { MATCH: 1 });
@@ -91,10 +96,10 @@ test("truncation checks are contracts, never semantic accuracy", () => {
 });
 test("unknown records and mismatched tool names cannot be accepted", () => {
   assert.throws(() => scoreRun(plan(), audit({ id: "unknown" })), /unknown audit record/);
-  assert.deepEqual(scoreRun(plan(), audit(record(answer("Gard"), { tool: "laya_route" }))).integration, { WRONG_TOOL: 1 });
+  assert.deepEqual(scoreRun(plan(), audit(record(answer("security-reviewer"), { tool: "laya_route" }))).integration, { WRONG_TOOL: 1 });
 });
 test("reported answer confidence is retained separately from entropy confidence", () => {
-  const scored = scoreRun(plan(), audit(record(answer("Gard", { answer_confidence: 0.7, confidence: 0.05 }))));
+  const scored = scoreRun(plan(), audit(record(answer("security-reviewer", { answer_confidence: 0.7, confidence: 0.05 }))));
   assert.equal(scored.cases[0].checks[0].confidence, 0.7);
   assert.equal(scored.cases[0].checks[0].confidence_field, "answer_confidence");
 });

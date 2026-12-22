@@ -832,7 +832,7 @@ describe("file-editing tools", () => {
   test("the HIGH-risk gate asks for importers, contract and rollback (Edit and shell write)", () => {
     assert.match(reasonOf("Edit", { file_path: "src/auth/x.ts", new_string: "x" }), FACTS);
     assert.match(reasonOf("Bash", { command: "cat > src/lib/authClient.ts <<EOF\nx\nEOF" }), FACTS);
-    assert.match(reasonOf("Edit", { file_path: "src/auth/x.ts", new_string: "x" }), /Archie\/Gard review.*highRisk\.exclude/);
+    assert.match(reasonOf("Edit", { file_path: "src/auth/x.ts", new_string: "x" }), /architect\/security-reviewer review.*highRisk\.exclude/);
   });
   test("the perf-budget, git and secret gates do not ask for it", () => {
     assert.doesNotMatch(reasonOf("Edit", { file_path: "lighthouserc.json", new_string: "{}" }), FACTS);

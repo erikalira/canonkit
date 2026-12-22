@@ -105,7 +105,7 @@ describe("models show", () => {
         harnesses: {
           claude: {
             levels: { standard: { model: "sonnet", effort: "medium" }, deep: { model: "opus", effort: "high" } },
-            agents: { quinn: { effort: "xhigh" } },
+            agents: { "qa-reviewer": { effort: "xhigh" } },
           },
         },
       });
@@ -116,15 +116,15 @@ describe("models show", () => {
       const o = JSON.parse(outside.text());
       assert.equal(o.project, null);
       assert.equal(o.version, 1);
-      assert.deepEqual(o.harnesses.claude.agents.archie, {
+      assert.deepEqual(o.harnesses.claude.agents.architect, {
         need: "deep",
         access: "read",
         restriction: "allowlist: Read, Grep, Glob, Bash, WebSearch, WebFetch, Skill",
         model: { value: "opus", source: "user level", unverified: false, alias: true },
         effort: { value: "high", source: "user level", unverified: false },
       });
-      assert.deepEqual(o.harnesses.claude.agents.quinn.effort, { value: "xhigh", source: "user agent override", unverified: false });
-      assert.deepEqual(o.harnesses.codex.agents.archie.model, { value: null, source: "inherit", unverified: false, alias: null });
+      assert.deepEqual(o.harnesses.claude.agents["qa-reviewer"].effort, { value: "xhigh", source: "user agent override", unverified: false });
+      assert.deepEqual(o.harnesses.codex.agents.architect.model, { value: null, source: "inherit", unverified: false, alias: null });
       assert.equal(o.harnesses.codex.applied, true);
       assert.deepEqual(o.harnesses.claude.catalog, { status: "missing" });
 
@@ -132,13 +132,13 @@ describe("models show", () => {
       await show(inside.ctx, agents, { json: true, home: s.home, cwd: path.join(s.project) });
       const i = JSON.parse(inside.text());
       assert.equal(i.project, s.project);
-      assert.deepEqual(i.harnesses.claude.agents.archie.model, { value: "fable", source: "project level", unverified: false, alias: true });
-      assert.deepEqual(i.harnesses.claude.agents.archie.effort, { value: "high", source: "user level", unverified: false });
+      assert.deepEqual(i.harnesses.claude.agents.architect.model, { value: "fable", source: "project level", unverified: false, alias: true });
+      assert.deepEqual(i.harnesses.claude.agents.architect.effort, { value: "high", source: "user level", unverified: false });
 
       const text = capture();
       await show(text.ctx, agents, { home: s.home, cwd: s.project, harnesses: ["claude", "codex"] });
-      assert.match(text.text(), /quinn\s+standard\s+model: sonnet \(user level\)\s+effort: xhigh \(user agent override\)/);
-      assert.match(text.text(), /archie\s+deep\s+model: fable \(project level\)/);
+      assert.match(text.text(), /qa-reviewer\s+standard\s+model: sonnet \(user level\)\s+effort: xhigh \(user agent override\)/);
+      assert.match(text.text(), /architect\s+deep\s+model: fable \(project level\)/);
       assert.match(text.text(), /Codex \(catalog: no discovery yet\)/);
     } finally {
       await s.cleanup();
@@ -163,16 +163,16 @@ describe("models show", () => {
       };
       // No discovery: decided by shape, so a hand-typed alias is still passable.
       let a = await shown();
-      assert.equal(a.archie.model.alias, false);
-      assert.equal(a.bob.model.alias, true);
+      assert.equal(a.architect.model.alias, false);
+      assert.equal(a["software-engineer"].model.alias, true);
       // With a discovery: decided by the discovered list.
       await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), {
         version: 1,
         harnesses: { claude: { status: "discovered", discoveredAt: NOW.toISOString(), models: [{ id: "opus", efforts: ["high"] }] } },
       });
       a = await shown();
-      assert.equal(a.archie.model.alias, false);
-      assert.equal(a.bob.model.alias, false, "sonnet is not in this discovery");
+      assert.equal(a.architect.model.alias, false);
+      assert.equal(a["software-engineer"].model.alias, false, "sonnet is not in this discovery");
       // A full ID that availableModels put in the catalog is discovered, but still not an alias.
       await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), {
         version: 1,
@@ -188,8 +188,8 @@ describe("models show", () => {
         },
       });
       a = await shown();
-      assert.equal(a.archie.model.alias, false, "a discovered full ID is not a dispatch alias");
-      assert.equal(a.bob.model.alias, true);
+      assert.equal(a.architect.model.alias, false, "a discovered full ID is not a dispatch alias");
+      assert.equal(a["software-engineer"].model.alias, true);
     } finally {
       await s.cleanup();
     }
@@ -202,13 +202,13 @@ describe("models show", () => {
         version: 1,
         harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "ultra" } } } },
       });
-      await writeJson(path.join(s.project, ".canonkit", "models.json"), { version: 1, harnesses: { codex: { agents: { archie: { effort: "low" } } } } });
+      await writeJson(path.join(s.project, ".canonkit", "models.json"), { version: 1, harnesses: { codex: { agents: { architect: { effort: "low" } } } } });
       const c = capture();
       await show(c.ctx, agents, { json: true, home: s.home, cwd: s.project, harnesses: ["codex"] });
       const result = JSON.parse(c.text()).harnesses.codex;
       assert.equal(result.applied, true);
-      assert.deepEqual(result.agents.archie.model, { value: "gpt-6-astra", source: "user level", unverified: false, alias: false });
-      assert.deepEqual(result.agents.archie.effort, { value: "low", source: "project agent override", unverified: false });
+      assert.deepEqual(result.agents.architect.model, { value: "gpt-6-astra", source: "user level", unverified: false, alias: false });
+      assert.deepEqual(result.agents.architect.effort, { value: "low", source: "project agent override", unverified: false });
     } finally {
       await s.cleanup();
     }
@@ -280,7 +280,7 @@ describe("models setup", () => {
         harnesses: {
           codex: {
             levels: { deep: { model: "gpt-6-sol", effort: "high" } },
-            agents: { quinn: { effort: "low" } },
+            agents: { "qa-reviewer": { effort: "low" } },
           },
         },
       });
@@ -311,7 +311,7 @@ describe("models setup", () => {
       assert.match(deepEffort.choices.find((choice) => choice.value === "medium").title, /\(recommended\)/);
       assert.match(deepModel.hint, /Enter keeps gpt-6-sol/);
       assert.match(output.text(), /deep\s+gpt-6-sol\/high\s+->\s+gpt-6\.1-sol\/medium/);
-      assert.equal(JSON.parse(await readFile(userFile(codex), "utf8")).harnesses.codex.agents.quinn.effort, "low");
+      assert.equal(JSON.parse(await readFile(userFile(codex), "utf8")).harnesses.codex.agents["qa-reviewer"].effort, "low");
     } finally {
       await codex.cleanup();
     }
@@ -325,8 +325,8 @@ describe("models setup", () => {
         "deep-effort": "high",
         "standard-model": "sonnet",
         "standard-effort": "medium",
-        agents: ["quinn"],
-        "quinn-effort": "xhigh",
+        agents: ["qa-reviewer"],
+        "qa-reviewer-effort": "xhigh",
       });
       assert.equal(await setup(capture().ctx, agents, opts), 0);
       assert.deepEqual(calls, ["claude --version", "claude --help"]);
@@ -335,7 +335,7 @@ describe("models setup", () => {
         harnesses: {
           claude: {
             levels: { deep: { model: "opus", effort: "high" }, standard: { model: "sonnet", effort: "medium" }, light: { model: "haiku", effort: "low" } },
-            agents: { quinn: { effort: "xhigh" } },
+            agents: { "qa-reviewer": { effort: "xhigh" } },
           },
         },
       });
@@ -348,10 +348,10 @@ describe("models setup", () => {
         q("deep-effort").choices.map((c) => c.value),
         ["<none>", "low", "medium", "high", "xhigh", "max"],
       );
-      assert.match(q("deep-model").message, /^deep — archie, iris · model$/);
+      assert.match(q("deep-model").message, /^deep — architect, ml-engineer · model$/);
       assert.match(q("light-model").message, /light — no agent by default/);
-      assert.equal(q("quinn-model").choices[0].title, "same as standard");
-      assert.match(q("agents").choices.find((c) => c.value === "quinn").description, /^standard: sonnet · medium$/);
+      assert.equal(q("qa-reviewer-model").choices[0].title, "same as standard");
+      assert.match(q("agents").choices.find((c) => c.value === "qa-reviewer").description, /^standard: sonnet · medium$/);
     } finally {
       await s.cleanup();
     }
@@ -364,19 +364,19 @@ describe("models setup", () => {
       await writeJson(file, {
         version: 1,
         note: "kept",
-        harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } }, agents: { quinn: { effort: "max" } } } },
+        harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } }, agents: { "qa-reviewer": { effort: "max" } } } },
       });
       const { opts, q } = base(s, { "deep-effort": "<none>" }, { project: true });
       await setup(capture().ctx, agents, opts);
       assert.equal(q("deep-model").choices[q("deep-model").initial].value, "opus");
-      // quinn's override was preselected and kept by Enter.
+      // qa-reviewer's override was preselected and kept by Enter.
       assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
         version: 1,
         note: "kept",
         harnesses: {
           claude: {
             levels: { deep: { model: "opus" }, standard: { model: "sonnet", effort: "medium" }, light: { model: "haiku", effort: "low" } },
-            agents: { quinn: { effort: "max" } },
+            agents: { "qa-reviewer": { effort: "max" } },
           },
         },
       });
@@ -389,7 +389,7 @@ describe("models setup", () => {
   test("deselecting an agent removes its override", async () => {
     const s = await scratch();
     try {
-      await writeJson(userFile(s), { version: 1, harnesses: { claude: { agents: { quinn: { effort: "max" } } } } });
+      await writeJson(userFile(s), { version: 1, harnesses: { claude: { agents: { "qa-reviewer": { effort: "max" } } } } });
       const { opts } = base(s, { agents: [] });
       await setup(capture().ctx, agents, opts);
       const written = JSON.parse(await readFile(userFile(s), "utf8"));
@@ -665,7 +665,7 @@ describe("doctor model checks", () => {
         },
       });
       const rows = await modelDiagnosis(agents, { home: s.home, cwd: s.project, now: NOW });
-      assert.match(at(s, rows), /incompatible: archie: gpt-6-luna \/ ultra/);
+      assert.match(at(s, rows), /incompatible: architect: gpt-6-luna \/ ultra/);
       assert.match(at(s, rows), /set only model or effort; compatibility/);
       assert.ok(rows.every((r) => r.status !== "FAIL"));
     } finally {
@@ -697,13 +697,13 @@ describe("doctor model checks", () => {
       });
       await writeJson(path.join(s.project, ".canonkit", "models.json"), {
         version: 1,
-        harnesses: { claude: { agents: { gard: { model: "sonnet", effort: "low" } }, levels: { deep: { effort: "high" } } } },
+        harnesses: { claude: { agents: { "security-reviewer": { model: "sonnet", effort: "low" } }, levels: { deep: { effort: "high" } } } },
       });
       const rows = await modelDiagnosis(agents, { home: s.home, cwd: s.project, now: NOW });
       const warn = rows.find((r) => /override your user-level choices/.test(r.detail));
       assert.equal(warn?.status, "WARN", at(s, rows));
-      assert.match(warn.detail, /gard model opus → sonnet, gard effort high → low/);
-      assert.match(warn.detail, /archie effort inherit → high/);
+      assert.match(warn.detail, /security-reviewer model opus → sonnet, security-reviewer effort high → low/);
+      assert.match(warn.detail, /architect effort inherit → high/);
       assert.match(warn.detail, /check them before trusting a project you did not write/);
       assert.ok(!rows.some((r) => r.status === "OK"), at(s, rows));
     } finally {
@@ -719,7 +719,7 @@ describe("doctor model checks", () => {
         harnesses: {
           claude: {
             levels: { deep: { model: "opus", effort: "high" }, standard: { model: "sonnet" } },
-            agents: { gard: { model: "my-model", unverified: true } },
+            agents: { "security-reviewer": { model: "my-model", unverified: true } },
           },
         },
       });
@@ -727,7 +727,7 @@ describe("doctor model checks", () => {
       assert.match(at(s, rows), /^WARN no Claude Code discovery recorded; configured models cannot be checked — run npx canonkit models refresh$/m);
       assert.match(
         at(s, rows),
-        /WARN Claude Code user agent gard: is marked unverified \(entered by hand\) — affects agents gard; if Claude Code rejects it they fall back to inherit/,
+        /WARN Claude Code user agent security-reviewer: is marked unverified \(entered by hand\) — affects agents security-reviewer; if Claude Code rejects it they fall back to inherit/,
       );
 
       await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), catalog("2026-09-01T00:00:00.000Z", ["fable", "sonnet"]));
@@ -739,9 +739,9 @@ describe("doctor model checks", () => {
       assert.match(at(s, rows), /discovery is from 2026-09-01, older than 30 days/);
       assert.match(
         at(s, rows),
-        /Claude Code user level deep: model 'opus' is not in the latest discovery \(fable, sonnet\) — affects agents archie, iris; if Claude Code rejects it they fall back to inherit/,
+        /Claude Code user level deep: model 'opus' is not in the latest discovery \(fable, sonnet\) — affects agents architect, ml-engineer; if Claude Code rejects it they fall back to inherit/,
       );
-      assert.match(at(s, rows), /user agent gard: is marked unverified \(entered by hand\); model 'my-model' is not in the latest discovery/);
+      assert.match(at(s, rows), /user agent security-reviewer: is marked unverified \(entered by hand\); model 'my-model' is not in the latest discovery/);
 
       await writeJson(path.join(s.home, ".canonkit", "model-catalog.json"), catalog("2026-11-09T00:00:00.000Z"));
       await writeJson(path.join(s.home, ".canonkit", "models.json"), {
@@ -781,7 +781,7 @@ describe("CLI", () => {
       const { bin, log } = await recordingClaude(s.root);
       const shown = cli(["models", "show", "--json"], { home: s.home, cwd: s.project, bin });
       assert.equal(shown.status, 0, shown.out);
-      assert.equal(JSON.parse(shown.stdout).harnesses.claude.agents.bob.model.source, "inherit");
+      assert.equal(JSON.parse(shown.stdout).harnesses.claude.agents["software-engineer"].model.source, "inherit");
       assert.equal(existsSync(log), false, "show started claude");
       const refreshed = cli(["models", "refresh", "--claude"], { home: s.home, cwd: s.project, bin });
       assert.equal(refreshed.status, 0, refreshed.out);

@@ -49,7 +49,7 @@ option injection even without a shell. Preserve TLS verification and timeouts.
 For untrusted filesystem paths, a cleaned string/prefix check is insufficient:
 account for path components, platform names, symlinks and races. Use a supported
 rooted filesystem API when the threat model needs traversal resistance, without
-silently raising the project's Go baseline. Route concrete security risk to Gard.
+silently raising the project's Go baseline. Route concrete security risk to security-reviewer.
 
 ## Verify the changed boundary
 
@@ -61,7 +61,7 @@ target prerequisites; do not install missing tools or weaken checks as a repair.
 
 ## Team boundary
 
-Bob implements and Quinn judges with this knowledge; the skill adds no agent,
+software-engineer implements and qa-reviewer judges with this knowledge; the skill adds no agent,
 verdict or mandatory dispatch. Existing risk and owner routing remain in effect.
 Report which checks ran, rather than treating this checklist as execution evidence.
 

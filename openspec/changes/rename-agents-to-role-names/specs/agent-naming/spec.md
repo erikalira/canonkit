@@ -44,9 +44,11 @@ follow "Old specialist names are accepted by add and remove".
 
 ### Requirement: A file CanonKit does not own is not overwritten
 
-When a file already exists under a new role name and CanonKit's install record
-does not cover it, install SHALL keep it, report the collision and continue with
-the other agents. Doctor SHALL report that the role is not CanonKit's agent.
+When a file already exists under a new role name, CanonKit's install record does
+not cover it and its content differs from what CanonKit would write, install
+SHALL keep it, report the collision and continue with the other agents. A
+symbolic link or a non-file there is always kept. A byte-identical file is
+recorded as CanonKit's. Doctor SHALL report that the role is not CanonKit's agent.
 
 #### Scenario: User already has an agent with a role name
 - **WHEN** the person has their own `architect` agent and upgrades

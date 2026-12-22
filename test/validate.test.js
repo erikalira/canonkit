@@ -95,7 +95,7 @@ test("shared-section check fails when a reviewer's 'Reading code and diffs' copy
     const root = mkdtempSync(path.join(os.tmpdir(), "canonkit-validate-shared-"));
     try {
       mkdirSync(path.join(root, "agents"));
-      for (const agent of ["archie", "gard", "perry", "quinn"]) {
+      for (const agent of ["architect", "security-reviewer", "performance-reviewer", "qa-reviewer"]) {
         const body = overrides[agent] ?? section;
         writeFileSync(path.join(root, "agents", `${agent}.md`), `---\nname: ${agent}\n---\n\n## Mission\n\nx\n\n${body}\n## Expected output\n\ny\n`);
       }
@@ -111,8 +111,8 @@ test("shared-section check fails when a reviewer's 'Reading code and diffs' copy
     }
   };
   assert.match(check({}), /^OK\t'## Reading code and diffs' is identical in 4 agents$/);
-  assert.match(check({ perry: section.replace("Batch", "Group") }), /^FAIL\t.*differs from archie: perry$/);
-  assert.match(check({ gard: "" }), /^FAIL\t.*gard has no '## Reading code and diffs'$/);
+  assert.match(check({ "performance-reviewer": section.replace("Batch", "Group") }), /^FAIL\t.*differs from architect: performance-reviewer$/);
+  assert.match(check({ "security-reviewer": "" }), /^FAIL\t.*security-reviewer has no '## Reading code and diffs'$/);
 });
 
 test("the README recommended security settings match the installer, and a hand edit is caught", async () => {
@@ -182,7 +182,7 @@ test("orchestrator guide check fails when the roster table header is copied, whi
   assert.deepEqual(orchestratorRosterProblems(null, block), []);
   assert.deepEqual(orchestratorRosterProblems("Use the roster in `~/AGENTS.md`; read the Orchestrate skill.\n", block), []);
   for (const copy of [
-    "| Agent | Owns | Blocking authority |\n|---|---|---|\n| **Bob** | code | none |",
+    "| Agent | Owns | Blocking authority |\n|---|---|---|\n| **software-engineer** | code | none |",
     "|Agent|Owns|Blocking   authority|",
     "Profile prompt:\r\n|  Agent  |\tOwns | Blocking authority  |\r\n",
   ])

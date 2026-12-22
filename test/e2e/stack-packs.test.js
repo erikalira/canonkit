@@ -178,8 +178,8 @@ describe("project stack packs", () => {
   test("mixed specialist and pack requests work, and all names/preflight precede specialist writes", async () => {
     const s = await setup("mixed");
     for (const names of [
-      ["maya", "react", "typo"],
-      ["maya", "react", "bob"],
+      ["game-designer", "react", "typo"],
+      ["game-designer", "react", "software-engineer"],
     ]) {
       const before = await snapshot(s.project),
         r = s.run(["add", ...names]);
@@ -189,17 +189,17 @@ describe("project stack packs", () => {
     await mkdir(path.dirname(target(s.project)), { recursive: true });
     await writeFile(target(s.project), "unowned");
     const before = await snapshot(s.project);
-    const conflict = s.run(["add", "maya", "react"]);
+    const conflict = s.run(["add", "game-designer", "react"]);
     assert.notEqual(conflict.status, 0);
     assert.match(conflict.out, /collision/);
     assert.deepEqual(await snapshot(s.project), before);
     await rm(path.join(s.project, ".agents"), { recursive: true });
-    const add = s.run(["add", "maya", "react"]);
+    const add = s.run(["add", "game-designer", "react"]);
     assert.equal(add.status, 0, add.out);
-    assert.equal(existsSync(path.join(s.project, ".codex", "agents", "maya.toml")), true);
-    assert.match(await readFile(path.join(s.project, "AGENTS.md"), "utf8"), /maya/);
+    assert.equal(existsSync(path.join(s.project, ".codex", "agents", "game-designer.toml")), true);
+    assert.match(await readFile(path.join(s.project, "AGENTS.md"), "utf8"), /game-designer/);
     assert.equal(existsSync(target(s.project)), true);
-    const remove = s.run(["remove", "maya", "react"]);
+    const remove = s.run(["remove", "game-designer", "react"]);
     assert.equal(remove.status, 0, remove.out);
     assert.equal(existsSync(target(s.project)), false);
   });

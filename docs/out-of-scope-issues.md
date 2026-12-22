@@ -76,7 +76,7 @@ answering writes or publishes nothing and causes no repeated prompting.
 
 ## Example: two findings written to `todo.md`
 
-While completing a settings-page change, Bob observes two unrelated problems
+While completing a settings-page change, software-engineer observes two unrelated problems
 and includes them in his normal report. Neither blocks the settings change's
 acceptance criteria. The project has a `todo.md` with a `### P2` section. At
 closure, the main agent shows these synthetic entries (illustrative):

@@ -143,7 +143,7 @@ test("project-only reversal preserves global settings, later user edits and othe
     theme: "later",
   });
   assert.equal(await readFile(f.global, "utf8"), userBefore);
-  assert.ok(existsSync(path.join(f.home, ".claude", "agents", "bob.md")));
+  assert.ok(existsSync(path.join(f.home, ".claude", "agents", "software-engineer.md")));
   const again = f.run(["uninstall", "--project"]);
   assert.equal(again.status, 0);
   assert.equal(f.run(["uninstall", "--project", "--claude"]).status, 1);
@@ -456,7 +456,7 @@ test("custom Claude configuration root stays consistent and changing it refuses 
     custom = path.join(f.home, "custom-claude");
   const result = f.run(["install", "--claude"], f.project, { CLAUDE_CONFIG_DIR: custom });
   assert.equal(result.status, 0, result.out);
-  assert.equal(existsSync(path.join(custom, "agents", "bob.md")), true);
+  assert.equal(existsSync(path.join(custom, "agents", "software-engineer.md")), true);
   assert.equal((await json(path.join(custom, "settings.json"))).sandbox.network.strictAllowlist, true);
   assert.equal(existsSync(path.join(custom, "CLAUDE.md")), true);
   assert.equal(existsSync(path.join(f.home, ".claude")), false);

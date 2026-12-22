@@ -239,6 +239,8 @@ export class InstallManifest {
     this.byPath = new Map(catalog.map((entry) => [path.resolve(roots[entry.root], entry.relative), entry]));
     this.targets = targets;
     this.dryRun = dryRun;
+    /** @type {Set<string>} Ids a dry run would have recorded; nothing is saved. */
+    this.planned = new Set();
     this.log = log;
     this.onChange = onChange;
     this.checkpoint = checkpoint;
@@ -581,6 +583,9 @@ export class InstallManifest {
       if (Object.keys(owned).length) entry.securityChanges = owned;
     }
     if (this.dryRun) {
+      // A dry run records nothing; remember the ids it would, so a later step
+      // (retireRenamed) can tell a planned replacement from a missing one.
+      this.planned.add(spec.id);
       this.log(`would track ${spec.id} (${entry.provenance})`);
       return;
     }

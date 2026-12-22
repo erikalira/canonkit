@@ -241,7 +241,7 @@ on the **main thread** and **inside subagents**:
 
 ```json
 {"ts": 1234567890000, "session": "synthetic-session", "event": "tool_result", "thread": "main", "tool": "Read", "tool_use_id": "toolu_01Abc", "chars": 1200, "lines": 40}
-{"ts": 1234567890001, "session": "synthetic-session", "event": "tool_result", "thread": "subagent", "agent_id": "a1b2c3d4e5f6a7b8c", "agent_type": "bob", "tool": "Bash", "tool_use_id": "toolu_01Def", "chars": 28000, "lines": 750}
+{"ts": 1234567890001, "session": "synthetic-session", "event": "tool_result", "thread": "subagent", "agent_id": "a1b2c3d4e5f6a7b8c", "agent_type": "software-engineer", "tool": "Bash", "tool_use_id": "toolu_01Def", "chars": 28000, "lines": 750}
 ```
 
 `thread` says whose context received the result: `main` (the payload has no

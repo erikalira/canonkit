@@ -1,6 +1,6 @@
 # Harness coverage
 
-Owner: canonkit maintainers (Spencer). Last reviewed: 2026-12-13.
+Owner: canonkit maintainers (tech-writer). Last reviewed: 2026-12-13.
 
 Which CanonKit controls act in a given environment. It covers orchestrator and
 runtime pairs only; rows for the harnesses without an orchestrator are roadmap
@@ -46,7 +46,7 @@ your user settings is inferred to be missing.
 | `git`: confirm commit and push | advisory | absent (inferred) | A hook `ask` under bypass is not documented (S, M) |
 | `secret-ask` | advisory | absent (inferred) | Same (S, M) |
 | `high-risk-surface`: edits and shell writes | advisory | absent (inferred) | Same (S, M) |
-| `perf-budget`: edits, and only Perry loosens a budget | advisory | absent (inferred) | Same (S, M) |
+| `perf-budget`: edits, and only performance-reviewer loosens a budget | advisory | absent (inferred) | Same (S, M) |
 | `definition-of-done`: no self-merge on HIGH | enforced (inferred) | absent (inferred) | A Stop hook is not a permission decision, and hooks still run under bypass (S, F). A review from another session is not recognized |
 | `dispatch-log` | enforced (inferred) | absent (inferred) | Hooks still run under bypass (S, F) |
 | `context-size`: context reminder | enforced (inferred) | absent (inferred) | Same (S, F) |
@@ -67,7 +67,7 @@ changed hook until you trust it in `/hooks` (H).
 | `git`: confirm commit and push | advisory | The Codex adapter cannot ask (H); `approvalPolicy: never` (R) |
 | `secret-ask` | advisory | By judgment in Codex (H) |
 | `high-risk-surface` | advisory | By judgment in Codex (H) |
-| `perf-budget`: including only Perry loosens a budget | advisory | By judgment in Codex (H) |
+| `perf-budget`: including only performance-reviewer loosens a budget | advisory | By judgment in Codex (H) |
 | `definition-of-done`: no self-merge on HIGH | absent | Not offered in Codex (H) |
 | `dispatch-log` | absent | Not offered in Codex (H) |
 | `context-size` | absent | Not offered in Codex (H) |

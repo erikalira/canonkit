@@ -1,6 +1,6 @@
 # Running CanonKit under an orchestrator
 
-Owner: canonkit maintainers (Spencer). Last reviewed: 2026-12-13.
+Owner: canonkit maintainers (tech-writer). Last reviewed: 2026-12-13.
 
 For a person who already uses CanonKit and is about to run Claude Code or Codex
 inside an orchestrator. After reading it you know which setting to check, which

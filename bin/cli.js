@@ -24,7 +24,7 @@ import path from "node:path";
 import { lstat, readFile, readdir, mkdir, writeFile, chmod, rename, rm, copyFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { TARGETS, scopedSecurityManifest, dashboardDistributionFiles, globalManifest, PROJECT_CORE_NAMES, FORMER_CORE_NAMES } from "./install-catalog.js";
+import { TARGETS, scopedSecurityManifest, dashboardDistributionFiles, globalManifest } from "./install-catalog.js";
 import { formerName, roleName } from "./renames.js";
 import { writeAgent, retireRenamed, olderCopies, namesOf, formerAgents } from "./upgrade.js";
 import {
@@ -797,7 +797,7 @@ async function planInstall(ctx, options = {}) {
     for (const spec of manifest.catalog.values()) {
       // A retired name is only ever removed, and a link the person put there is theirs.
       if (spec.replacedBy || !spec.owners.some((owner) => targets.includes(owner))) continue;
-      await safePath(manifest.target(spec));
+      await safeAgentPath(manifest, spec);
     }
   }
   return {
@@ -1264,6 +1264,27 @@ async function installCodex(ctx, agents, dest, { userChoices, record } = {}) {
   }
 }
 
+/**
+ * Refuse a link anywhere on an agent file's path, except that a link (or other
+ * non-regular file) sitting at the agent file itself, with no install record,
+ * is the person's own: its folder is checked and the file is left for
+ * `writeAgent` to keep and report. Nothing is ever read or written through it.
+ * A recorded file keeps the strict check.
+ */
+async function safeAgentPath(manifest, spec) {
+  const file = manifest.target(spec);
+  const isAgentFile = /^[^:]+:file:(?:\.codex\/)?agents\//.test(spec.id);
+  if (!isAgentFile) return safePath(file);
+  await manifest.start();
+  if (manifest.data.entries[spec.id]) return safePath(file);
+  const info = await lstat(file).catch(() => null);
+  // Only a link at the file itself is tolerated; everything else gets the full check.
+  if (!info?.isSymbolicLink()) return safePath(file);
+  const folder = path.dirname(file);
+  await safePath(folder);
+  if (!(await lstat(folder)).isDirectory()) throw new Error("Security destination has a non-directory parent");
+}
+
 async function installProjectCodex(ctx, manifest, root, project, { userChoices, catalog } = {}) {
   const agents = core(await readAgents());
   const user = userChoices ?? (await readChoices(userConfigPath()));
@@ -1273,9 +1294,9 @@ async function installProjectCodex(ctx, manifest, root, project, { userChoices, 
     const relative = path.relative(root, file);
     if (!relative || relative.startsWith(`..${path.sep}`) || relative === ".." || path.isAbsolute(relative))
       throw new Error("Project Codex destination escapes repository root");
-    await safePath(file);
     const spec = manifest.byPath.get(path.resolve(file));
     if (!spec) throw new Error(`Uncatalogued project Codex agent: ${agent.name}`);
+    await safeAgentPath(manifest, spec);
     const userChoice = codexChoiceFor(agent, { user }, record, ctx);
     const projectChoice = codexChoiceFor(agent, { user, project }, record, ctx);
     const desired = project && (userChoice.model !== projectChoice.model || userChoice.effort !== projectChoice.effort);
@@ -1284,7 +1305,14 @@ async function installProjectCodex(ctx, manifest, root, project, { userChoices, 
       continue;
     }
     const receipt = manifest.data.entries[spec.id];
-    if (existsSync(file) && !receipt) {
+    // lstat, not existsSync: a dangling link is the person's file too, and writing would follow it.
+    if (
+      !receipt &&
+      (await lstat(file).then(
+        () => true,
+        () => false,
+      ))
+    ) {
       ctx.log(`WARN preexisting project Codex agent preserved: ${file}`);
       continue;
     }
@@ -1916,7 +1944,9 @@ async function uninstallProject(ctx) {
   const root = await repositoryRoot();
   if (!root) throw new Error("uninstall --project: no project here; run it inside the project (a Git repository) you want to undo");
   await safePath(path.join(root, ".claude", "settings.json"));
-  for (const name of [...PROJECT_CORE_NAMES, ...FORMER_CORE_NAMES]) await safePath(path.join(root, ".codex", "agents", `${name}.toml`));
+  // The folder is checked here. A file in it is only touched when the receipt records it, and the
+  // manifest checks that path itself, so a link the person put at an unrecorded name is left alone.
+  await safePath(path.join(root, ".codex", "agents"));
   const manifest = scopedSecurityManifest(ctx, root);
   try {
     if (await manifest.load()) ctx.log(`Project (${root}): reversing tracked project security and Codex core shadows`);

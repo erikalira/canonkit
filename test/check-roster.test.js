@@ -23,8 +23,8 @@ for (const [name, change, passes] of [
   ["CRLF and table spacing", (s) => s.replace(/\r?\n/g, "\r\n").replaceAll("|---|", "| --- |"), true],
   ["ownership drift", (s) => s.replace("architecture: patterns,", "architecture: other,"), false],
   ["authority drift", (s) => s.replace("| veto |", "| none |"), false],
-  ["missing row", (s) => s.replace(/^\| \*\*Bob\*\*[^\r\n]+\r?\n/m, ""), false],
-  ["duplicate row", (s) => s.replace(/^(\| \*\*Bob\*\*[^\r\n]+)/m, "$1\n$1"), false],
+  ["missing row", (s) => s.replace(/^\| \*\*software-engineer\*\*[^\r\n]+\r?\n/m, ""), false],
+  ["duplicate row", (s) => s.replace(/^(\| \*\*software-engineer\*\*[^\r\n]+)/m, "$1\n$1"), false],
   ["extra table", (s) => s.replace("**Specialists**:", "| Other | Table |\n|---|---|\n\n**Specialists**:"), false],
   ["missing section end", (s) => s.replace("**Specialists**:", "**Other**:"), false],
 ]) {

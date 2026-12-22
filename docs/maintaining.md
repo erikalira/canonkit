@@ -107,7 +107,7 @@ installed only where it applies, or in the project's own `AGENTS.md`.
 ## On-demand role procedures
 
 `skills/orchestrate/roles/*.md` hold procedures that one core agent needs only for
-some tasks (`pipe-operations.md`, `perry-measurement.md`, `bob-screens.md`). They
+some tasks (`devops-operations.md`, `performance-reviewer-measurement.md`, `software-engineer-screens.md`). They
 are not part of the always-loaded context: the agent body names the file and the
 task that triggers reading it, and the agent reads it then, from the
 `orchestrate` skill's folder (`~/.claude/skills/orchestrate/`,
@@ -187,7 +187,7 @@ npm.cmd run validate -- --quiet
 Use `npm.cmd` if the local execution policy blocks `npm.ps1`; `validate:full` requires Bash on PATH.
 
 The legacy `./scripts/validate.sh` entry point remains available in Bash and
-selects full validation. Validation automates Virgo's protocol and checks the
+selects full validation. Validation automates the harness-maintainer's protocol and checks the
 conventions in [team.md](team.md#conventions):
 
 - frontmatter — `name` matches the filename, `model` and `tier` declared and
@@ -196,7 +196,7 @@ conventions in [team.md](team.md#conventions):
   delegation trigger, not a biography);
 - structure — Mission, Responsibilities, Collaboration, Expected Output,
   authority, boundaries and risk: the team's **Risk scale** (in `AGENTS.md`) plus
-  what the domain raises, or a domain-specific scale (Perry, specialists) — never a
+  what the domain raises, or a domain-specific scale (performance-reviewer, specialists) — never a
   private copy of the generic one;
 - bounded report — the Expected Output opens with the verdict, omits empty fields
   and has a line cap, because the report is re-read on every turn of whoever
@@ -229,7 +229,7 @@ conventions in [team.md](team.md#conventions):
 - Node and Python script syntax, shell-script syntax in full mode, and repository
   hygiene.
 
-It checks the rule, not uniformity: `pipe` uses "Operational authority", `virgo`
+It checks the rule, not uniformity: `devops` uses "Operational authority", `harness-maintainer`
 does not classify product risk, and both pass.
 
 ### 3. Run tests

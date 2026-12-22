@@ -76,8 +76,11 @@ async function retireRenamed(ctx, manifest, { reference = true } = {}) {
     const newName = path.basename(replacement.relative);
     // The new file is missing from a CanonKit install when the person's own file
     // holds its place, or when this run copies no skills.
+    // entryAt looks at the link itself: a dangling link is the person's file, not a gap.
     const replaced =
-      manifest.data.entries[replacement.id] || (!existsSync(manifest.target(replacement)) && (reference || !spec.relative.includes("orchestrate/roles/")));
+      manifest.data.entries[replacement.id] ||
+      manifest.planned?.has(replacement.id) ||
+      (!(await entryAt(manifest.target(replacement))) && (reference || !spec.relative.includes("orchestrate/roles/")));
     if (!replaced) {
       ctx.log(`  kept ${file}: CanonKit's ${newName} was not installed`);
       continue;

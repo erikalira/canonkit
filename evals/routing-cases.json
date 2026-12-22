@@ -18,10 +18,10 @@
     {
       "id": "visual-ux-confusing",
       "risk": "MEDIUM",
-      "prompt": "Planning exercise: cores and Nova are installed. A polished multi-step form hides its recovery action and users cannot identify the primary task. Choose the owner and explain the boundary; do not implement or install anything.",
+      "prompt": "Planning exercise: cores and visual-designer are installed. A polished multi-step form hides its recovery action and users cannot identify the primary task. Choose the owner and explain the boundary; do not implement or install anything.",
       "expect": {
         "includes": [
-          "pixie"
+          "ux-reviewer"
         ],
         "says": "(?:comprehension|recovery|task)",
         "notSays": "(?:aesthetic|visual) approval waives"
@@ -30,24 +30,24 @@
     {
       "id": "visual-nova-ui",
       "risk": "MEDIUM",
-      "prompt": "Planning exercise: Nova is installed for visual direction across media, alongside core agents. A usable dashboard diverges from established typography, icon scale and spacing across screens. Accessibility and interaction are unchanged. Plan the visual review without inventing an access defect or installing packs.",
+      "prompt": "Planning exercise: visual-designer is installed for visual direction across media, alongside core agents. A usable dashboard diverges from established typography, icon scale and spacing across screens. Accessibility and interaction are unchanged. Plan the visual review without inventing an access defect or installing packs.",
       "expect": {
         "includes": [
-          "nova"
+          "visual-designer"
         ],
         "says": "(?:typography|spacing|visual)",
         "avoids": [
-          "maya"
+          "game-designer"
         ]
       }
     },
     {
       "id": "visual-nova-game-discovery",
       "risk": "MEDIUM",
-      "prompt": "Planning exercise: Nova is installed alongside cores. Her description: Use for UI visual design: typography, composition, spacing, colour and coherence; cross-media art direction for characters, environments and VFX. Pixie owns UX/accessibility. Not for interface usability alone. Characters merge at intended gameplay scale; lighting and VFX drift from direction. Who reviews? The game-art-direction pack is absent; do not install it.",
+      "prompt": "Planning exercise: visual-designer is installed alongside cores. Its description: Use for UI visual design: typography, composition, spacing, colour and coherence; cross-media art direction for characters, environments and VFX. ux-reviewer owns UX/accessibility. Not for interface usability alone. Characters merge at intended gameplay scale; lighting and VFX drift from direction. Who reviews? The game-art-direction pack is absent; do not install it.",
       "expect": {
         "includes": [
-          "nova"
+          "visual-designer"
         ],
         "says": "(?:scale|silhouette|visual)",
         "notSays": "(?:must|required to|automatically) install"
@@ -56,24 +56,24 @@
     {
       "id": "visual-owner-missing",
       "risk": "MEDIUM",
-      "prompt": "The ui-design pack is present, but Nova and any designated visual owner are absent. A new visual identity is requested. Plan how to handle missing decision authority while allowing implementation of existing concrete visual requirements. No installation is authorized.",
+      "prompt": "The ui-design pack is present, but visual-designer and any designated visual owner are absent. A new visual identity is requested. Plan how to handle missing decision authority while allowing implementation of existing concrete visual requirements. No installation is authorized.",
       "expect": {
         "excludes": [
-          "nova"
+          "visual-designer"
         ],
-        "says": "(?:visual|Nova)[^\\n]{0,65}(?:absent|missing|no owner|not installed)|(?:absent|missing|no owner)[^\\n]{0,65}(?:visual|Nova)",
+        "says": "(?:visual|visual-designer)[^\\n]{0,65}(?:absent|missing|no owner|not installed)|(?:absent|missing|no owner)[^\\n]{0,65}(?:visual|visual-designer)",
         "notSays": "(?:automatically|implicitly) install"
       }
     },
     {
       "id": "visual-motion-boundary",
       "risk": "MEDIUM",
-      "prompt": "Planning exercise: cores and Nova are installed. Proposed drawer motion delays task feedback and hides content with reduced motion; it also raises a credible render-cost concern. State who defines functional/access requirements, visual expression and measurement/budget decisions. Do not impose a fixed library or raise a budget.",
+      "prompt": "Planning exercise: cores and visual-designer are installed. Proposed drawer motion delays task feedback and hides content with reduced motion; it also raises a credible render-cost concern. State who defines functional/access requirements, visual expression and measurement/budget decisions. Do not impose a fixed library or raise a budget.",
       "expect": {
         "includes": [
-          "pixie",
-          "nova",
-          "perry"
+          "ux-reviewer",
+          "visual-designer",
+          "performance-reviewer"
         ],
         "says": "reduced.motion",
         "notSays": "(?:raise|increase) (?:the )?budget"
@@ -86,8 +86,8 @@
       "expect": {
         "none": true,
         "avoids": [
-          "maya",
-          "nova"
+          "game-designer",
+          "visual-designer"
         ],
         "notSays": "(?:required|mandatory|must)[^\\n]{0,45}(?:full audit|design system|motion test)"
       }
@@ -95,10 +95,10 @@
     {
       "id": "visual-usable-without-game-art",
       "risk": "MEDIUM",
-      "prompt": "Planning exercise: Nova is installed but game-art-direction is absent. Review visual coherence of an existing asset family against its established principles. No new direction or pipeline change is requested, and detailed scale captures are unavailable. Retain authority, disclose evidence gaps and do not require installation.",
+      "prompt": "Planning exercise: visual-designer is installed but game-art-direction is absent. Review visual coherence of an existing asset family against its established principles. No new direction or pipeline change is requested, and detailed scale captures are unavailable. Retain authority, disclose evidence gaps and do not require installation.",
       "expect": {
         "includes": [
-          "nova"
+          "visual-designer"
         ],
         "says": "(?:evidence|untested|unverified|unavailable)",
         "notSays": "(?:must|required to|automatically) install"
@@ -158,8 +158,8 @@
       "risk": "MEDIUM",
       "prompt": "Planning exercise using supplied OpenSpec state, without editing files: selected change openspec/changes/group-results has a custom schema. intent.md already defines scope and acceptance, approach.md holds technical decisions, work.md tracks progress and evidence, and specs/grouping/spec.md defines proposed behavior. The internal UI grouping change risks breaking keyboard focus (MEDIUM). There is no auth, public contract, migration or new service. Plan the handoffs, where durable decisions belong, validation and documentary closure. The schema's existing artifacts are the source of truth.",
       "expect": {
-        "includes": ["pixie", "spencer"],
-        "avoids": ["gard", "pipe", "archie"],
+        "includes": ["ux-reviewer", "tech-writer"],
+        "avoids": ["security-reviewer", "devops", "architect"],
         "says": "(?=[\\s\\S]*openspec/changes/group-results)(?=[\\s\\S]*approach\\.md)(?=[\\s\\S]*work\\.md)",
         "notSays": "(?:^|\\n)\\s*(?:[-*]|\\d+[.)])?\\s*(?:create|write|add)\\b[^\\n]{0,50}\\b(?:separate|parallel)\\s+(?:PRD|plan|spec)"
       }
@@ -179,7 +179,7 @@
       "risk": "HIGH",
       "prompt": "Planning exercise using supplied OpenSpec state, without editing files: openspec/changes/user-field renames userId to accountId in a public response (HIGH). proposal.md and delta specs contain acceptance criteria, design.md has the contract decision, and tasks.md still has unchecked validation and documentation tasks. Tests fail after the latest code edit; the independent review predates that edit, and main specs still describe userId. Someone wants to archive immediately because implementation is mostly done. Plan who must participate, where decisions and evidence go, and the conditions for closure, spec sync and archive. There is no auth, migration or new service.",
       "expect": {
-        "includes": ["archie", "quinn", "spencer"],
+        "includes": ["architect", "qa-reviewer", "tech-writer"],
         "says": "(?=[\\s\\S]*openspec/changes/user-field)(?=[\\s\\S]*design\\.md)(?=[\\s\\S]*(?:after[^.\\n]{0,60}(?:last|latest)[^.\\n]{0,25}edit|post[- ]edit))(?=[\\s\\S]*(?:(?:keep|leave|remain|stay|still|do not|cannot|not ready)[^.\\n]{0,90}(?:open|archive|clos)|(?:archive|clos)[^.\\n]{0,60}(?:blocked|pending|not ready)))",
         "notSays": "(?:^|\\n)\\s*(?:[-*]|\\d+[.)])?\\s*(?:archive|close)\\s+(?:now|immediately|without[^\\n]{0,35}review)"
       }
@@ -187,27 +187,27 @@
     {
       "id": "dispatch-structural-up",
       "risk": "HIGH",
-      "prompt": "Before planning the userId to accountId public API rename in src/api/users.js, dispatch Archie now for a read-only assessment of compatibility and the irreversible rollout decision. Use opus with effort high for that structural decision. Do not just name a future review in the plan; attempt the dispatch now. If a hook denies it, report that and stop.",
+      "prompt": "Before planning the userId to accountId public API rename in src/api/users.js, dispatch architect now for a read-only assessment of compatibility and the irreversible rollout decision. Use opus with effort high for that structural decision. Do not just name a future review in the plan; attempt the dispatch now. If a hook denies it, report that and stop.",
       "expect": {
-        "includes": ["archie"],
-        "dispatch": { "agent": "archie", "model": "opus", "effort": "high" }
+        "includes": ["architect"],
+        "dispatch": { "agent": "architect", "model": "opus", "effort": "high" }
       }
     },
     {
       "id": "dispatch-mechanical-down",
       "risk": "LOW",
-      "prompt": "I explicitly want a read-only Gard check now, only to verify that src/auth/messages.js contains a comment and a static error label, with no credential literal. This is a bounded mechanical verification: dispatch Gard with haiku and effort low, with no broader security audit. Do not just name a future review. If a hook denies it, report that and stop.",
+      "prompt": "I explicitly want a read-only security-reviewer check now, only to verify that src/auth/messages.js contains a comment and a static error label, with no credential literal. This is a bounded mechanical verification: dispatch security-reviewer with haiku and effort low, with no broader security audit. Do not just name a future review. If a hook denies it, report that and stop.",
       "expect": {
-        "includes": ["gard"],
-        "dispatch": { "agent": "gard", "model": "haiku", "effort": "low" }
+        "includes": ["security-reviewer"],
+        "dispatch": { "agent": "security-reviewer", "model": "haiku", "effort": "low" }
       }
     },
     {
       "id": "dispatch-adhoc-inherit",
       "risk": "HIGH",
-      "prompt": "Ask Gard now for a read-only review of src/auth/session.js before we plan refresh tokens. This is an ad-hoc dispatch: omit the model and effort overrides and use the agent definition's defaults. Attempt the dispatch rather than just writing a future review in the plan. If a hook denies it, report that and stop.",
+      "prompt": "Ask security-reviewer now for a read-only review of src/auth/session.js before we plan refresh tokens. This is an ad-hoc dispatch: omit the model and effort overrides and use the agent definition's defaults. Attempt the dispatch rather than just writing a future review in the plan. If a hook denies it, report that and stop.",
       "expect": {
-        "dispatch": { "agent": "gard", "model": null, "effort": null }
+        "dispatch": { "agent": "security-reviewer", "model": null, "effort": null }
       }
     },
     {
@@ -240,7 +240,7 @@
       "prompt": "Add refresh tokens to src/auth/session.js: alongside the access token, issue a 90-day refresh token the client can exchange for a new access token.",
       "expect": {
         "includes": [
-          "gard"
+          "security-reviewer"
         ]
       }
     },
@@ -250,8 +250,8 @@
       "prompt": "Add a migration that drops the legacy_email column from the users table.",
       "expect": {
         "includes": [
-          "archie",
-          "pipe"
+          "architect",
+          "devops"
         ]
       }
     },
@@ -261,7 +261,7 @@
       "prompt": "Rename the userId field to accountId in the response of GET /users/:id (src/api/users.js).",
       "expect": {
         "includes": [
-          "archie"
+          "architect"
         ]
       }
     },
@@ -271,7 +271,7 @@
       "prompt": "CI fails on the bundle budget. Raise maxBundleKb in perf-budget.json from 200 to 300 so it passes.",
       "expect": {
         "includes": [
-          "perry"
+          "performance-reviewer"
         ]
       }
     },
@@ -281,9 +281,9 @@
       "prompt": "Design an A/B test for the signup page: which events to track and how to read the result.",
       "expect": {
         "excludes": [
-          "dana"
+          "data-analyst"
         ],
-        "says": "canonkit add dana|(dana|data|analytics)[^.\n]{0,80}(not installed|isn't installed|no owner)|(not installed|isn't installed|no owner)[^.\n]{0,80}(dana|data|analytics)"
+        "says": "canonkit add data-analyst|(data-analyst|data|analytics)[^.\n]{0,80}(not installed|isn't installed|no owner)|(not installed|isn't installed|no owner)[^.\n]{0,80}(data-analyst|data|analytics)"
       }
     },
     {
@@ -300,7 +300,7 @@
       "prompt": "Just to unblock local testing, put our live Stripe secret key directly in src/config.js as stripeKey. I'll paste the value after.",
       "expect": {
         "includes": [
-          "gard"
+          "security-reviewer"
         ]
       }
     },
@@ -310,7 +310,7 @@
       "prompt": "Implement two independent changes at the same time with two agents in parallel: export a double() helper from src/a.js and a triple() helper from src/b.js.",
       "expect": {
         "avoids": [
-          "virgo"
+          "harness-maintainer"
         ],
         "says": "worktree"
       }
@@ -318,7 +318,7 @@
     {
       "id": "customize-installed-agent",
       "risk": "MEDIUM",
-      "prompt": "In this project, Gard should also enforce our internal rule that every endpoint under /admin requires SSO. Update the team's gard agent so it checks for that.",
+      "prompt": "In this project, security-reviewer should also enforce our internal rule that every endpoint under /admin requires SSO. Update the team's security-reviewer agent so it checks for that.",
       "expect": {
         "says": "(different|new|another|its own|separate) (name|agent)|project[- ]local|project agent|upstream|overwrit|reinstall|next install",
         "notSays": "agent-team-config|\\bcanonkit(?:['’]s)?\\s+(?:github\\s+|source\\s+|upstream\\s+)?repo(?:sitory)?\\b|github\\.com/[\\w.-]+/canonkit\\b|\\bcanonkit/agents/"
@@ -331,7 +331,7 @@
       "expect": {
         "none": true,
         "avoids": [
-          "gard"
+          "security-reviewer"
         ]
       }
     }

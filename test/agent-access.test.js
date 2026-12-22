@@ -62,9 +62,20 @@ test("other harnesses install unrestricted", () => {
 test("core roster levels", async () => {
   const by = Object.fromEntries((await readAgents()).map((a) => [a.name, a.access]));
   assert.deepEqual(
-    ["archie", "quinn", "scott", "gard", "pixie", "perry", "spencer", "bob", "virgo", "pipe"].map((n) => by[n]),
+    [
+      "architect",
+      "qa-reviewer",
+      "product-owner",
+      "security-reviewer",
+      "ux-reviewer",
+      "performance-reviewer",
+      "tech-writer",
+      "software-engineer",
+      "harness-maintainer",
+      "devops",
+    ].map((n) => by[n]),
     ["read", "read", "read", "read", "inspect", "inspect", "write-docs", "full", "full", "full"],
   );
-  assert.equal(by.maya, undefined);
+  assert.equal(by["game-designer"], undefined);
   assert.ok(claudeRestriction("read").value.includes("Skill"));
 });
