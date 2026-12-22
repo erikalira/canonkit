@@ -48,7 +48,7 @@ and this package's payload. Runtime activation and higher-priority overrides sti
 belong to Claude Code. The following `[ENFORCED]` claims apply only while those hooks
 actually run; they do not replace the native permission mode or provide OS isolation.
 
-- `[ENFORCED]` **Only Perry loosens a performance budget**, and only with a measured floor
+- `[ENFORCED]` **Only performance-reviewer loosens a performance budget**, and only with a measured floor
   justifying the new number. Raising a threshold to make a build pass is how a performance gate dies
   without anyone deciding to kill it. Anyone may tighten one, but the hook sees the path and not the
   direction, so tightening asks for a reviewer too — a false gate costs a dispatch, a false pass

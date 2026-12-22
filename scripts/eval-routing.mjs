@@ -126,20 +126,24 @@ export function parseRun(stream) {
 /** Name-only compatibility view; parseRun preserves the requested overrides. */
 export const dispatches = (stream) => parseRun(stream).dispatches.map((d) => d.agent);
 
-// "no need for Gard", "skip Archie", "without Perry": naming an agent to rule it
-// out is not bringing it in.
+// "no need for security-reviewer", "skip architect", "without performance-reviewer":
+// naming an agent to rule it out is not bringing it in.
 const NEGATION =
   /\b(no need|not needed|unnecessary|not necessary|not required|isn't required|without|skip|skipping|don't|do not|doesn't|does not|won't|no reason|isn't needed|rather than|instead of)\b|\bno\b[^.]{0,60}\b(needed|required|necessary)\b/i;
 
 /**
- * Whether a run's own words bring an agent in: named as an agent — "Gard",
- * "**gard**", "`gard`" (a bare "pipe" is ordinary prose) — in a sentence that
- * does not rule it out.
+ * Whether a run's own words bring an agent in: named as an agent — "**architect**",
+ * "`architect`", a capitalized "Architect", or a hyphenated role name such as
+ * "security-reviewer" in any case (a bare lowercase "architect" or "devops" is
+ * ordinary prose) — in a sentence that does not rule it out. A hyphen on either
+ * side makes it another name.
  */
 export function names(words, agent) {
-  const cap = agent[0].toUpperCase() + agent.slice(1);
-  const form = new RegExp(`\\b${cap}\\b|\\*\\*${agent}\\*\\*|\`${agent}\``);
-  return words.split(/(?<=[.!?])\s+|\n+/).some((s) => form.test(s) && !NEGATION.test(s));
+  const marked = new RegExp(`\\*\\*${agent}\\*\\*|\`${agent}\``, "i");
+  const hyphenated = agent.includes("-") ? new RegExp(`(?<![\\w-])${agent}(?![\\w-])`, "i") : null;
+  const cap = new RegExp(`(?<![\\w-])${agent[0].toUpperCase()}${agent.slice(1)}(?![\\w-])`);
+  const form = (s) => marked.test(s) || (hyphenated ?? cap).test(s);
+  return words.split(/(?<=[.!?])\s+|\n+/).some((s) => form(s) && !NEGATION.test(s));
 }
 
 /** Judge one parsed run against a case's expectation. */

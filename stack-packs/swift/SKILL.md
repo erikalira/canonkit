@@ -56,7 +56,7 @@ decoding can allocate unbounded data; `Codable` does not supply domain validatio
 Keep SQL values bound and process arguments controlled; path strings need a real
 containment model, not an arbitrary prefix test. In Apple apps, use the established
 Keychain mechanism for credentials and preserve ATS/TLS protections. Apply these
-Apple-specific APIs only where available. Gard owns actual security risk.
+Apple-specific APIs only where available. security-reviewer owns actual security risk.
 
 ## Verify the changed boundary
 
@@ -68,7 +68,7 @@ of claiming verification on unsupported hosts. Do not install tools as a repair.
 
 ## Team boundary
 
-Bob implements and Quinn judges with this knowledge. The skill adds no reviewer,
+software-engineer implements and qa-reviewer judges with this knowledge. The skill adds no reviewer,
 verdict or mandatory dispatch; existing risk classification and owner routing apply.
 
 Official references: [ARC](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/automaticreferencecounting/),

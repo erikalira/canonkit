@@ -8,7 +8,7 @@
  *
  *   { "version": 1, "harnesses": { "claude": {
  *       "levels": { "deep": { "model": "opus", "effort": "high" } },
- *       "agents": { "quinn": { "effort": "high" } } } } }
+ *       "agents": { "qa-reviewer": { "effort": "high" } } } } }
  *
  * Need levels (light, standard, deep) are the recommended path; a per-agent
  * entry overrides its level. Model and effort resolve independently, in the
@@ -30,6 +30,7 @@ import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { repositoryRoot } from "./security.js";
+import { formerName } from "./renames.js";
 
 /**
  * @typedef {object} ChoiceEntry One level or agent entry.
@@ -228,7 +229,26 @@ function setChoice(data, harness, kind, name, entry) {
   data.harnesses[harness][kind] ??= {};
   if (entry === null) delete data.harnesses[harness][kind][name];
   else data.harnesses[harness][kind][name] = entry;
+  // The old-named entry goes too, or a cleared choice would come back.
+  const old = kind === "agents" ? formerName(name) : undefined;
+  if (old) delete data.harnesses[harness][kind][old];
   return data;
+}
+
+/**
+ * An agent's own entry in one document. A file written before 4.0 keys it by the
+ * old name; an entry under the role name replaces that one whole. Reading never
+ * rewrites the file.
+ *
+ * @param {ModelChoices | null | undefined} doc
+ * @param {string} harness
+ * @param {string} name
+ * @returns {ChoiceEntry | undefined}
+ */
+function agentEntry(doc, harness, name) {
+  const agents = doc?.harnesses?.[harness]?.agents;
+  const old = formerName(name);
+  return agents?.[name] ?? (old ? agents?.[old] : undefined);
 }
 
 /**
@@ -264,14 +284,13 @@ const SOURCES = {
 function resolve(agent, harness, { user = empty(), project = null } = {}) {
   /** @type {{ entry: ChoiceEntry, source: string }[]} */
   const layers = [];
-  const add = (/** @type {ModelChoices | null} */ doc, /** @type {"levels" | "agents"} */ kind, /** @type {string} */ name, /** @type {string} */ source) => {
-    const entry = doc?.harnesses?.[harness]?.[kind]?.[name];
+  const add = (/** @type {ChoiceEntry | undefined} */ entry, /** @type {string} */ source) => {
     if (entry) layers.push({ entry, source });
   };
-  add(project, "agents", agent.name, SOURCES.projectAgent);
-  add(project, "levels", agent.need, SOURCES.projectLevel);
-  add(user, "agents", agent.name, SOURCES.userAgent);
-  add(user, "levels", agent.need, SOURCES.userLevel);
+  add(agentEntry(project, harness, agent.name), SOURCES.projectAgent);
+  add(project?.harnesses?.[harness]?.levels?.[agent.need], SOURCES.projectLevel);
+  add(agentEntry(user, harness, agent.name), SOURCES.userAgent);
+  add(user.harnesses?.[harness]?.levels?.[agent.need], SOURCES.userLevel);
   const out = /** @type {{ model: ResolvedField, effort: ResolvedField }} */ ({});
   for (const field of FIELDS) {
     const hit = layers.find((l) => l.entry[field] !== undefined);
@@ -293,6 +312,7 @@ export {
   readChoices,
   writeChoices,
   setChoice,
+  agentEntry,
   resolve,
   validate,
   VALUE,

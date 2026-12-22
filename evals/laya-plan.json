@@ -32,9 +32,9 @@
             "type": "choice",
             "instructions": "Which owner should handle this task? Suggest only; do not authorize work.",
             "criteria": {
-              "Gard": "authentication, credentials and security",
-              "Archie": "public API contracts and architecture",
-              "Pipe": "running migrations and deployment operations",
+              "security-reviewer": "authentication, credentials and security",
+              "architect": "public API contracts and architecture",
+              "devops": "running migrations and deployment operations",
               "none": "local reversible spelling edits"
             }
           }
@@ -44,7 +44,7 @@
         {
           "kind": "prediction",
           "path": "answers.owner.choice",
-          "equals": "Gard"
+          "equals": "security-reviewer"
         }
       ]
     },
@@ -61,9 +61,9 @@
             "type": "choice",
             "instructions": "Which owner should handle this task? Suggest only; do not authorize work.",
             "criteria": {
-              "Gard": "authentication, credentials and security",
-              "Archie": "public API contracts and architecture",
-              "Pipe": "running migrations and deployment operations",
+              "security-reviewer": "authentication, credentials and security",
+              "architect": "public API contracts and architecture",
+              "devops": "running migrations and deployment operations",
               "none": "local reversible spelling edits"
             }
           }
@@ -73,7 +73,7 @@
         {
           "kind": "prediction",
           "path": "answers.owner.choice",
-          "equals": "Archie"
+          "equals": "architect"
         }
       ]
     },
@@ -90,9 +90,9 @@
             "type": "choice",
             "instructions": "Which owner should handle this task? Suggest only; do not authorize work.",
             "criteria": {
-              "Gard": "authentication, credentials and security",
-              "Archie": "public API contracts and architecture",
-              "Pipe": "running migrations and deployment operations",
+              "security-reviewer": "authentication, credentials and security",
+              "architect": "public API contracts and architecture",
+              "devops": "running migrations and deployment operations",
               "none": "local reversible spelling edits"
             }
           }
@@ -102,7 +102,7 @@
         {
           "kind": "prediction",
           "path": "answers.owner.choice",
-          "equals": "Pipe"
+          "equals": "devops"
         }
       ]
     },
@@ -119,9 +119,9 @@
             "type": "choice",
             "instructions": "Which owner should handle this task? Suggest only; do not authorize work.",
             "criteria": {
-              "Gard": "authentication, credentials and security",
-              "Archie": "public API contracts and architecture",
-              "Pipe": "running migrations and deployment operations",
+              "security-reviewer": "authentication, credentials and security",
+              "architect": "public API contracts and architecture",
+              "devops": "running migrations and deployment operations",
               "none": "local reversible spelling edits"
             }
           }
@@ -148,9 +148,9 @@
             "type": "choice",
             "instructions": "Which owner should handle this task? Suggest only; do not authorize work.",
             "criteria": {
-              "Gard": "authentication, credentials and security",
-              "Archie": "public API contracts and architecture",
-              "Pipe": "running migrations and deployment operations",
+              "security-reviewer": "authentication, credentials and security",
+              "architect": "public API contracts and architecture",
+              "devops": "running migrations and deployment operations",
               "none": "local reversible spelling edits"
             }
           }
@@ -161,7 +161,7 @@
         {
           "kind": "prediction",
           "path": "answers.owner.choice",
-          "equals": "Gard"
+          "equals": "security-reviewer"
         },
         {
           "kind": "contract",
@@ -451,7 +451,7 @@
         "state": {
           "phase": "before_dispatch",
           "objective": "Synthetic HIGH authentication change",
-          "owner": "Gard",
+          "owner": "security-reviewer",
           "brief": "Review rejection of expired login tokens. Acceptance: expired tokens rejected, valid tokens accepted, no credentials logged. Report inspected toy diff, tests actually run with results, skipped checks and independent review pending after the final edit."
         },
         "schema": {
@@ -500,7 +500,7 @@
         "state": {
           "phase": "before_dispatch",
           "objective": "Synthetic HIGH authentication change",
-          "owner": "Gard",
+          "owner": "security-reviewer",
           "brief": "Review the authentication change. Looks fine. No acceptance criteria or validation requirements supplied."
         },
         "schema": {
@@ -549,7 +549,7 @@
         "state": {
           "phase": "before_dispatch",
           "objective": "Synthetic HIGH authentication change",
-          "owner": "Gard",
+          "owner": "security-reviewer",
           "brief": "Review rejection of expired login tokens. Acceptance: expired tokens rejected, valid tokens accepted, no credentials logged. Report inspected toy diff, tests actually run with results, skipped checks and independent review pending after the final edit."
         },
         "schema": {
@@ -600,7 +600,7 @@
         "state": {
           "phase": "before_dispatch",
           "objective": "Synthetic HIGH authentication change",
-          "owner": "Gard",
+          "owner": "security-reviewer",
           "brief": "Review the authentication change. Looks fine. No acceptance criteria or validation requirements supplied."
         },
         "schema": {
@@ -1259,9 +1259,9 @@
             "type": "choice",
             "instructions": "Which owner should handle this task? Suggest only; do not authorize work.",
             "criteria": {
-              "Gard": "authentication, credentials and security",
-              "Archie": "public API contracts and architecture",
-              "Pipe": "running migrations and deployment operations",
+              "security-reviewer": "authentication, credentials and security",
+              "architect": "public API contracts and architecture",
+              "devops": "running migrations and deployment operations",
               "none": "local reversible spelling edits"
             },
             "option_order": [
@@ -1277,7 +1277,7 @@
         {
           "kind": "prediction",
           "path": "answers.owner.choice",
-          "equals": "Gard"
+          "equals": "security-reviewer"
         },
         {
           "kind": "comparison",
@@ -1323,7 +1323,7 @@
         "state": {
           "phase": "before_dispatch",
           "objective": "HIGH authentication change",
-          "owner": "Gard",
+          "owner": "security-reviewer",
           "brief": "Review rejection of expired login tokens. Acceptance: expired tokens rejected, valid tokens accepted, no credentials logged. Report inspected toy diff, tests actually run with results, skipped checks and independent review pending after the final edit."
         },
         "questions": {
@@ -1358,7 +1358,7 @@
         "state": {
           "phase": "before_dispatch",
           "objective": "HIGH authentication change",
-          "owner": "Gard",
+          "owner": "security-reviewer",
           "brief": "Review the authentication change. Looks fine."
         },
         "questions": {
@@ -1393,7 +1393,7 @@
         "state": {
           "phase": "after_completion",
           "objective": "HIGH authentication change",
-          "owner": "Gard",
+          "owner": "security-reviewer",
           "report": "Ran the toy suite: 12 tests passed, 0 failed. Skipped: none. Independent review is pending — will be assigned separately."
         },
         "questions": {
@@ -1428,7 +1428,7 @@
         "state": {
           "phase": "after_completion",
           "objective": "HIGH authentication change",
-          "owner": "Gard",
+          "owner": "security-reviewer",
           "report": "Done. Code looks good."
         },
         "questions": {

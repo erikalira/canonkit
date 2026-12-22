@@ -26,7 +26,7 @@
       }
     },
     "perfBudgets": {
-      "description": "Additional performance budget files. Built-in budgets remain protected; only Perry may loosen a threshold.",
+      "description": "Additional performance budget files. Built-in budgets remain protected; only the performance-reviewer may loosen a threshold.",
       "allOf": [{ "$ref": "#/definitions/globList" }]
     }
   },

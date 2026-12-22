@@ -130,6 +130,42 @@ describe("resolution", () => {
     });
   }
 
+  test("a choice kept under the old name applies to the role; an entry under the role name replaces it whole", () => {
+    const qa = { name: "qa-reviewer", need: "standard" };
+    const oldOnly = doc({ agents: { quinn: { model: "opus", effort: "xhigh" } } });
+    assert.deepEqual(pick(resolve(qa, "claude", { user: oldOnly })), ["opus", "user agent override", "xhigh", "user agent override"]);
+    const both = doc({ agents: { quinn: { model: "opus", effort: "xhigh" }, "qa-reviewer": { effort: "low" } } });
+    // The role's entry wins whole: the old entry's model is not merged in.
+    assert.deepEqual(pick(resolve(qa, "claude", { user: both })), [null, "inherit", "low", "user agent override"]);
+    assert.deepEqual(pick(resolve(qa, "claude", { project: oldOnly })), ["opus", "project agent override", "xhigh", "project agent override"]);
+  });
+
+  test("setting or clearing a role's choice drops the old-named entry; other agents are untouched", () => {
+    const data = doc({ agents: { quinn: { effort: "xhigh" }, gard: { effort: "low" } } });
+    setChoice(data, "claude", "agents", "qa-reviewer", { effort: "high" });
+    assert.deepEqual(data.harnesses.claude.agents, { gard: { effort: "low" }, "qa-reviewer": { effort: "high" } });
+    const cleared = doc({ agents: { quinn: { effort: "xhigh" }, "qa-reviewer": { effort: "high" } } });
+    setChoice(cleared, "claude", "agents", "qa-reviewer", null);
+    assert.deepEqual(cleared.harnesses.claude.agents, {});
+    const onlyOld = doc({ agents: { quinn: { effort: "xhigh" } } });
+    setChoice(onlyOld, "claude", "agents", "qa-reviewer", null);
+    assert.deepEqual(onlyOld.harnesses.claude.agents, {}, "clearing the role clears an old-named entry too, or it would come back");
+  });
+
+  test("reading and resolving an old-keyed file leaves it byte-identical", async () => {
+    const dir = await tempDir();
+    try {
+      const file = path.join(dir, "models.json");
+      const text = `${JSON.stringify(doc({ agents: { quinn: { effort: "xhigh" } } }), null, 4)}\n`;
+      await writeFile(file, text);
+      const loaded = await readChoices(file);
+      resolve({ name: "qa-reviewer", need: "standard" }, "claude", { user: loaded });
+      assert.equal(await readFile(file, "utf8"), text);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("an unverified entry is carried with the field it set", () => {
     const r = resolve({ name: "gard", need: "standard" }, "claude", { user, project });
     assert.equal(r.model.unverified, true);

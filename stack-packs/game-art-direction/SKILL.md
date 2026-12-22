@@ -7,19 +7,19 @@ description: "Direct or critique game-specific visual assets: characters, enviro
 
 ## Authority and scope
 
-Supply game-art knowledge under an installed Nova or explicitly designated visual
+Supply game-art knowledge under an installed visual-designer or explicitly designated visual
 owner's authority, adding no owner, veto or mandatory review chain. If new direction
 has no decision owner, disclose the gap rather than impersonating a specialist.
-Never install Nova, Maya or UI packs implicitly. Nova retains visual authority
+Never install visual-designer, game-designer or UI packs implicitly. visual-designer retains visual authority
 without this pack; ordinary work within established principles can proceed with
 surface-specific evidence gaps explicit.
 
 Use this procedure for game-specific art, not merely because the project is a game.
-An ordinary settings menu, form or HUD layout uses UI/UX criteria. Pixie owns
-interface states and access requirements. An installed gameplay owner such as Maya
+An ordinary settings menu, form or HUD layout uses UI/UX criteria. ux-reviewer owns
+interface states and access requirements. An installed gameplay owner such as game-designer
 owns gameplay states, progression, reward and balance; art cannot change their
-meaning. Bob implements/integrates; Archie owns shared technical contracts and
-rendering architecture; Perry retains measurement/budgets; audio and operations
+meaning. software-engineer implements/integrates; architect owns shared technical contracts and
+rendering architecture; performance-reviewer retains measurement/budgets; audio and operations
 stay with their installed roster owners. LOW local adjustments inside an existing
 direction need focused checks, not an art bible or complete review chain.
 
@@ -66,12 +66,12 @@ for unrelated work. Identify pending owner decisions and missing evidence.
 Use available local tools/artifacts; this skill authorizes no new service,
 private-asset upload, dependency or production mutation. When generated or
 third-party assets are used, record their origin and license and route
-license or consent risk to Gard; no hashes, receipts or manifest format.
+license or consent risk to security-reviewer; no hashes, receipts or manifest format.
 
 Recheck the affected asset/family and relevant scale after a correction. Source
 inspection or an absent/non-comparable baseline cannot prove a rendered regression
 pass; distinguish current assessment, untested conditions and justified
 non-applicability. Offline instruction validation is not measured art quality.
 
-This procedure extracts the game-art knowledge from CanonKit's Nova; its visual
+This procedure extracts the game-art knowledge from CanonKit's visual-designer; its visual
 authority and proportional risk rules remain in the agent and project roster.

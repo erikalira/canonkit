@@ -77,11 +77,11 @@ test("fresh install tracks global files and uninstall is repeatable without remo
   ok(run(home, ["install"]));
   const recorded = await manifest(home);
   assert.equal(recorded.schemaVersion, 1);
-  assert.equal(recorded.entries["claude:file:agents/bob.md"].provenance, "created");
+  assert.equal(recorded.entries["claude:file:agents/software-engineer.md"].provenance, "created");
   assert.deepEqual(recorded.entries["home:block:AGENTS.md"].owners, ["claude", "codex"]);
   ok(run(home, ["uninstall"]));
-  assert.equal(existsSync(path.join(home, ".claude", "agents", "bob.md")), false);
-  assert.equal(existsSync(path.join(home, ".codex", "agents", "bob.toml")), false);
+  assert.equal(existsSync(path.join(home, ".claude", "agents", "software-engineer.md")), false);
+  assert.equal(existsSync(path.join(home, ".codex", "agents", "software-engineer.toml")), false);
   assert.equal(await readFile(own, "utf8"), "my agent");
   assert.equal(await readFile(legacy, "utf8"), "2.0 leftover");
   assert.equal(await readFile(history, "utf8"), "history");
@@ -105,7 +105,7 @@ test("shared roster and skills survive partial uninstall; install does not forge
   assert.equal(await readFile(procedure, "utf8"), procedureBytes);
   assert.ok(Object.values(data.entries).some((entry) => entry.root === "skills" && entry.owners.includes("opencode")));
   assert.ok((await readFile(path.join(home, "AGENTS.md"), "utf8")).includes("agent-team-config:start"));
-  assert.ok(existsSync(path.join(home, ".claude", "agents", "bob.md")));
+  assert.ok(existsSync(path.join(home, ".claude", "agents", "software-engineer.md")));
   ok(run(home, ["uninstall", "--opencode"]));
   assert.equal(existsSync(procedure), false);
   assert.equal((await readFile(path.join(home, "AGENTS.md"), "utf8")).includes("agent-team-config:start"), false);
@@ -114,11 +114,11 @@ test("shared roster and skills survive partial uninstall; install does not forge
 test("Copilot profiles and skills are tracked and removed independently", async (t) => {
   const { home } = await scratch(t);
   ok(run(home, ["install", "--copilot"]));
-  const profile = path.join(home, ".copilot", "agents", "bob.agent.md");
+  const profile = path.join(home, ".copilot", "agents", "software-engineer.agent.md");
   const skill = path.join(home, ".copilot", "skills", "orchestrate", "SKILL.md");
   assert.ok(existsSync(profile));
   assert.ok(existsSync(skill));
-  assert.ok((await manifest(home)).entries["copilot:file:agents/bob.agent.md"]);
+  assert.ok((await manifest(home)).entries["copilot:file:agents/software-engineer.agent.md"]);
 
   ok(run(home, ["uninstall", "--copilot"]));
   assert.equal(existsSync(profile), false);
@@ -131,7 +131,7 @@ test("Copilot profiles and skills are tracked and removed independently", async 
 test("core agent edits are preserved on reinstall and uninstall; previous backups are never overwritten", async (t) => {
   const { home } = await scratch(t);
   ok(run(home, ["install", "--claude", "--no-reference"]));
-  const agent = path.join(home, ".claude", "agents", "bob.md");
+  const agent = path.join(home, ".claude", "agents", "software-engineer.md");
   await writeFile(agent, "first edit");
   ok(run(home, ["install", "--claude", "--no-reference"]));
   assert.equal(await readFile(agent + ".local.bak", "utf8"), "first edit");
@@ -142,25 +142,25 @@ test("core agent edits are preserved on reinstall and uninstall; previous backup
   assert.equal(existsSync(agent), false);
 });
 
-test("pre-manifest identical files are observed; overwritten files keep their first backup", async (t) => {
+test("pre-manifest identical files are observed; a different file at a role name stays the person's", async (t) => {
   const { home } = await scratch(t);
   ok(run(home, ["install", "--codex", "--no-reference"]));
   await rm(manifestFile(home));
-  const bob = path.join(home, ".codex", "agents", "bob.toml");
-  const archie = path.join(home, ".codex", "agents", "archie.toml");
+  const bob = path.join(home, ".codex", "agents", "software-engineer.toml");
+  const archie = path.join(home, ".codex", "agents", "architect.toml");
   await writeFile(archie, "prior local agent");
   ok(run(home, ["install", "--codex", "--no-reference"]));
   let data = await manifest(home);
-  assert.equal(data.entries["codex:file:agents/bob.toml"].provenance, "observed");
-  assert.equal(data.entries["codex:file:agents/archie.toml"].provenance, "modified");
-  const first = data.entries["codex:file:agents/archie.toml"].backup;
+  assert.equal(data.entries["codex:file:agents/software-engineer.toml"].provenance, "observed");
+  // 4.0: a different file already at a role name is the person's: it is kept, never recorded or backed up.
+  assert.equal(data.entries["codex:file:agents/architect.toml"], undefined);
   ok(run(home, ["install", "--codex", "--no-reference"]));
   data = await manifest(home);
-  assert.equal(data.entries["codex:file:agents/archie.toml"].backup, first);
+  assert.equal(data.entries["codex:file:agents/architect.toml"], undefined);
   ok(run(home, ["uninstall"]));
   assert.ok(existsSync(bob));
-  assert.equal(existsSync(archie), false);
-  assert.equal(await readFile(archie + ".local.bak", "utf8"), "prior local agent");
+  assert.equal(await readFile(archie, "utf8"), "prior local agent");
+  assert.equal(existsSync(archie + ".local.bak"), false);
 });
 
 test("managed block edits are backed up and mixed line endings/BOM outside markers stay exact", async (t) => {
@@ -381,7 +381,10 @@ test("corrupt manifests and forged destinations cannot delete an arbitrary file"
     { ...original, schemaVersion: 999 },
     {
       ...original,
-      entries: { ...original.entries, "claude:file:agents/bob.md": { ...original.entries["claude:file:agents/bob.md"], relative: "../keep.txt" } },
+      entries: {
+        ...original.entries,
+        "claude:file:agents/software-engineer.md": { ...original.entries["claude:file:agents/software-engineer.md"], relative: "../keep.txt" },
+      },
     },
   ]) {
     await writeFile(manifestFile(home), JSON.stringify(data));
@@ -398,7 +401,7 @@ test("junctions/symlinks cannot redirect a tracked deletion outside its recorded
   const agents = path.join(home, ".codex", "agents"),
     outside = path.join(root, "outside");
   await mkdir(outside);
-  await writeFile(path.join(outside, "bob.toml"), "outside");
+  await writeFile(path.join(outside, "software-engineer.toml"), "outside");
   await rm(agents, { recursive: true });
   try {
     await symlink(outside, agents, process.platform === "win32" ? "junction" : "dir");
@@ -412,7 +415,7 @@ test("junctions/symlinks cannot redirect a tracked deletion outside its recorded
   const result = run(home, ["uninstall"]);
   assert.equal(result.status, 1);
   assert.match(result.out, /link or junction/);
-  assert.equal(await readFile(path.join(outside, "bob.toml"), "utf8"), "outside");
+  assert.equal(await readFile(path.join(outside, "software-engineer.toml"), "utf8"), "outside");
 });
 
 function store(home, checkpoint = async () => {}) {

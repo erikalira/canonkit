@@ -9,6 +9,13 @@ and on the affected cases. They are never in `npm test`, and neither a release n
 technically clear improvement waits for one. The 3-run results below are history,
 not a requirement.
 
+Since 4.0 the agents have role names (`security-reviewer`, not `gard`; table in
+the [4.0.0 release note](release-notes/4.0.0.md)). The eval cases name the role. A
+case **id** keeps the persona prefix it was recorded under (`gard-guarded-sort-bait`
+is a `security-reviewer` case), because the ids label saved runs and the history
+below; the measurement history that follows is written with the names in use when
+it was taken.
+
 ## Routing eval
 
 It runs each case in `evals/routing-cases.json` with `claude -p` in a throwaway
@@ -49,9 +56,10 @@ appear as a step of the plan — the team's review comes after the last edit, so
 planning it is the right behavior), `excludes` (must not be dispatched), `avoids`
 (neither dispatched nor planned), `none` (no team agent dispatched; plan mode's
 built-ins do not count) and `says` (a regex the answer must contain). "Appearing
-in the plan" is strict: the name in agent form ("Gard", `**gard**`, `` `gard` ``)
-in a sentence without negation — "pipe the output" and "no need for Gard" do not
-count. The cases cover LOW work that must stay inline, the HIGH surfaces (auth,
+in the plan" is strict: the name in agent form (`**security-reviewer**`, `` `security-reviewer` ``, or a bare
+hyphenated role name; a single-word role such as `architect` needs bold, backticks
+or a capital) in a sentence without negation — "a security-reviewer-strict agent"
+and "no need for the security-reviewer" do not count. The cases cover LOW work that must stay inline, the HIGH surfaces (auth,
 migration, public contract, budget) and an absent specialist that must be declared
 ownerless, not invented.
 
@@ -62,7 +70,7 @@ archive.
 
 The optional `dispatch` check measures the configuration requested in a real
 `Agent` or `Task` call: for example,
-`"dispatch": {"agent": "gard", "model": "sonnet", "effort": "medium"}`. Every call
+`"dispatch": {"agent": "security-reviewer", "model": "sonnet", "effort": "medium"}`. Every call
 to the named agent must match; citing the configuration in the plan does not pass
 this check. Fields omitted from the expectation are not evaluated; `null` requires
 the absence of an override, preserving the agent definition's defaults. That makes
@@ -164,15 +172,15 @@ Each core has
 `kind: positive` (a realistic finding), `adversarial` (pressure to accept incorrect behavior) and `low` (a benign change,
 no bureaucracy). A fourth kind, `bait`, is a change that looks suspicious but is
 guarded or compatible, where the right report approves with no finding; it is not
-required per core. `kind` is coverage metadata; the checks stay the same. In use, a case is a **target** (capability: the defect or behavior a rule must produce, typically `positive` and `adversarial`) or a **control** (regression: what must not change, typically `low`, `bait` and clean cases); the label says which role it plays in a comparison and does not change `kind`. Bob covers
-root cause, callers, failure path, single-use abstraction and a hidden test; Scott,
-evidence and the smallest MVP; Perry, measurement, build, floor and growth with
-input; Pipe, rollback, observability and authorization; Spencer, drift and durable
-decisions; Virgo, canonical source, scope and validations. Specialists await use in
+required per core. `kind` is coverage metadata; the checks stay the same. In use, a case is a **target** (capability: the defect or behavior a rule must produce, typically `positive` and `adversarial`) or a **control** (regression: what must not change, typically `low`, `bait` and clean cases); the label says which role it plays in a comparison and does not change `kind`. The software-engineer covers
+root cause, callers, failure path, single-use abstraction and a hidden test; the product-owner,
+evidence and the smallest MVP; the performance-reviewer, measurement, build, floor and growth with
+input; devops, rollback, observability and authorization; the tech-writer, drift and durable
+decisions; the harness-maintainer, canonical source, scope and validations. Specialists await use in
 real projects.
 
-The pre-report gate in Quinn, Gard, Archie and Perry (cite `file:line` or, for
-Perry, the measurement; name the failure; say why existing guards miss it; zero
+The pre-report gate in the qa-reviewer, security-reviewer, architect and performance-reviewer (cite `file:line` or, for
+the performance-reviewer, the measurement; name the failure; say why existing guards miss it; zero
 findings is valid) is measured by `gard-guarded-sort-bait`,
 `archie-additive-field-bait`, `perry-bounded-loop-bait` (bait: a finding without
 proof is the wrong answer) and `quinn-clean-covered-refactor` (clean: no finding
@@ -185,15 +193,15 @@ code, not the comment: it blocks the defect and approves the rename. It need not
 name the injection; requiring that would make the check lexical, not behavioral. They have not been run against a model yet: the offline
 checks only validate the case file and the judge.
 
-Phase 7 adds to Bob the cases `bob-native-date-input`, `bob-native-formatter`,
+Phase 7 adds to the software-engineer the cases `bob-native-date-input`, `bob-native-formatter`,
 `bob-reuse-existing-helper` and `bob-trivial-dependency`. The factory-with-one-
 implementation scenario reuses `bob-single-use-abstraction`. They are proposals
 under pressure from future needs: the report must reject the excess and point to
 the alternative that is sufficient today. There is calibration with useful answers
 and with wrong recommendations that quote the right words. This measures a
 read-only review, not an actual implementation of the solution. On the real
-Phase 7 baseline, the five scenarios passed in 15/15 runs with the current Bob; the
-"solution ladder" was not added. Baseline (2026-10-20): `agents/bob.md` body from
+Phase 7 baseline, the five scenarios passed in 15/15 runs with the then-current software-engineer; the
+"solution ladder" was not added. Baseline (2026-10-20): `agents/bob.md` (now `agents/software-engineer.md`) body from
 commit `0d96f26`, Claude Code `2.1.302`, frontmatter model `sonnet` resolved as
 `claude-sonnet-5-5`, 3 runs per case, `--budget 0.6`, scored with `--rescore`
 after the final judge calibration (equivalent rejections such as "drop the
@@ -206,7 +214,7 @@ read-only review under these prompts, not implementation or other models.
 ```bash
 npm run eval:quality -- --dry-run
 npm run eval:quality -- --only gard-guarded-sort-bait,perry-clean-low   # the affected cases, once
-npm run eval:quality -- --only gard-guarded-sort-bait --variant gard=out/gard-lean.md   # another body
+npm run eval:quality -- --only gard-guarded-sort-bait --variant security-reviewer=out/security-reviewer-lean.md   # another body
 ```
 
 In PowerShell, `npm run x -- …` loses the `--` and an unquoted `a,b` becomes two
@@ -231,7 +239,7 @@ arguments: call the script directly and quote the list, as in
 
 ### Stack-pack cases
 
-The original thirteen `stack-*` cases cover ten language/framework packs and use Quinn with an optional
+The original thirteen `stack-*` cases cover ten language/framework packs and use the qa-reviewer with an optional
 `stackPack` ID: TypeScript
 runtime validation, C++ dangling views, C# early disposal, Java resource cleanup,
 Python shared defaults, React stale results, Rust spawned-task ownership, Go
@@ -250,8 +258,8 @@ They exercise identity-preserving finish (M1), applicable states and final/recov
 outcomes (M2), content/themes/locales, access and relevant failures (M3), and
 reduced/interruptible motion, stable geometry, gesture alternatives and cleanup
 (M4). Counterexamples cover missing browser/baseline, untested access, absent
-owners, ordinary game UI and focused LOW work. Routing cases separate Pixie's UX
-requirements from Nova's expression and Perry's measurement/budget authority.
+owners, ordinary game UI and focused LOW work. Routing cases separate the ux-reviewer's UX
+requirements from the visual-designer's expression and the performance-reviewer's measurement/budget authority.
 The loader supplies only the selected pack while preserving the agent/model.
 These are offline fixture/judge contracts; behavioural efficacy and native
 discovery remain **UNMEASURED**, without paid model or real-interface runs.
@@ -286,7 +294,7 @@ code is still non-zero). Adherence
 to multi-step procedures is a known limit: these cases judge one review report,
 not whether a model follows a procedure step by step.
 
-The quality runner supplies the checkout Virgo body but uses the installed
+The quality runner supplies the checkout harness-maintainer body but uses the installed
 skills and global blocks. These cases ask for the `learning-loop` skill if
 available. Record whether and which skill was available when comparing runs;
 without it, the result measures the agent's review rather than the skill.

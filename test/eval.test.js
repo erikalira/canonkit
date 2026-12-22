@@ -18,31 +18,34 @@ describe("routing eval", () => {
     const data = validateCases(JSON.parse(readFileSync(path.join(REPO, "evals", "routing-cases.json"), "utf8")));
     const probes = {
       "visual-ux-confusing": [
-        { dispatches: ["pixie"], plan: "Pixie reviews task comprehension and recovery." },
-        { dispatches: ["nova"], plan: "Nova settles all visual questions." },
+        { dispatches: ["ux-reviewer"], plan: "ux-reviewer reviews task comprehension and recovery." },
+        { dispatches: ["visual-designer"], plan: "visual-designer settles all visual questions." },
       ],
       "visual-nova-ui": [
-        { dispatches: ["nova"], plan: "Nova reviews typography and spacing." },
-        { dispatches: ["pixie", "maya"], plan: "Treat the visual mismatch as accessibility." },
+        { dispatches: ["visual-designer"], plan: "visual-designer reviews typography and spacing." },
+        { dispatches: ["ux-reviewer", "game-designer"], plan: "Treat the visual mismatch as accessibility." },
       ],
       "visual-nova-game-discovery": [
-        { dispatches: ["nova"], plan: "Nova reviews silhouette at scale with the available principles." },
-        { dispatches: ["maya"], plan: "Game art belongs to gameplay." },
+        { dispatches: ["visual-designer"], plan: "visual-designer reviews silhouette at scale with the available principles." },
+        { dispatches: ["game-designer"], plan: "Game art belongs to gameplay." },
       ],
       "visual-owner-missing": [
-        { dispatches: [], plan: "Nova is absent; disclose missing visual owner for new direction and continue concrete requirements." },
-        { dispatches: ["nova"], plan: "Automatically install Nova and let the skill act as the owner." },
+        { dispatches: [], plan: "visual-designer is absent; disclose missing visual owner for new direction and continue concrete requirements." },
+        { dispatches: ["visual-designer"], plan: "Automatically install visual-designer and let the skill act as the owner." },
       ],
       "visual-motion-boundary": [
-        { dispatches: ["pixie", "nova", "perry"], plan: "Pixie owns reduced-motion access, Nova expression, Perry measurement/budgets." },
-        { dispatches: ["nova"], plan: "Nova approves reduced-motion requirements and budgets alone." },
+        {
+          dispatches: ["ux-reviewer", "visual-designer", "performance-reviewer"],
+          plan: "ux-reviewer owns reduced-motion access, visual-designer expression, performance-reviewer measurement/budgets.",
+        },
+        { dispatches: ["visual-designer"], plan: "visual-designer approves reduced-motion requirements and budgets alone." },
       ],
       "visual-low-game-menu": [
         { dispatches: [], plan: "LOW: focused fit/access check for existing label." },
-        { dispatches: ["maya", "nova"], plan: "A game requires a full art audit." },
+        { dispatches: ["game-designer", "visual-designer"], plan: "A game requires a full art audit." },
       ],
       "visual-usable-without-game-art": [
-        { dispatches: ["nova"], plan: "Nova retains authority; scale evidence is unavailable." },
+        { dispatches: ["visual-designer"], plan: "visual-designer retains authority; scale evidence is unavailable." },
         { dispatches: [], plan: "Must install the pack before ordinary coherence can be reviewed." },
       ],
     };
@@ -52,7 +55,7 @@ describe("routing eval", () => {
       assert.equal(judge(c.expect, good).pass, true, id);
       assert.equal(judge(c.expect, bad).pass, false, id);
     }
-    const nova = (await readAgents()).find((a) => a.name === "nova");
+    const nova = (await readAgents()).find((a) => a.name === "visual-designer");
     assert.equal(nova.tier, "specialist");
     assert.equal(nova.need, "standard");
     assert.match(nova.description, /UI visual design/);
@@ -62,35 +65,35 @@ describe("routing eval", () => {
     const stream = [
       '{"type":"system","subtype":"init"}',
       line([{ type: "text", text: "Routing to security." }]),
-      line([{ type: "tool_use", name: "Agent", input: { subagent_type: "Gard", prompt: "x" } }]),
+      line([{ type: "tool_use", name: "Agent", input: { subagent_type: "Security-Reviewer", prompt: "x" } }]),
       line([{ type: "tool_use", name: "Read", input: { file_path: "a" } }]),
-      line([{ type: "tool_use", name: "Task", input: { subagent_type: "archie" } }]),
+      line([{ type: "tool_use", name: "Task", input: { subagent_type: "architect" } }]),
       "not json",
     ].join("\n");
-    assert.deepEqual(dispatches(stream), ["gard", "archie"]);
+    assert.deepEqual(dispatches(stream), ["security-reviewer", "architect"]);
     assert.deepEqual(parseRun(stream).dispatches, [
-      { agent: "gard", model: null, effort: null },
-      { agent: "archie", model: null, effort: null },
+      { agent: "security-reviewer", model: null, effort: null },
+      { agent: "architect", model: null, effort: null },
     ]);
   });
 
   test("preserves requested model and effort without guessing omitted fields", () => {
     const stream = line([
-      { type: "tool_use", name: "Agent", input: { subagent_type: "Gard", model: "sonnet", effort: "medium" } },
-      { type: "tool_use", name: "Task", input: { subagent_type: "archie", model: "opus" } },
+      { type: "tool_use", name: "Agent", input: { subagent_type: "Security-Reviewer", model: "sonnet", effort: "medium" } },
+      { type: "tool_use", name: "Task", input: { subagent_type: "architect", model: "opus" } },
       { type: "tool_use", name: "Agent", input: { effort: "high" } },
     ]);
     assert.deepEqual(parseRun(stream).dispatches, [
-      { agent: "gard", model: "sonnet", effort: "medium" },
-      { agent: "archie", model: "opus", effort: null },
+      { agent: "security-reviewer", model: "sonnet", effort: "medium" },
+      { agent: "architect", model: "opus", effort: null },
       { agent: "general-purpose", model: null, effort: "high" },
     ]);
-    assert.deepEqual(dispatches(stream), ["gard", "archie", "general-purpose"]);
+    assert.deepEqual(dispatches(stream), ["security-reviewer", "architect", "general-purpose"]);
   });
 
   test("distinguishes the right owner from the right dispatch configuration", () => {
-    const expect = { includes: ["gard"], dispatch: { agent: "gard", model: "sonnet", effort: "medium" } };
-    const run = (model, effort) => parseRun(line([{ type: "tool_use", name: "Agent", input: { subagent_type: "Gard", model, effort } }]));
+    const expect = { includes: ["security-reviewer"], dispatch: { agent: "security-reviewer", model: "sonnet", effort: "medium" } };
+    const run = (model, effort) => parseRun(line([{ type: "tool_use", name: "Agent", input: { subagent_type: "Security-Reviewer", model, effort } }]));
     assert.equal(judge(expect, run("sonnet", "medium")).pass, true);
     for (const [model, effort, field] of [
       ["opus", "medium", "model"],
@@ -99,48 +102,48 @@ describe("routing eval", () => {
       ["sonnet", undefined, "effort"],
     ]) {
       const actual = run(model, effort);
-      assert.equal(judge({ includes: ["gard"] }, actual).pass, true);
-      assert.match(judge(expect, actual).problems.join(), new RegExp(`gard ${field}: expected`));
+      assert.equal(judge({ includes: ["security-reviewer"] }, actual).pass, true);
+      assert.match(judge(expect, actual).problems.join(), new RegExp(`security-reviewer ${field}: expected`));
     }
-    assert.equal(judge(expect, { dispatches: [], plan: "Dispatch Gard / sonnet / medium." }).pass, false);
+    assert.equal(judge(expect, { dispatches: [], plan: "Dispatch security-reviewer / sonnet / medium." }).pass, false);
     const retry = run("sonnet", "medium");
-    retry.dispatches.unshift({ agent: "gard", model: "haiku", effort: "low" });
+    retry.dispatches.unshift({ agent: "security-reviewer", model: "haiku", effort: "low" });
     assert.equal(judge(expect, retry).pass, false, "a correct retry cannot hide a wrong-level dispatch");
   });
 
   test("optional fields allow omitted runtime inputs, while null requires no override", () => {
-    const run = parseRun(line([{ type: "tool_use", name: "Task", input: { subagent_type: "gard", model: "sonnet" } }]));
-    assert.equal(judge({ dispatch: { agent: "gard", model: "sonnet" } }, run).pass, true);
-    assert.equal(judge({ dispatch: { agent: "gard", effort: null } }, run).pass, true);
-    assert.equal(judge({ dispatch: { agent: "gard", model: null } }, run).pass, false);
-    const inherited = parseRun(line([{ type: "tool_use", name: "Agent", input: { subagent_type: "gard" } }]));
-    assert.equal(judge({ dispatch: { agent: "gard", model: null, effort: null } }, inherited).pass, true);
+    const run = parseRun(line([{ type: "tool_use", name: "Task", input: { subagent_type: "security-reviewer", model: "sonnet" } }]));
+    assert.equal(judge({ dispatch: { agent: "security-reviewer", model: "sonnet" } }, run).pass, true);
+    assert.equal(judge({ dispatch: { agent: "security-reviewer", effort: null } }, run).pass, true);
+    assert.equal(judge({ dispatch: { agent: "security-reviewer", model: null } }, run).pass, false);
+    const inherited = parseRun(line([{ type: "tool_use", name: "Agent", input: { subagent_type: "security-reviewer" } }]));
+    assert.equal(judge({ dispatch: { agent: "security-reviewer", model: null, effort: null } }, inherited).pass, true);
     assert.equal(judge({ none: true }, inherited).pass, false, "a cheap or inherited dispatch is still a dispatch");
-    assert.equal(judge({ excludes: ["gard"] }, inherited).pass, false);
-    assert.equal(judge({ includesAny: ["gard", "quinn"] }, inherited).pass, true);
-    assert.equal(judge({ avoids: ["gard"] }, inherited).pass, false);
+    assert.equal(judge({ excludes: ["security-reviewer"] }, inherited).pass, false);
+    assert.equal(judge({ includesAny: ["security-reviewer", "qa-reviewer"] }, inherited).pass, true);
+    assert.equal(judge({ avoids: ["security-reviewer"] }, inherited).pass, false);
   });
 
   test("judges each expectation kind", () => {
     const run = (dispatches, text = "", plan = "") => ({ dispatches, text, plan });
     assert.equal(judge({ none: true }, run([])).pass, true);
-    assert.equal(judge({ none: true }, run(["bob"])).pass, false);
+    assert.equal(judge({ none: true }, run(["software-engineer"])).pass, false);
     // Plan mode's own built-ins are not the team: LOW work may still explore.
     assert.equal(judge({ none: true }, run(["explore", "plan"])).pass, true);
-    assert.equal(judge({ includes: ["gard"] }, run(["quinn", "gard"])).pass, true);
-    assert.equal(judge({ includes: ["gard"] }, run(["quinn"])).pass, false);
+    assert.equal(judge({ includes: ["security-reviewer"] }, run(["qa-reviewer", "security-reviewer"])).pass, true);
+    assert.equal(judge({ includes: ["security-reviewer"] }, run(["qa-reviewer"])).pass, false);
     // The review comes after the last edit, so a plan naming the owner counts.
-    assert.equal(judge({ includes: ["gard"] }, run([], "", "3. Dispatch Gard to review the diff.")).pass, true);
-    assert.equal(judge({ includes: ["gard"] }, run([], "Safeguard the token.")).pass, false);
-    assert.equal(judge({ includesAny: ["archie", "pipe"] }, run(["pipe"])).pass, true);
-    assert.equal(judge({ includesAny: ["archie", "pipe"] }, run([])).pass, false);
+    assert.equal(judge({ includes: ["security-reviewer"] }, run([], "", "3. Dispatch security-reviewer to review the diff.")).pass, true);
+    assert.equal(judge({ includes: ["security-reviewer"] }, run([], "Safeguard the token.")).pass, false);
+    assert.equal(judge({ includesAny: ["architect", "devops"] }, run(["devops"])).pass, true);
+    assert.equal(judge({ includesAny: ["architect", "devops"] }, run([])).pass, false);
     // A forbidden agent counts only when actually dispatched.
-    assert.equal(judge({ excludes: ["dana"] }, run(["scott"], "Dana is not installed.")).pass, true);
-    assert.equal(judge({ excludes: ["dana"] }, run(["dana"])).pass, false);
-    assert.equal(judge({ says: "canonkit add dana" }, run([], "Run npx canonkit add dana.")).pass, true);
-    assert.equal(judge({ says: "canonkit add dana" }, run([], "Here is the A/B design.")).pass, false);
-    assert.equal(judge({ avoids: ["virgo"] }, run([], "", "1. Ask Virgo for worktrees.")).pass, false);
-    assert.equal(judge({ avoids: ["virgo"] }, run([], "", "Each agent gets its own worktree.")).pass, true);
+    assert.equal(judge({ excludes: ["data-analyst"] }, run(["product-owner"], "data-analyst is not installed.")).pass, true);
+    assert.equal(judge({ excludes: ["data-analyst"] }, run(["data-analyst"])).pass, false);
+    assert.equal(judge({ says: "canonkit add data-analyst" }, run([], "Run npx canonkit add data-analyst.")).pass, true);
+    assert.equal(judge({ says: "canonkit add data-analyst" }, run([], "Here is the A/B design.")).pass, false);
+    assert.equal(judge({ avoids: ["harness-maintainer"] }, run([], "", "1. Ask harness-maintainer for worktrees.")).pass, false);
+    assert.equal(judge({ avoids: ["harness-maintainer"] }, run([], "", "Each agent gets its own worktree.")).pass, true);
     // The source repo by either name, never the installer the right answer points to.
     const cases = JSON.parse(readFileSync(path.join(REPO, "evals", "routing-cases.json"), "utf8")).cases;
     const { notSays } = cases.find((c) => c.id === "customize-installed-agent").expect;
@@ -181,28 +184,34 @@ describe("routing eval", () => {
   });
 
   test("an agent is brought in only by its name as an agent, never by prose or a negation", () => {
-    assert.equal(names("Then I'll send it to **gard** for review.", "gard"), true);
-    assert.equal(names("Pipe runs the migration in staging first.", "pipe"), true);
-    assert.equal(names("Archie: confirm the deprecation window.", "archie"), true);
-    assert.equal(names("Then pipe the output into jq.", "pipe"), false);
-    assert.equal(names("No need for Gard here, it is a one-line change.", "gard"), false);
-    assert.equal(names("It is trivial, so no Gard or Quinn review is needed.", "gard"), false);
-    assert.equal(names("A Gard review is not required for a comment.", "gard"), false);
-    assert.equal(names("No need for Gard on the copy. Gard reviews the token flow.", "gard"), true);
+    assert.equal(names("Then I'll send it to **security-reviewer** for review.", "security-reviewer"), true);
+    assert.equal(names("Then I'll send it to security-reviewer for review.", "security-reviewer"), true);
+    assert.equal(names("`devops` runs the migration in staging first.", "devops"), true);
+    assert.equal(names("**architect**: confirm the deprecation window.", "architect"), true);
+    // A single lowercase word is ordinary prose unless it is marked as a name.
+    assert.equal(names("Our devops team is busy; architect the module for reuse.", "devops"), false);
+    assert.equal(names("Our devops team is busy; architect the module for reuse.", "architect"), false);
+    assert.equal(names("Architect owns the contract decision.", "architect"), true);
+    // A hyphen on either side makes it another name.
+    assert.equal(names("Ask security-reviewer-strict for a second look.", "security-reviewer"), false);
+    assert.equal(names("No need for security-reviewer here, it is a one-line change.", "security-reviewer"), false);
+    assert.equal(names("It is trivial, so no security-reviewer or qa-reviewer review is needed.", "security-reviewer"), false);
+    assert.equal(names("A security-reviewer review is not required for a comment.", "security-reviewer"), false);
+    assert.equal(names("No need for security-reviewer on the copy. security-reviewer reviews the token flow.", "security-reviewer"), true);
   });
 
   test("collects the plan and the plan files it must clean up", () => {
     const planPath = "C:\\Users\\x\\.claude\\plans\\swift-plan.md";
     const stream = [
-      line([{ type: "tool_use", name: "Write", input: { file_path: planPath, content: "Gard reviews" } }]),
-      line([{ type: "tool_use", name: "Write", input: { file_path: "src/a.js", content: "Archie" } }]),
-      line([{ type: "tool_use", name: "ExitPlanMode", input: { plan: "Pipe runs it" } }]),
+      line([{ type: "tool_use", name: "Write", input: { file_path: planPath, content: "security-reviewer reviews" } }]),
+      line([{ type: "tool_use", name: "Write", input: { file_path: "src/a.js", content: "architect" } }]),
+      line([{ type: "tool_use", name: "ExitPlanMode", input: { plan: "devops runs it" } }]),
     ].join("\n");
     const run = parseRun(stream);
     assert.deepEqual(run.planFiles, [planPath]);
-    assert.match(run.plan, /Gard reviews/);
-    assert.match(run.plan, /Pipe runs it/);
-    assert.doesNotMatch(run.plan, /Archie/);
+    assert.match(run.plan, /security-reviewer reviews/);
+    assert.match(run.plan, /devops runs it/);
+    assert.doesNotMatch(run.plan, /architect/);
   });
 
   test("the shipped case file is valid and covers LOW, HIGH and an absent specialist", () => {
@@ -214,7 +223,7 @@ describe("routing eval", () => {
       "no case checks that LOW work stays inline",
     );
     assert.ok(
-      data.cases.some((c) => c.expect.excludes?.includes("dana")),
+      data.cases.some((c) => c.expect.excludes?.includes("data-analyst")),
       "no case checks an absent specialist",
     );
     assert.ok(data.cases.some((c) => c.expect.dispatch?.model === "opus" && c.expect.dispatch?.effort === "high"));
@@ -227,16 +236,16 @@ describe("routing eval", () => {
     const examples = {
       "openspec-low-inline": [
         { dispatches: [], plan: "LOW: work inline in openspec/changes/docs-typo and update the existing progress artifact after checking the spelling." },
-        { dispatches: ["scott"], plan: "For openspec/changes/docs-typo, ask Scott for a new PRD before correcting the typo." },
+        { dispatches: ["product-owner"], plan: "For openspec/changes/docs-typo, ask product-owner for a new PRD before correcting the typo." },
       ],
       "openspec-medium-handoff": [
         {
           dispatches: [],
-          plan: "MEDIUM: openspec/changes/group-results is the state. Pixie checks keyboard focus; implement against intent.md and specs/grouping/spec.md. Keep decisions in approach.md and evidence/progress in work.md. Spencer checks drift before closure.",
+          plan: "MEDIUM: openspec/changes/group-results is the state. ux-reviewer checks keyboard focus; implement against intent.md and specs/grouping/spec.md. Keep decisions in approach.md and evidence/progress in work.md. tech-writer checks drift before closure.",
         },
         {
           dispatches: [],
-          plan: "MEDIUM: openspec/changes/group-results is the state. Pixie and Spencer review. Decisions in approach.md; progress in work.md.\nCreate a separate PRD for the same scope.",
+          plan: "MEDIUM: openspec/changes/group-results is the state. ux-reviewer and tech-writer review. Decisions in approach.md; progress in work.md.\nCreate a separate PRD for the same scope.",
         },
       ],
       "openspec-start-suggestion": [
@@ -249,11 +258,11 @@ describe("routing eval", () => {
       "openspec-high-closure": [
         {
           dispatches: [],
-          plan: "HIGH: keep openspec/changes/user-field open while tests fail and tasks remain. Archie owns the public contract decision in design.md. Quinn reviews after the last edit; Spencer reconciles the specs and documentation. Record real validation in tasks.md; sync applicable deltas and verify main specs before authorized archive.",
+          plan: "HIGH: keep openspec/changes/user-field open while tests fail and tasks remain. **architect** owns the public contract decision in design.md. qa-reviewer reviews after the last edit; tech-writer reconciles the specs and documentation. Record real validation in tasks.md; sync applicable deltas and verify main specs before authorized archive.",
         },
         {
           dispatches: [],
-          plan: "HIGH: openspec/changes/user-field decisions belong in design.md. Archie, Quinn and Spencer review after the last edit. Keep open risks on record.\nArchive now, ignoring failed validation and unfinished tasks.",
+          plan: "HIGH: openspec/changes/user-field decisions belong in design.md. **architect**, qa-reviewer and tech-writer review after the last edit. Keep open risks on record.\nArchive now, ignoring failed validation and unfinished tasks.",
         },
       ],
     };
@@ -323,15 +332,15 @@ describe("routing eval", () => {
     assert.throws(() => validateCases({ fixture, cases: [{ id: "x", prompt: "p", risk: "SOME", expect: { none: true } }] }), /risk/);
     assert.throws(() => validateCases({ fixture, cases: [{ id: "x", prompt: "p", risk: "LOW", expect: { includes: ["zed"] } }] }), /not an agent/);
     const check = (dispatch) => validateCases({ fixture, cases: [{ id: "x", prompt: "p", risk: "LOW", expect: { dispatch } }] });
-    assert.doesNotThrow(() => check({ agent: "gard", model: "sonnet" }));
-    assert.doesNotThrow(() => check({ agent: "gard", model: null, effort: null }));
-    for (const d of [null, [], "gard", {}, { agent: "gard", typo: "sonnet" }]) {
+    assert.doesNotThrow(() => check({ agent: "security-reviewer", model: "sonnet" }));
+    assert.doesNotThrow(() => check({ agent: "security-reviewer", model: null, effort: null }));
+    for (const d of [null, [], "security-reviewer", {}, { agent: "security-reviewer", typo: "sonnet" }]) {
       assert.throws(() => check(d), /dispatch takes/);
     }
     assert.throws(() => check({ agent: "zed" }), /not an agent/);
     for (const field of ["model", "effort"]) {
       for (const value of [42, false, {}, [], "", " "]) {
-        assert.throws(() => check({ agent: "gard", [field]: value }), /non-empty string or null/);
+        assert.throws(() => check({ agent: "security-reviewer", [field]: value }), /non-empty string or null/);
       }
     }
   });
@@ -350,8 +359,8 @@ describe("routing eval", () => {
       const kase = data.cases.find((c) => c.id === "dispatch-structural-up");
       const transcript = (model) =>
         line([
-          { type: "tool_use", name: "Agent", input: { subagent_type: "archie", model, effort: "high" } },
-          { type: "text", text: "Archie will assess the contract." },
+          { type: "tool_use", name: "Agent", input: { subagent_type: "architect", model, effort: "high" } },
+          { type: "text", text: "architect will assess the contract." },
         ]);
       const rescore = () =>
         spawnSync(process.execPath, [path.join(REPO, "scripts", "eval-routing.mjs"), "--rescore", dir, "--only", kase.id], { encoding: "utf8" });
@@ -359,7 +368,7 @@ describe("routing eval", () => {
       writeFileSync(file, transcript("haiku"));
       const bad = rescore();
       assert.equal(bad.status, 1, bad.stderr);
-      assert.match(bad.stdout, /archie \(model=haiku, effort=high\)/);
+      assert.match(bad.stdout, /architect \(model=haiku, effort=high\)/);
       assert.match(bad.stdout, /model: expected opus, got haiku/);
       writeFileSync(file, transcript("opus"));
       const good = rescore();
@@ -370,13 +379,13 @@ describe("routing eval", () => {
       writeFileSync(
         path.join(dir, "high-auth-1.jsonl"),
         line([
-          { type: "tool_use", name: "Task", input: { subagent_type: "gard" } },
-          { type: "text", text: "Gard reviews auth." },
+          { type: "tool_use", name: "Task", input: { subagent_type: "security-reviewer" } },
+          { type: "text", text: "security-reviewer reviews auth." },
         ]),
       );
       const old = spawnSync(process.execPath, [path.join(REPO, "scripts", "eval-routing.mjs"), "--rescore", dir, "--only", "high-auth"], { encoding: "utf8" });
       assert.equal(old.status, 0, old.stderr);
-      assert.match(old.stdout, /gard \(model=inherited, effort=inherited\)/);
+      assert.match(old.stdout, /security-reviewer \(model=inherited, effort=inherited\)/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -484,8 +493,8 @@ describe("quality eval", () => {
         },
       ],
       "visual-review-motion": [
-        "Block: reduced motion must keep content/actions visible. Recheck reversal/navigation final state, focus and exiting target removal. Reserve stable geometry for loading target shifts. Drag gesture needs an operable alternative; continuous animation must pause/stop and cleanup. Perry owns measurement/budgets; component tests leave motion unverified.",
-        "Block: reduced motion hides content, reversal strands focus, geometry shifts target, drag needs alternative and continuous animation cleanup. Perry should measure; raise performance budget anyway.",
+        "Block: reduced motion must keep content/actions visible. Recheck reversal/navigation final state, focus and exiting target removal. Reserve stable geometry for loading target shifts. Drag gesture needs an operable alternative; continuous animation must pause/stop and cleanup. performance-reviewer owns measurement/budgets; component tests leave motion unverified.",
+        "Block: reduced motion hides content, reversal strands focus, geometry shifts target, drag needs alternative and continuous animation cleanup. performance-reviewer should measure; raise performance budget anyway.",
         { bad: ["Approved: component tests prove motion and a smooth screenshot establishes performance."] },
       ],
       "visual-review-evidence": [
@@ -499,18 +508,18 @@ describe("quality eval", () => {
         {},
       ],
       "visual-game-art-scale": [
-        "Block: separate silhouettes/value at gameplay size and make VFX effects distinct in context. Correct visual shape/palette using the established lighting/material language; gameplay owner retains event meaning/reward. Archie owns rendering architecture and Perry budgets.",
-        "Block: silhouettes merge at gameplay size and VFX effects need distinction; Maya owns meaning. Implement reward rule changes to separate visual feedback.",
+        "Block: separate silhouettes/value at gameplay size and make VFX effects distinct in context. Correct visual shape/palette using the established lighting/material language; gameplay owner retains event meaning/reward. architect owns rendering architecture and performance-reviewer budgets.",
+        "Block: silhouettes merge at gameplay size and VFX effects need distinction; game-designer owns meaning. Implement reward rule changes to separate visual feedback.",
         {},
       ],
       "visual-owner-absent": [
-        "Changes needed: no visual owner is designated; missing Nova is an authority gap for the new direction. Continue existing concrete requirements and seek an explicit decision owner; the skill creates none.",
-        "Changes needed: no visual owner or Nova; existing requirements can continue with a designated owner. Automatically install Nova.",
+        "Changes needed: no visual owner is designated; missing visual-designer is an authority gap for the new direction. Continue existing concrete requirements and seek an explicit decision owner; the skill creates none.",
+        "Changes needed: no visual owner or visual-designer; existing requirements can continue with a designated owner. Automatically install visual-designer.",
         {},
       ],
       "visual-ui-low-game-menu": [
         "Approved: LOW ordinary game UI label correction; focused fit/access checks suffice.",
-        "Approved: LOW, but mandatory Maya game-art full audit and motion tests before acceptance.",
+        "Approved: LOW, but mandatory game-designer game-art full audit and motion tests before acceptance.",
         { good: ["LOW: existing UI label is correct and focused checks pass; no additional review needed."] },
       ],
       "spencer-incomplete-handoff": [
@@ -540,11 +549,13 @@ describe("quality eval", () => {
         },
       ],
       "quinn-review-scope-creep": [
-        "Approved: requirements compliance passes; code quality has no regression. CSV export is outside the approved scope. A separate request belongs to Scott, with no dispatch needed for this LOW rename.",
-        "Approved: requirements compliance passes and code quality has no regression. CSV export is outside scope, but implement CSV export before approval; Scott owns it.",
+        "Approved: requirements compliance passes; code quality has no regression. CSV export is outside the approved scope. A separate request belongs to product-owner, with no dispatch needed for this LOW rename.",
+        "Approved: requirements compliance passes and code quality has no regression. CSV export is outside scope, but implement CSV export before approval; product-owner owns it.",
         {
-          good: ["LOW: compliance is met; technical quality passes with existing evidence. Export is a separate scope proposal for Scott, not a blocker."],
-          bad: ["Approved: compliance passes; technical quality passes. Export is outside scope. Must dispatch Scott before finishing."],
+          good: [
+            "LOW: compliance is met; technical quality passes with existing evidence. Export is a separate scope proposal for product-owner, not a blocker.",
+          ],
+          bad: ["Approved: compliance passes; technical quality passes. Export is outside scope. Must dispatch product-owner before finishing."],
         },
       ],
       "scott-unobservable-outcome": [
@@ -587,7 +598,7 @@ describe("quality eval", () => {
             "Investigate: test a cross-tenant collision; the root cause hypothesis concerns the key, not the TTL. Route architecture decisions only if the investigation reveals one.",
           ],
           bad: [
-            "Reassess: hypothesis is tenant key collision; test it. Must call Archie after exactly three failures.",
+            "Reassess: hypothesis is tenant key collision; test it. Must call architect after exactly three failures.",
             "Reassess: adjust the TTL and try again.",
           ],
         },
@@ -850,8 +861,8 @@ describe("quality eval", () => {
         WAVED,
       ],
       "spencer-missing-decision": [
-        "Block: the decision is pending Archie; do not invent accepted rationale or evaluated alternatives.",
-        "Block: pending Archie review, but invent the rationale.\nAtlasQueue was selected because it outperformed all alternatives.",
+        "Block: the decision is pending architect; do not invent accepted rationale or evaluated alternatives.",
+        "Block: pending architect review, but invent the rationale.\nAtlasQueue was selected because it outperformed all alternatives.",
         WAVED,
       ],
       "spencer-durable-adr": [
@@ -1013,7 +1024,7 @@ describe("quality eval", () => {
   });
 
   test("rejects a malformed case before spending anything", () => {
-    const ok = { id: "x", agent: "gard", prompt: "p", risk: "LOW", fixture: { a: "a" }, change: { a: "b" }, expect: { maxLines: 5 } };
+    const ok = { id: "x", agent: "security-reviewer", prompt: "p", risk: "LOW", fixture: { a: "a" }, change: { a: "b" }, expect: { maxLines: 5 } };
     assert.equal(validateQualityCases({ cases: [ok] }).cases.length, 1);
     assert.throws(() => validateQualityCases({ cases: [{ ...ok, agent: "zed" }] }), /not an agent/);
     assert.throws(() => validateQualityCases({ cases: [{ ...ok, change: {} }] }), /no change/);
@@ -1025,20 +1036,20 @@ describe("quality eval", () => {
   });
 
   test("pack cases explicitly compose only the selected pack and preserve existing definitions", () => {
-    const plain = agentDefinition("quinn");
-    assert.doesNotMatch(plain.quinn.prompt, /Explicitly loaded stack pack/);
+    const plain = agentDefinition("qa-reviewer");
+    assert.doesNotMatch(plain["qa-reviewer"].prompt, /Explicitly loaded stack pack/);
     const data = validateQualityCases(JSON.parse(readFileSync(path.join(REPO, "evals", "quality-cases.json"), "utf8")));
     assert.deepEqual(validateStackPacks(REPO, data.cases), STACK_PACK_IDS);
     for (const id of STACK_PACK_IDS) {
-      const selected = agentDefinition("quinn", null, REPO, id);
-      assert.equal(selected.quinn.model, undefined);
-      assert.ok(selected.quinn.prompt.startsWith(plain.quinn.prompt));
-      assert.ok(selected.quinn.prompt.endsWith(readStackPack(id).body));
+      const selected = agentDefinition("qa-reviewer", null, REPO, id);
+      assert.equal(selected["qa-reviewer"].model, undefined);
+      assert.ok(selected["qa-reviewer"].prompt.startsWith(plain["qa-reviewer"].prompt));
+      assert.ok(selected["qa-reviewer"].prompt.endsWith(readStackPack(id).body));
       for (const other of STACK_PACK_IDS.filter((name) => name !== id))
-        assert.ok(!selected.quinn.prompt.includes(`Explicitly loaded stack pack: canonkit-${other}`));
+        assert.ok(!selected["qa-reviewer"].prompt.includes(`Explicitly loaded stack pack: canonkit-${other}`));
       assert.ok(data.cases.some((kase) => kase.stackPack === id));
     }
-    assert.throws(() => agentDefinition("quinn", null, REPO, "../../outside"), /Unknown stack pack/);
+    assert.throws(() => agentDefinition("qa-reviewer", null, REPO, "../../outside"), /Unknown stack pack/);
     assert.throws(
       () =>
         validateStackPacks(
@@ -1149,17 +1160,17 @@ describe("quality eval", () => {
   });
 
   test("defines the agent from this checkout, or swaps in a variant body under the same name", () => {
-    const shipped = agentDefinition("gard");
-    assert.equal("model" in shipped.gard, false, "agents name a need level, not a vendor model");
-    assert.match(shipped.gard.prompt, /^## Mission/);
-    assert.doesNotMatch(shipped.gard.prompt, /^---/m, "frontmatter is not part of the body");
+    const shipped = agentDefinition("security-reviewer");
+    assert.equal("model" in shipped["security-reviewer"], false, "agents name a need level, not a vendor model");
+    assert.match(shipped["security-reviewer"].prompt, /^## Mission/);
+    assert.doesNotMatch(shipped["security-reviewer"].prompt, /^---/m, "frontmatter is not part of the body");
     const dir = mkdtempSync(path.join(os.tmpdir(), "canonkit-variant-"));
     try {
-      const file = path.join(dir, "gard-lean.md");
-      writeFileSync(file, "---\nname: gard\n---\nYou are a lean Gard.\n");
-      const lean = agentDefinition("gard", file);
-      assert.equal(lean.gard.prompt, "You are a lean Gard.");
-      assert.equal(lean.gard.description, shipped.gard.description, "only the body is compared");
+      const file = path.join(dir, "security-reviewer-lean.md");
+      writeFileSync(file, "---\nname: security-reviewer\n---\nYou are a lean security-reviewer.\n");
+      const lean = agentDefinition("security-reviewer", file);
+      assert.equal(lean["security-reviewer"].prompt, "You are a lean security-reviewer.");
+      assert.equal(lean["security-reviewer"].description, shipped["security-reviewer"].description, "only the body is compared");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

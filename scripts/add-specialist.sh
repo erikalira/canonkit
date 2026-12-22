@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Install domain specialists into the CURRENT project.
 #
-#   ./scripts/add-specialist.sh maya nova
-#   ./scripts/add-specialist.sh --remove nova
+#   ./scripts/add-specialist.sh game-designer visual-designer
+#   ./scripts/add-specialist.sh --remove visual-designer
 #   ./scripts/add-specialist.sh --list
 #
 # Thin wrapper around bin/cli.js. Kept because the flag interface is documented

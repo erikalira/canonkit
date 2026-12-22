@@ -4,7 +4,7 @@
  */
 import path from "node:path";
 import os from "node:os";
-import { existsSync, statSync, accessSync, realpathSync, constants as fsc } from "node:fs";
+import { existsSync, lstatSync, statSync, accessSync, realpathSync, constants as fsc } from "node:fs";
 import { spawnSync } from "node:child_process";
 import {
   settingsPath,
@@ -58,6 +58,7 @@ import { readChoices, userConfigPath } from "./model-config.js";
 import { modelDiagnosis } from "./models-command.js";
 import { renderDoctorReport } from "./doctor-report.js";
 import { sandboxPlaceholderDiagnosis } from "./sandbox-files.js";
+import { formerAgents, installedFor } from "./upgrade.js";
 import { diagnoseRoster, readManagedInstructionFiles } from "./roster-check.js";
 
 /* ---------------------------------------------------------------- security */
@@ -463,17 +464,42 @@ async function checkClaudeAgents({ home, claudeDir, agents, add, text }) {
   }
 }
 
-// Leftovers from installs before 2.1: ~/.agents/<core>.md is read by no harness.
-// Install removes the byte-identical ones; doctor reports what is left.
+// Leftovers from installs before 2.1: ~/.agents/<old>.md is read by no harness,
+// and nothing records it, so it is only reported.
 function checkAgentLeftovers({ home, agents, add, text }) {
-  const leftovers = agents.filter((a) => text(path.join(home, ".agents", `${a.name}.md`)) !== null).map((a) => a.name);
+  const leftovers = formerAgents(agents)
+    .filter(({ old }) => text(path.join(home, ".agents", `${old}.md`)) !== null)
+    .map(({ old, name }) => `${old} (now ${name})`);
   if (leftovers.length) {
+    add("WARN", "agents leftovers", `~/.agents has copies under old agent names: ${leftovers.join(", ")} — not read by any harness; delete them by hand`);
+  }
+}
+
+// Old-named files an upgrade kept, and role names held by a file of the person's.
+async function checkRenamed({ add }) {
+  const kept = [];
+  const unowned = [];
+  try {
+    const receipt = await userReceipt();
+    const installed = await receipt.load();
+    for (const spec of receipt.catalog.values()) {
+      if (!spec.replacedBy && !(installed && spec.relative.startsWith("agents/") && !receipt.data.entries[spec.id])) continue;
+      const file = receipt.target(spec);
+      if (!lstatSync(file, { throwIfNoEntry: false })) continue; // a link counts: existsSync would follow it
+      if (spec.replacedBy) kept.push(`${tilde(file)} (now ${path.basename(receipt.catalog.get(spec.replacedBy).relative)})`);
+      else unowned.push(tilde(file));
+    }
+  } catch {
+    return; // an unreadable receipt is reported by the tracked-policy check
+  }
+  if (unowned.length)
+    add("WARN", "agent names", `not CanonKit's agent: ${unowned.join(", ")} — your file is kept, so CanonKit's agent for that role is not installed there`);
+  if (kept.length)
     add(
       "WARN",
-      "agents leftovers",
-      `~/.agents has core-named copies: ${leftovers.join(", ")} — not read by any harness; npx canonkit install removes the byte-identical ones`,
+      "renamed agents",
+      `old-named files: ${kept.join(", ")} — npx canonkit install removes those it wrote and nothing changed; delete the rest by hand`,
     );
-  }
 }
 
 // An opt-in harness is checked only where it was installed for — any core agent
@@ -481,7 +507,7 @@ function checkAgentLeftovers({ home, agents, add, text }) {
 // since these are not copies of the source.
 function checkGeneratedAgents({ agents, add, text }, { harness, dir, suffix, render }) {
   const found = agents.map((a) => [a, text(path.join(dir, `${a.name}${suffix}`))]);
-  if (found.every(([, t]) => t === null)) return;
+  if (!installedFor(agents, (name) => path.join(dir, `${name}${suffix}`))) return;
   const missing = found.filter(([, t]) => t === null).map(([a]) => a.name);
   const stale = found.filter(([a, t]) => t !== null && t !== render(a)).map(([a]) => a.name);
   const where = tilde(dir);
@@ -543,20 +569,20 @@ function checkHarnessReferences({ agents, add, text }) {
   for (const { harness, agentFile, file, markers, consequence } of [
     {
       harness: "codex",
-      agentFile: (a) => path.join(codexHome(), "agents", `${a.name}.toml`),
+      agentFile: (name) => path.join(codexHome(), "agents", `${name}.toml`),
       file: () => path.join(codexHome(), "AGENTS.md"),
       markers: CODEX,
       consequence: "Codex does not read ~/AGENTS.md from a repo below home, so it does not see the team's rules",
     },
     {
       harness: "opencode",
-      agentFile: (a) => path.join(opencodeAgentsDir(), `${a.name}.md`),
+      agentFile: (name) => path.join(opencodeAgentsDir(), `${name}.md`),
       file: () => path.join(opencodeDir(), "AGENTS.md"),
       markers: OPENCODE,
       consequence: "OpenCode does not see which of its rules a plugin enforces",
     },
   ]) {
-    if (!agents.some((a) => existsSync(agentFile(a)))) continue;
+    if (!installedFor(agents, agentFile)) continue;
     const block = file();
     if (hasBlock(text, block, markers)) add("OK", `${harness} reference`, `managed block in ${tilde(block)}`);
     else add("WARN", `${harness} reference`, `no managed block in ${tilde(block)}: ${consequence} — run npx canonkit reference --${harness}`);
@@ -615,10 +641,10 @@ async function checkModels({ home, add }) {
 // Rows about Claude Code say nothing on a machine installed only for another
 // harness, and the optional hook's rows nothing while no hook is wired.
 function relevantRows({ claudeDir, agents, results }, claudeHooksActive) {
-  const claudeInstalled = agents.some((agent) => existsSync(path.join(claudeDir, "agents", `${agent.name}.md`)));
-  const otherInstalled = agents.some(
-    (agent) => existsSync(path.join(codexHome(), "agents", `${agent.name}.toml`)) || existsSync(path.join(opencodeAgentsDir(), `${agent.name}.md`)),
-  );
+  const claudeInstalled = installedFor(agents, (name) => path.join(claudeDir, "agents", `${name}.md`));
+  const otherInstalled =
+    installedFor(agents, (name) => path.join(codexHome(), "agents", `${name}.toml`)) ||
+    installedFor(agents, (name) => path.join(opencodeAgentsDir(), `${name}.md`));
   const claudeChecks = new Set(["agents", "reference", "hook file", "hook syntax", "hook wiring", "log", "forwarder", "config"]);
   const optionalChecks = new Set(["hook file", "hook syntax", "log"]);
   return results.filter((row) => (claudeInstalled || !otherInstalled || !claudeChecks.has(row.check)) && (claudeHooksActive || !optionalChecks.has(row.check)));
@@ -656,6 +682,7 @@ async function doctor({ verbose = false } = {}) {
   // The order of these calls is the order of the rows.
   await checkClaudeAgents(env);
   checkAgentLeftovers(env);
+  await checkRenamed(env);
   checkGeneratedAgents(env, { harness: "opencode", dir: opencodeAgentsDir(), suffix: ".md", render: opencodeAgent });
   checkGeneratedAgents(env, { harness: "copilot", dir: copilotAgentsDir(), suffix: ".agent.md", render: copilotAgent });
   checkReference(env);

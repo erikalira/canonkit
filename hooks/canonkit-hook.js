@@ -6,14 +6,14 @@
  * (edits, shells, Agent/Task, SendMessage), PostToolUse (agents + context tools),
  * SubagentStop, UserPromptSubmit, Stop. Three jobs:
  *   1. ENFORCEMENT — turn the team's soft HIGH-risk gates into mechanical ones:
- *        - git commit / git push  -> require explicit confirmation (Bob's rule)
+ *        - git commit / git push  -> require explicit confirmation (the software-engineer's rule)
  *        - skipping git hooks or signing (--no-verify, commit -n, --no-gpg-sign,
  *          -c core.hooksPath / commit.gpgsign=false) -> block
  *        - edits to HIGH-risk surfaces (auth, secrets, migrations, contracts) -> confirm
- *          (forces Archie/Gard consideration even if risk was misjudged as LOW)
+ *          (forces architect/security-reviewer consideration even if risk was misjudged as LOW)
  *        - edits to performance-budget files (lighthouserc, size-limit, ...) -> confirm
- *          (Perry owns loosening)
- *        - obvious secrets in written content -> block (Gard as a tripwire)
+ *          (performance-reviewer owns loosening)
+ *        - obvious secrets in written content -> block (security-reviewer as a tripwire)
  *        - reading or writing a file through the shell (cat/head/tail/sed with a
  *          file operand, sed -i, `>`/`>>` to a file, tee, Get-Content, Set-Content,
  *          Add-Content, Out-File) -> deny, Claude adapter only: use Read, Edit and
@@ -26,7 +26,7 @@
  *   2. OBSERVABILITY — append a structured event line that the dashboard reads.
  *   3. DEFINITION-OF-DONE — on Stop, if this session touched a gated surface
  *      (HIGH-risk, a secret, or a performance budget) without an independent
- *      reviewer (Quinn/Gard/Archie/Perry/...) being dispatched — or resumed with
+ *      reviewer (qa-reviewer/security-reviewer/architect/...) being dispatched — or resumed with
  *      SendMessage — AFTER that gate, block the stop ONCE with a reminder (no
  *      self-merge on HIGH risk). A reviewer subagent's own gates outside the
  *      project are its probes, not the session's edits, and do not count.
@@ -41,7 +41,7 @@
  * real process. This file is the installed copy; fix it in the repo, not here.
  *
  * DESIGN RULE: fail-open. Any internal error -> exit 0 (allow). A buggy hook must
- * never brick the user's workflow; the agents (Gard/Quinn/Archie) are the real review.
+ * never brick the user's workflow; the reviewer agents are the real review.
  *
  * CORE AND ADAPTER. The gates live in `evaluate(evt, env)`, which takes a
  * normalized event (see normalizeClaude) and returns
@@ -301,11 +301,13 @@ function subagentTranscript(parentTranscript, agentId) {
 }
 
 // Agents that count as an independent reviewer for the definition-of-done gate.
-// perry is here because he owns performance budgets: the rule says only Perry
-// loosens one, and until now the gate that enforces "reviewed by someone" had
-// no idea he existed, so the one person who could sign off could not.
-// Bounded: `gard-strict` is Gard, `gardener` is not.
-const REVIEWER = /^(quinn|gard|archie|perry|ws-contract|multiplayer-isolation|next-perf-reviewer)(?:-|$)/;
+// performance-reviewer is here because it owns performance budgets: only it
+// loosens one, so it must be able to sign off. quinn, gard, archie and perry are
+// the pre-4.0 names of the first four (bin/renames.js): an upgrade keeps a copy
+// the person edited, and dispatching it is still a review.
+// Bounded: `security-reviewer-strict` is security-reviewer, `gardener` is not gard.
+const REVIEWER =
+  /^(qa-reviewer|security-reviewer|architect|performance-reviewer|quinn|gard|archie|perry|ws-contract|multiplayer-isolation|next-perf-reviewer)(?:-|$)/;
 
 // ---- WHO OPENED A GATE ----
 // Subagents share the parent's session id, so a reviewer probing this hook in a
@@ -517,7 +519,7 @@ function highRisk(rel, cfg, fp) {
 
 // Includes can protect lint/test configuration as well as HIGH-risk surfaces.
 // Keep the gate and its record kind; describe the project's choice without
-// assigning every configured path to Archie/Gard or calling it auth/secret code.
+// assigning every configured path to architect/security-reviewer or calling it auth/secret code.
 function includedPathReason(fp, command = false) {
   const action = command ? `this command writes "${path.basename(fp)}", which is` : `"${path.basename(fp)}" is`;
   return `canonkit gate: ${action} protected by the project's highRisk.include configuration. Follow the routing and review rules for the affected area. Before confirming, state: why the change is needed, which checks protect the affected behavior, and the rollback if it is wrong. To change this configured protection, edit highRisk.include in .claude/canonkit.json; highRisk.exclude cannot override it.`;
@@ -600,7 +602,7 @@ function globMatcher(glob) {
 }
 
 // Perf budgets: a HIGH-risk surface with a different owner. Anyone may tighten a
-// threshold; only Perry loosens one, and only with a measured floor. Perry is
+// threshold; only performance-reviewer loosens one, and only with a measured floor. It is
 // stack-agnostic, so the gate knows the common budget files, and a project adds
 // its own with `perfBudgets` — it can add, never remove: dropping a default
 // would be loosening the gate itself.
@@ -608,7 +610,7 @@ const PERF_BUDGET_DEFAULTS = [
   "*lighthouserc*", // lighthouserc.json, .lighthouserc.yml
   "*lighthouse*budget*",
   // Lighthouse's budget file, at any depth: a finance budget.json asking once is
-  // the accepted price of not missing it (Perry).
+  // the accepted price of not missing it (performance-reviewer).
   "budget.json",
   "budgets.json",
   "*.budgets.json",
@@ -1607,7 +1609,7 @@ function decide(evt, env, logs) {
     const evs = readEvents(env, true).filter((e) => e.session && e.session === session);
     // perf-budget joins the gated kinds. This hook only ever sees the file path,
     // never the direction of the change, so it cannot tell a tightening (which
-    // anyone may do) from a loosening (which only Perry may do). It gates both.
+    // anyone may do) from a loosening (which only performance-reviewer may do). It gates both.
     // That is deliberate: a false gate costs one dispatch, while a false pass
     // costs the budget — which is exactly how a performance gate dies without
     // anyone deciding to kill it.
@@ -1618,7 +1620,7 @@ function decide(evt, env, logs) {
     const probe = (e) => !!e.agent_id && REVIEWER.test(e.agent_type || "") && e.in_project === false;
     const gates = evs.filter((e) => e.event === "gate" && GATED.test(e.kind || "") && !probe(e));
     // The reviewer has to post-date the last gated edit. Session-wide credit let a
-    // Gard dispatch from the morning clear an unrelated lighthouserc edit made in
+    // security-reviewer dispatch from the morning clear an unrelated lighthouserc edit made in
     // the afternoon: "somebody was reviewed at some point today" is not review.
     // A reviewer resumed with a message after it counts as well. Residual: the
     // hook sees the SendMessage before it runs, so a failed one still credits.
@@ -1647,7 +1649,7 @@ function decide(evt, env, logs) {
       return {
         decision: "block",
         kind: "definition-of-done",
-        reason: `Definition-of-done gate: this session edited gated surfaces (${files}) and no independent reviewer was dispatched (or resumed with SendMessage) after the last of those edits. Per the no-self-merge rule, dispatch Quinn (acceptance criteria), Gard (security), Archie (contract) or Perry (performance budgets) to confirm before declaring done — OR state explicitly why review isn't needed (e.g. trivial, user-authorized). This fires once per turn.`,
+        reason: `Definition-of-done gate: this session edited gated surfaces (${files}) and no independent reviewer was dispatched (or resumed with SendMessage) after the last of those edits. Per the no-self-merge rule, dispatch qa-reviewer (acceptance criteria), security-reviewer (security), architect (contract) or performance-reviewer (performance budgets) to confirm before declaring done — OR state explicitly why review isn't needed (e.g. trivial, user-authorized). This fires once per turn.`,
       };
     }
     return allow();
@@ -1819,7 +1821,7 @@ function decide(evt, env, logs) {
           logGate({ kind: "secret-block", file: targets[0], project, tool }, targets);
           return denyFor(
             "secret-block",
-            "canonkit gate (Gard): this command writes a high-confidence secret (private key / cloud key) to a file. Blocked. Move it to an env var / secret store.",
+            "canonkit gate (security-reviewer): this command writes a high-confidence secret (private key / cloud key) to a file. Blocked. Move it to an env var / secret store.",
           );
         }
       }
@@ -1827,7 +1829,7 @@ function decide(evt, env, logs) {
     // The raw match stays next to the parsed one: it still sees `bash -c "git commit ..."`.
     if (/\bgit\s+(commit|push)\b/.test(cmd) || calls.some((c) => c.sub === "commit" || c.sub === "push")) {
       logGate({ kind: "git", project, tool });
-      return askFor("git", "canonkit gate: git commit/push requires explicit user authorization (Bob/Pipe rule). Confirm to proceed.");
+      return askFor("git", "canonkit gate: git commit/push requires explicit user authorization (software-engineer/devops rule). Confirm to proceed.");
     }
     if (targets.length) {
       // The first config read on this path: every deny is above.
@@ -1839,7 +1841,7 @@ function decide(evt, env, logs) {
         logGate({ kind: "secret-ask", file: targets[0], project, tool }, targets);
         return askFor(
           "secret-ask",
-          "canonkit gate (Gard): this command writes what looks like a hardcoded credential to a file. Confirm this is intentional and not a real secret.",
+          "canonkit gate (security-reviewer): this command writes what looks like a hardcoded credential to a file. Confirm this is intentional and not a real secret.",
         );
       }
       const perf = targets.find((t, i) => isPerfBudget(rels[i], cfg, t));
@@ -1847,7 +1849,7 @@ function decide(evt, env, logs) {
         logGate({ kind: "perf-budget", file: perf, project, tool }, [perf]);
         return askFor(
           "perf-budget",
-          `canonkit gate (Perry): this command writes "${path.basename(perf)}", which carries the performance budgets. Anyone may tighten a threshold; only Perry loosens one, and only with a measured floor. Derivations live in docs/adr/. Confirm to proceed.`,
+          `canonkit gate (performance-reviewer): this command writes "${path.basename(perf)}", which carries the performance budgets. Anyone may tighten a threshold; only performance-reviewer loosens one, and only with a measured floor. Derivations live in docs/adr/. Confirm to proceed.`,
         );
       }
       // In target order, as before: an excluded target ahead of the first
@@ -1860,7 +1862,7 @@ function decide(evt, env, logs) {
           if (verdict.rule === "include") return askFor("high-risk-surface", includedPathReason(t, true));
           return askFor(
             "high-risk-surface",
-            `canonkit gate: this command writes "${path.basename(t)}", a HIGH-risk surface (auth/secret/migration/contract). Archie/Gard review applies even if this felt LOW. Before confirming, state: who imports or calls it, which public contract it touches (or "none"), and the rollback if it is wrong. A false alarm is tuned in .claude/canonkit.json (highRisk.exclude).`,
+            `canonkit gate: this command writes "${path.basename(t)}", a HIGH-risk surface (auth/secret/migration/contract). architect/security-reviewer review applies even if this felt LOW. Before confirming, state: who imports or calls it, which public contract it touches (or "none"), and the rollback if it is wrong. A false alarm is tuned in .claude/canonkit.json (highRisk.exclude).`,
           );
         }
         if (verdict && verdict.excludedBy) logGate({ kind: "excluded-by-config", file: t, glob: verdict.excludedBy, project, tool }, [t]);
@@ -1898,7 +1900,7 @@ function decide(evt, env, logs) {
         logGate({ kind: "secret-block", file: fp, project, tool }, [fp]);
         return denyFor(
           "secret-block",
-          "canonkit gate (Gard): a high-confidence secret (private key / cloud key) was detected in this write. Blocked. Move it to an env var / secret store.",
+          "canonkit gate (security-reviewer): a high-confidence secret (private key / cloud key) was detected in this write. Blocked. Move it to an env var / secret store.",
         );
       }
     }
@@ -1907,13 +1909,13 @@ function decide(evt, env, logs) {
     const rel = cfg.rel(fp);
     if (SOFT_SECRET.test(content) && !isTestFile(rel)) {
       logGate({ kind: "secret-ask", file: fp, project, tool }, [fp]);
-      return askFor("secret-ask", "canonkit gate (Gard): looks like a hardcoded credential. Confirm this is intentional and not a real secret.");
+      return askFor("secret-ask", "canonkit gate (security-reviewer): looks like a hardcoded credential. Confirm this is intentional and not a real secret.");
     }
     if (isPerfBudget(rel, cfg, fp)) {
       logGate({ kind: "perf-budget", file: fp, project, tool }, [fp]);
       return askFor(
         "perf-budget",
-        `canonkit gate (Perry): "${path.basename(fp)}" carries the performance budgets. Anyone may tighten a threshold; only Perry loosens one, and only with a measured floor. Derivations live in docs/adr/. Confirm to proceed.`,
+        `canonkit gate (performance-reviewer): "${path.basename(fp)}" carries the performance budgets. Anyone may tighten a threshold; only performance-reviewer loosens one, and only with a measured floor. Derivations live in docs/adr/. Confirm to proceed.`,
       );
     }
     const verdict = highRisk(rel, cfg, fp);
@@ -1922,7 +1924,7 @@ function decide(evt, env, logs) {
       if (verdict.rule === "include") return askFor("high-risk-surface", includedPathReason(fp));
       return askFor(
         "high-risk-surface",
-        `canonkit gate: "${path.basename(fp)}" is a HIGH-risk surface (auth/secret/migration/contract). Archie/Gard review applies even if this felt LOW. Before confirming, state: who imports or calls it, which public contract it touches (or "none"), and the rollback if it is wrong. A false alarm is tuned in .claude/canonkit.json (highRisk.exclude).`,
+        `canonkit gate: "${path.basename(fp)}" is a HIGH-risk surface (auth/secret/migration/contract). architect/security-reviewer review applies even if this felt LOW. Before confirming, state: who imports or calls it, which public contract it touches (or "none"), and the rollback if it is wrong. A false alarm is tuned in .claude/canonkit.json (highRisk.exclude).`,
       );
     }
     // Not a gate: the dashboard shows what a project's config kept quiet.
@@ -2130,6 +2132,7 @@ module.exports = {
   evaluate,
   normalizeClaude,
   GATE_KINDS,
+  REVIEWER,
   RECORD_KINDS,
   CLAUDE_GATE_MODES,
   parsePatch,

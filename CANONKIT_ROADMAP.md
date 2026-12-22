@@ -7,7 +7,7 @@
 Fases 1–7 concluídas (telemetria de tool results e "Context contributors",
 routing eval com model/effort, quality evals dos 10 core, OpenSpec lifecycle na
 `orchestrate`, freshness do Graphify, hooks Git opt-in — [ADR 0002](docs/adr/0002-graphify-git-hooks-opt-in.md) —
-e solution ladder testada sem instrução nova no Bob). O Execution Graph (P6) e o
+e solution ladder testada sem instrução nova no software-engineer). O Execution Graph (P6) e o
 multi-session overview estão implementados e arquivados em `openspec/changes/archive/`.
 O histórico completo das fases está no Git.
 
@@ -21,7 +21,7 @@ de freeze (antiga Fase 10) foi removido.
 
 1. **Melhoria clara entra direto.** Se o conhecimento técnico já mostra que a mudança é boa, implementar sem eval, A/B, baseline ou espera por dados. Eval com modelo real é opcional e só roda a pedido da usuária: 1 rodada, só nos casos afetados. Sem medição, apenas não afirmar que o ganho foi medido.
 2. **CanonKit continua sendo a fonte de governança.** OpenSpec = estado durável; CanonKit = ownership, risco, roteamento, gates e revisão; Graphify = evidência estrutural.
-3. **Evitar duplicação de artefatos.** Nada de PRD, plano do Bob ou spec paralela ao change OpenSpec.
+3. **Evitar duplicação de artefatos.** Nada de PRD, plano do software-engineer ou spec paralela ao change OpenSpec.
 4. **Toda instrução permanente paga "instruction tax".** Uma regra nova precisa ser útil, curta e não repetir outra; preferir reescrever ou remover a acrescentar. Não precisa de eval.
 5. **Observabilidade sem conteúdo sensível.** Tamanho, duração, contagens e metadados; nunca prompts, resultados, código, paths completos ou segredos.
 6. **Pequenos passos, testáveis e reversíveis.** Uma fase por vez.
@@ -52,7 +52,7 @@ Mede se o trabalho dos agentes **fecha o ciclo** nos projetos: um sinal real
 
 Regras do bloco:
 
-- não criar agentes, skills ou documentos obrigatórios novos; usar Pipe, Dana, Scott, `orchestrate`, OpenSpec, `doctor` e a telemetria existente;
+- não criar agentes, skills ou documentos obrigatórios novos; usar devops, data-analyst, product-owner, `orchestrate`, OpenSpec, `doctor` e a telemetria existente;
 - toda instrução nova segue os princípios 1 e 4;
 - métricas de projeto vivem nas ferramentas do projeto (tracker, CI, deploy); o CanonKit define o contrato e a pergunta, não coleta dados de produção.
 
@@ -60,8 +60,8 @@ Regras do bloco:
 |---|---|---|---|
 | 1 | 14 — Cobertura técnica por harness | `doctor` + documentação | Alta |
 | 2 | 13 — Evidência de conclusão consolidada | `orchestrate` + OpenSpec | Alta |
-| 3 | 11 — Signal-to-fix | Pipe + Dana, por projeto | Média |
-| 4 | 12 — Feedback vinculado à hipótese | Scott + Dana + Issues | Média |
+| 3 | 11 — Signal-to-fix | devops + data-analyst, por projeto | Média |
+| 4 | 12 — Feedback vinculado à hipótese | product-owner + data-analyst + Issues | Média |
 | 5 | 15 — Latência e custo por tarefa concluída | Telemetria existente | Média |
 
 ## Fase 11 — Definir e medir signal-to-fix
@@ -70,12 +70,12 @@ Regras do bloco:
 
 **Definição:** `signal-to-fix` = tempo entre o **primeiro sinal acionável** (alerta, erro agrupado, issue de usuário) e o **deploy da correção confirmado pelo desaparecimento ou redução do sinal**.
 
-- **Pipe:** quais fontes contam como sinal e onde está o timestamp; o que conta como correção entregue (deploy, não merge); como confirmar que o sinal parou.
-- **Dana:** denominador e janela; mediana e p90, não média; exclusões explícitas; o que não pode ser concluído com a instrumentação existente.
+- **devops:** quais fontes contam como sinal e onde está o timestamp; o que conta como correção entregue (deploy, não merge); como confirmar que o sinal parou.
+- **data-analyst:** denominador e janela; mediana e p90, não média; exclusões explícitas; o que não pode ser concluído com a instrumentação existente.
 
-**Implementação provável:** critério curto em `agents/pipe.md` (alerta sem caminho até correção medível não está pronto) e em `agents/dana.md` (início, fim, janela e exclusões antes de comparar).
+**Implementação provável:** critério curto em `agents/devops.md` (alerta sem caminho até correção medível não está pronto) e em `agents/data-analyst.md` (início, fim, janela e exclusões antes de comparar).
 
-**Critério de aceite:** definição escrita uma vez, sem duplicar entre Pipe e Dana; nenhum projeto sem usuários ou produção recebe a exigência.
+**Critério de aceite:** definição escrita uma vez, sem duplicar entre devops e data-analyst; nenhum projeto sem usuários ou produção recebe a exigência.
 
 ## Fase 12 — Capturar feedback real e vinculá-lo à hipótese de produto
 
@@ -84,21 +84,21 @@ Regras do bloco:
 **Fluxo desejado:**
 
 ```text
-Scott registra a hipótese (no change OpenSpec ou na decisão existente)
-→ Dana define o sinal quantitativo que a testa, quando houver volume
+product-owner registra a hipótese (no change OpenSpec ou na decisão existente)
+→ data-analyst define o sinal quantitativo que a testa, quando houver volume
 → feedback qualitativo chega como issue com referência à hipótese
-→ Scott revisita: confirmada, refutada ou ainda sem evidência
+→ product-owner revisita: confirmada, refutada ou ainda sem evidência
 ```
 
-**Implementação provável:** convenção mínima (label ou campo) ligando issue → hipótese no tracker do projeto, sem template obrigatório; Scott cita o feedback vinculado e declara o estado da hipótese ao revisitar; Dana separa sinal quantitativo de relato qualitativo.
+**Implementação provável:** convenção mínima (label ou campo) ligando issue → hipótese no tracker do projeto, sem template obrigatório; product-owner cita o feedback vinculado e declara o estado da hipótese ao revisitar; data-analyst separa sinal quantitativo de relato qualitativo.
 
-**Privacidade:** o vínculo guarda referência e resumo, não o texto bruto do usuário; Gard revisa quando houver dado pessoal.
+**Privacidade:** o vínculo guarda referência e resumo, não o texto bruto do usuário; security-reviewer revisa quando houver dado pessoal.
 
 **Critério de aceite:** uma hipótese lista o feedback que a afeta sem busca manual ampla; nenhum artefato novo obrigatório.
 
 ## Fase 13 — Consolidar evidências de conclusão
 
-**Já existe:** `orchestrate` classifica a conclusão (VERIFIED / PARTIALLY VERIFIED / UNVERIFIED) e manda o Bob manter progresso e evidência em `tasks.md`.
+**Já existe:** `orchestrate` classifica a conclusão (VERIFIED / PARTIALLY VERIFIED / UNVERIFIED) e manda o software-engineer manter progresso e evidência em `tasks.md`.
 
 **Falta:**
 
@@ -189,8 +189,8 @@ Avaliar em change separado, após análise de abuso: abrir a sessão/runtime cor
 ```text
 1. Cobertura por harness (Fase 14: doctor + docs)
 2. Evidência de conclusão consolidada (Fase 13: orchestrate + OpenSpec)
-3. Signal-to-fix (Fase 11: Pipe + Dana)
-4. Feedback vinculado à hipótese (Fase 12: Scott + Dana + Issues)
+3. Signal-to-fix (Fase 11: devops + data-analyst)
+4. Feedback vinculado à hipótese (Fase 12: product-owner + data-analyst + Issues)
 5. Latência e custo por tarefa concluída (Fase 15)
 6. Completar o dashboard de eficiência (Fase 9)
 7. P6.1 → P6.2; P6.3–P6.6 só com gate de saída cumprido
@@ -200,7 +200,7 @@ Avaliar em change separado, após análise de abuso: abrir a sessão/runtime cor
 
 # Definition of Done (restante)
 
-- signal-to-fix tem definição única em Pipe e Dana;
+- signal-to-fix tem definição única em devops e data-analyst;
 - feedback real é rastreável até a hipótese de produto que afeta;
 - a evidência de conclusão mora em um único lugar existente;
 - o `doctor` mostra o que cada harness instalado não protege;

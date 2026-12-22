@@ -239,6 +239,8 @@ export class InstallManifest {
     this.byPath = new Map(catalog.map((entry) => [path.resolve(roots[entry.root], entry.relative), entry]));
     this.targets = targets;
     this.dryRun = dryRun;
+    /** @type {Set<string>} Ids a dry run would have recorded; nothing is saved. */
+    this.planned = new Set();
     this.log = log;
     this.onChange = onChange;
     this.checkpoint = checkpoint;
@@ -581,6 +583,9 @@ export class InstallManifest {
       if (Object.keys(owned).length) entry.securityChanges = owned;
     }
     if (this.dryRun) {
+      // A dry run records nothing; remember the ids it would, so a later step
+      // (retireRenamed) can tell a planned replacement from a missing one.
+      this.planned.add(spec.id);
       this.log(`would track ${spec.id} (${entry.provenance})`);
       return;
     }
@@ -625,8 +630,10 @@ export class InstallManifest {
     const target = this.target(spec);
     await regularPath(target);
     const current = await read(target);
-    if (current !== null && digest(current) !== entry.hash) {
-      this.log(`Preserved edited ${spec.id}; canonkit ownership detached`);
+    // `observed` means the file was already there with these bytes: not ours to delete.
+    const observed = entry.provenance === "observed";
+    if (current !== null && (observed || digest(current) !== entry.hash)) {
+      this.log(`Preserved ${observed ? "unowned" : "edited"} ${spec.id}; canonkit ownership detached`);
       if (!this.dryRun) {
         delete this.data.entries[spec.id];
         await this.save();

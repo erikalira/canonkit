@@ -88,7 +88,7 @@ When the person answers No to the project question, install SHALL NOT write any 
 - **THEN** the user level is installed, that file is unchanged, and the output says the project was not set up
 
 #### Scenario: --no-project with project items
-- **WHEN** `canonkit install --no-project --specialist maya` runs
+- **WHEN** `canonkit install --no-project --specialist game-designer` runs
 - **THEN** install writes nothing and reports that `--no-project` conflicts with project-item flags
 
 ### Requirement: The interactive install offers a recommended setup

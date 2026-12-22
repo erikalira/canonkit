@@ -36,7 +36,7 @@ Guidance SHALL prioritize a failing regression test for reproducible bugs, busin
 - **THEN** the report records the limitation without altering correct code to manufacture failure
 
 ### Requirement: Two aspects within existing review
-An applicable review SHALL report requirements compliance and technical quality separately, inspecting implementation and available evidence. Missing evidence SHALL be distinguished from a demonstrated defect. Risk routing and Scott's scope authority SHALL remain unchanged without automatic extra reviewers.
+An applicable review SHALL report requirements compliance and technical quality separately, inspecting implementation and available evidence. Missing evidence SHALL be distinguished from a demonstrated defect. Risk routing and product-owner's scope authority SHALL remain unchanged without automatic extra reviewers.
 
 #### Scenario: Green tests miss the requirement
 - **WHEN** tests pass but an acceptance behavior is absent

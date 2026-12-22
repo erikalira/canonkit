@@ -1,6 +1,6 @@
 # Hooks and gates
 
-Owner: canonkit maintainers (Spencer). Last reviewed: 2026-11-09.
+Owner: canonkit maintainers (tech-writer). Last reviewed: 2026-11-09.
 
 The routing block describes active `[ENFORCED]` gates only when their
 hooks are registered: confirmation on `git commit`,
@@ -354,10 +354,12 @@ still confirmed as a commit or push, so you see the whole command.
 ## Who counts as a reviewer for the Stop gate
 
 The definition-of-done gate is satisfied when, **after the last gated edit**, one
-of these agents was dispatched, or resumed with a message (`SendMessage`): `quinn`,
-`gard`, `archie`, `perry`, or one of the project reviewers the hook knows
-(`ws-contract`, `multiplayer-isolation`, `next-perf-reviewer`). A name with a
-suffix counts (`gard-strict` is Gard; `gardener` is not). A reviewer's own probes
+of these agents was dispatched, or resumed with a message (`SendMessage`): `qa-reviewer`,
+`security-reviewer`, `architect`, `performance-reviewer`, one of their pre-4.0
+names (`quinn`, `gard`, `archie`, `perry`), or one of the project reviewers the
+hook knows (`ws-contract`, `multiplayer-isolation`, `next-perf-reviewer`). A name
+with a suffix counts (`security-reviewer-strict` is the security-reviewer;
+`security-reviewers` is not). A reviewer's own probes
 outside the project are not counted as edits.
 
 ## What the gates prove
@@ -504,7 +506,7 @@ Projects can opt in through `highRisk.include`; CanonKit adds no default list:
 These filename globs also reach nested folders. Add a path with `/` to anchor a
 pattern at the project root. For configured includes, the confirmation message
 names the project's protection and asks for the reason, validation and rollback,
-without classifying every lint/test file as auth or assigning it to Archie/Gard.
+without classifying every lint/test file as auth or assigning it to architect/security-reviewer.
 The affected area's routing and review rules still apply. `include` wins over
 `exclude`; change the include list to remove a configured gate. The event kind
 remains `high-risk-surface`, including the existing Stop review check. This is a
@@ -580,7 +582,7 @@ bundlesize, bundlewatch, `budget.json`/`budgets.json`/`*.budgets.json` at any
 depth, `*perf-budget*`/`*performance-budget*`, `perfBudget.json` and similar
 camelCase forms right before the extension, a `-` or a `_`
 (`perfBudget-prod.json`), k6 thresholds...): removing a default would be
-loosening the gate, and that belongs to Perry.
+loosening the gate, and that belongs to performance-reviewer.
 
 The defaults ignore `.md`/`.mdx` and generated folders (`node_modules`, `dist`,
 `build`...), only inside the config's folder — outside it (a sibling worktree

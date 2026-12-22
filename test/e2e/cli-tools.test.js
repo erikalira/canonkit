@@ -631,7 +631,7 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
       const { home, project, tool } = await setup(`idem-${label}`, { git: true });
       const target = path.join(project, "AGENTS.md");
       await writeFile(target, ["# projeto", "", "instrucoes locais", ""].join(eol));
-      assert.equal(run(["add", "maya"], { home, cwd: project }).status, 0);
+      assert.equal(run(["add", "game-designer"], { home, cwd: project }).status, 0);
       const before = await read(target);
 
       for (const name of ["openspec", "graphify"]) {
@@ -639,7 +639,7 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
         assert.equal(r.status, 0, r.out);
       }
       const both = await read(target);
-      assert.match(both, /\*\*maya\*\*/);
+      assert.match(both, /\*\*game-designer\*\*/);
       assert.match(both, /\*\*graphify\*\*[\s\S]*\*\*openspec\*\*/);
       if (eol === "\r\n") assert.doesNotMatch(both, /(^|[^\r])\n/);
 
@@ -1083,12 +1083,12 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
     const { home, project, tool } = await setup("order");
     const target = path.join(project, "AGENTS.md");
     await writeFile(target, "# p\n");
-    assert.equal(run(["add", "maya"], { home, cwd: project }).status, 0);
+    assert.equal(run(["add", "game-designer"], { home, cwd: project }).status, 0);
     const onlySpecialist = await read(target);
-    assert.equal(run(["remove", "maya"], { home, cwd: project }).status, 0);
+    assert.equal(run(["remove", "game-designer"], { home, cwd: project }).status, 0);
 
     assert.equal(tool(["add", "openspec", "--yes"]).status, 0);
-    assert.equal(run(["add", "maya"], { home, cwd: project }).status, 0);
+    assert.equal(run(["add", "game-designer"], { home, cwd: project }).status, 0);
     assert.equal(tool(["remove", "openspec"]).status, 0);
     // Same bytes as if the tool had never been added.
     assert.equal(await read(target), onlySpecialist);
@@ -1275,7 +1275,7 @@ if (bin === "openspec" && argv[0] === "init") fs.mkdirSync("openspec", { recursi
 
   test("a FIFO AGENTS.md is refused without hanging by specialist add and tool list", { skip: WIN || !gitDir, timeout: 90000 }, async (t) => {
     for (const [name, args] of [
-      ["specialist", ["add", "maya"]],
+      ["specialist", ["add", "game-designer"]],
       ["tool-list", ["tool", "list"]],
     ]) {
       const s = await setup(`fifo-agents-${name}`, { git: true });
@@ -1605,7 +1605,7 @@ describe("model choices", () => {
   test("Codex install writes, updates, clears and rejects incompatible model pairs", async () => {
     const { root, home } = await scratch("codex-model-choice-applied");
     const env = { ...(await recordingCodex(root)) };
-    const file = path.join(home, ".codex", "agents", "archie.toml");
+    const file = path.join(home, ".codex", "agents", "architect.toml");
     const config = (model, effort) => ({ version: 1, harnesses: { codex: { levels: { deep: { model, effort } } } } });
     await writeJson(userModels(home), config("gpt-6-luna", "low"));
     let result = run(["install", "--codex", "--no-reference"], { home, env });
@@ -1639,24 +1639,27 @@ describe("model choices", () => {
     const user = { version: 1, harnesses: { codex: { levels: { deep: { model: "gpt-6-luna", effort: "low" } } } } };
     const override = { version: 1, harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "ultra" } } } } };
     const projectConfig = path.join(project, ".canonkit", "models.json");
-    const globalFile = path.join(home, ".codex", "agents", "archie.toml");
-    const shadow = path.join(project, ".codex", "agents", "archie.toml");
+    const globalFile = path.join(home, ".codex", "agents", "architect.toml");
+    const shadow = path.join(project, ".codex", "agents", "architect.toml");
     await writeJson(userModels(home), user);
     await writeJson(projectConfig, override);
-    const shadowState = () => JSON.parse(run(["models", "show", "--json"], { home, cwd: project, env }).out).harnesses.codex.agents.archie.projectFile.status;
+    const shadowState = () =>
+      JSON.parse(run(["models", "show", "--json"], { home, cwd: project, env }).out).harnesses.codex.agents.architect.projectFile.status;
     assert.equal(shadowState(), "missing");
-    assert.match(run(["doctor"], { home, cwd: project, env }).out, /Codex project agent archie: project file missing/);
+    assert.match(run(["doctor"], { home, cwd: project, env }).out, /Codex project agent architect: project file missing/);
     let result = run(["install", "--codex", "--no-reference"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
     assert.equal(shadowState(), "current");
     assert.match(await read(globalFile), /^model = "gpt-6-luna"$/m);
     assert.match(await read(shadow), /^model = "gpt-6-astra"$/m);
     assert.match(await read(shadow), /^model_reasoning_effort = "ultra"$/m);
-    const revisedAgents = (await readAgents()).map((agent) => (agent.name === "archie" ? { ...agent, body: `${agent.body}\nUPDATED_SOURCE` } : agent));
-    assert.ok((await modelDiagnosis(revisedAgents, { home, cwd: project })).some((row) => /Codex project agent archie: project file stale/.test(row.detail)));
+    const revisedAgents = (await readAgents()).map((agent) => (agent.name === "architect" ? { ...agent, body: `${agent.body}\nUPDATED_SOURCE` } : agent));
+    assert.ok(
+      (await modelDiagnosis(revisedAgents, { home, cwd: project })).some((row) => /Codex project agent architect: project file stale/.test(row.detail)),
+    );
     await writeJson(projectConfig, { version: 1, harnesses: { codex: { levels: { deep: { model: "gpt-6-astra", effort: "low" } } } } });
     assert.equal(shadowState(), "stale");
-    assert.match(run(["doctor"], { home, cwd: project, env }).out, /Codex project agent archie: project file stale/);
+    assert.match(run(["doctor"], { home, cwd: project, env }).out, /Codex project agent architect: project file stale/);
     await writeJson(projectConfig, override);
     result = run(["uninstall", "--project"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
@@ -1667,12 +1670,12 @@ describe("model choices", () => {
 
     await writeJson(projectConfig, { version: 1, harnesses: {} });
     assert.equal(shadowState(), "retire-pending");
-    assert.match(run(["doctor"], { home, cwd: project, env }).out, /Codex project agent archie: project file retire-pending/);
+    assert.match(run(["doctor"], { home, cwd: project, env }).out, /Codex project agent architect: project file retire-pending/);
     result = run(["install", "--codex", "--no-reference"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
     assert.equal(existsSync(shadow), false);
 
-    await writeFile(shadow, 'name = "archie"\n# personal agent\n');
+    await writeFile(shadow, 'name = "architect"\n# personal agent\n');
     await writeJson(projectConfig, override);
     result = run(["install", "--codex", "--no-reference"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
@@ -1685,7 +1688,7 @@ describe("model choices", () => {
     assert.equal(result.status, 0, result.out);
     await writeFile(shadow, (await read(shadow)) + "# edited\n");
     assert.equal(shadowState(), "edited");
-    assert.match(run(["doctor"], { home, cwd: project, env }).out, /Codex project agent archie: project file edited/);
+    assert.match(run(["doctor"], { home, cwd: project, env }).out, /Codex project agent architect: project file edited/);
     result = run(["install", "--codex", "--no-reference"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
     assert.match(result.out, /ownership detached/);
@@ -1699,10 +1702,13 @@ describe("model choices", () => {
     const { root, home, project } = await scratch("codex-specialist-choice");
     const env = await recordingCodex(root);
     await writeJson(userModels(home), { version: 1, harnesses: { codex: { levels: { standard: { model: "gpt-6-luna", effort: "low" } } } } });
-    await writeJson(path.join(project, ".canonkit", "models.json"), { version: 1, harnesses: { codex: { agents: { maya: { effort: "medium" } } } } });
-    const result = run(["add", "maya"], { home, cwd: project, env });
+    await writeJson(path.join(project, ".canonkit", "models.json"), {
+      version: 1,
+      harnesses: { codex: { agents: { "game-designer": { effort: "medium" } } } },
+    });
+    const result = run(["add", "game-designer"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
-    const agent = await read(path.join(project, ".codex", "agents", "maya.toml"));
+    const agent = await read(path.join(project, ".codex", "agents", "game-designer.toml"));
     assert.match(agent, /^model = "gpt-6-luna"$/m);
     assert.match(agent, /^model_reasoning_effort = "medium"$/m);
   });
@@ -1719,9 +1725,9 @@ describe("model choices", () => {
     });
     const result = run(["install", "--codex", "--no-reference"], { home, cwd: project, env });
     assert.equal(result.status, 0, result.out);
-    assert.equal(existsSync(path.join(project, ".codex", "agents", "archie.toml")), false);
+    assert.equal(existsSync(path.join(project, ".codex", "agents", "architect.toml")), false);
     const doctor = run(["doctor"], { home, cwd: project, env });
-    assert.doesNotMatch(doctor.out, /Codex project agent archie: project file missing/);
+    assert.doesNotMatch(doctor.out, /Codex project agent architect: project file missing/);
     assert.match(doctor.out, /Codex model\/effort pairs are incompatible/);
   });
 
@@ -1731,10 +1737,10 @@ describe("model choices", () => {
     const outside = path.join(root, "external-config");
     await writeJson(path.join(outside, "models.json"), { version: 1, harnesses: {} });
     await symlink(outside, path.join(project, ".canonkit"), process.platform === "win32" ? "junction" : "dir");
-    const result = run(["add", "maya"], { home, cwd: project, env });
+    const result = run(["add", "game-designer"], { home, cwd: project, env });
     assert.equal(result.status, 1, result.out);
     assert.match(result.out, /symbolic link or junction/);
-    assert.equal(existsSync(path.join(project, ".codex", "agents", "maya.toml")), false);
+    assert.equal(existsSync(path.join(project, ".codex", "agents", "game-designer.toml")), false);
   });
 
   test("Codex project install refuses a linked .codex directory before global writes", async () => {
@@ -1749,8 +1755,8 @@ describe("model choices", () => {
     const result = run(["install", "--codex", "--no-reference"], { home, cwd: project, env });
     assert.equal(result.status, 1, result.out);
     assert.match(result.out, /symbolic link or junction/);
-    assert.equal(existsSync(path.join(home, ".codex", "agents", "archie.toml")), false);
-    assert.equal(existsSync(path.join(outside, "agents", "archie.toml")), false);
+    assert.equal(existsSync(path.join(home, ".codex", "agents", "architect.toml")), false);
+    assert.equal(existsSync(path.join(outside, "agents", "architect.toml")), false);
   });
 
   // The installer adds the tool restriction translated from `access`; the rest is the source.
@@ -1772,22 +1778,22 @@ describe("model choices", () => {
     const { env } = await recordingClaude(root);
     await writeJson(userModels(home), {
       version: 1,
-      harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } }, agents: { quinn: { effort: "xhigh" } } } },
+      harnesses: { claude: { levels: { deep: { model: "opus", effort: "high" } }, agents: { "qa-reviewer": { effort: "xhigh" } } } },
     });
     assert.equal(run(["install", "--claude", "--no-reference"], { home, env }).status, 0);
-    const archie = await read(path.join(home, ".claude", "agents", "archie.md"));
-    assert.match(archie, /^need: deep\naccess: read\ntools: [^\n]+\nmodel: "opus"\neffort: "high"\n---$/m);
-    assert.equal(body(archie), body(await source("archie")));
-    const quinn = await read(path.join(home, ".claude", "agents", "quinn.md"));
-    assert.match(quinn, /^effort: "xhigh"$/m);
-    assert.doesNotMatch(quinn, /^model:/m);
-    assert.equal(await read(path.join(home, ".claude", "agents", "bob.md")), await source("bob"));
+    const architect = await read(path.join(home, ".claude", "agents", "architect.md"));
+    assert.match(architect, /^need: deep\naccess: read\ntools: [^\n]+\nmodel: "opus"\neffort: "high"\n---$/m);
+    assert.equal(body(architect), body(await source("architect")));
+    const reviewer = await read(path.join(home, ".claude", "agents", "qa-reviewer.md"));
+    assert.match(reviewer, /^effort: "xhigh"$/m);
+    assert.doesNotMatch(reviewer, /^model:/m);
+    assert.equal(await read(path.join(home, ".claude", "agents", "software-engineer.md")), await source("software-engineer"));
     const doctor = run(["doctor"], { home, env });
     assert.match(doctor.out, /^OK\s+agents: /m, "doctor compares with the generated agent");
 
     await writeJson(userModels(home), { version: 1, harnesses: {} });
     assert.equal(run(["install", "--claude", "--no-reference"], { home, env }).status, 0);
-    assert.equal(unrestricted(await read(path.join(home, ".claude", "agents", "archie.md"))), await source("archie"));
+    assert.equal(unrestricted(await read(path.join(home, ".claude", "agents", "architect.md"))), await source("architect"));
   });
 
   test("install refreshes discovery; a dry run starts nothing and says so", async () => {
@@ -1815,15 +1821,15 @@ describe("model choices", () => {
       harnesses: { claude: { levels: { standard: { model: "fable", effort: "low" } } } },
     });
     assert.equal(run(["install", "--claude", "--no-reference"], { home, cwd: project, env }).status, 0);
-    const bob = await read(path.join(home, ".claude", "agents", "bob.md"));
-    assert.match(bob, /^model: "sonnet"$/m);
-    assert.doesNotMatch(bob, /^effort:/m);
-    const added = run(["add", "maya"], { home, cwd: project, env });
+    const engineer = await read(path.join(home, ".claude", "agents", "software-engineer.md"));
+    assert.match(engineer, /^model: "sonnet"$/m);
+    assert.doesNotMatch(engineer, /^effort:/m);
+    const added = run(["add", "game-designer"], { home, cwd: project, env });
     assert.equal(added.status, 0, added.out);
-    const maya = await read(path.join(project, ".claude", "agents", "maya.md"));
-    assert.match(maya, /^model: "fable"\neffort: "low"\n---$/m);
-    assert.equal(body(maya), body(await source("maya")));
-    assert.doesNotMatch(await read(path.join(project, ".codex", "agents", "maya.toml")), /model/);
+    const designer = await read(path.join(project, ".claude", "agents", "game-designer.md"));
+    assert.match(designer, /^model: "fable"\neffort: "low"\n---$/m);
+    assert.equal(body(designer), body(await source("game-designer")));
+    assert.doesNotMatch(await read(path.join(project, ".codex", "agents", "game-designer.toml")), /model/);
   });
 
   test("an unsupported choices file stops install before anything is written", async () => {
@@ -1849,7 +1855,7 @@ describe("model choices", () => {
     assert.equal(after.status, before.status, after.out);
     assert.match(
       after.out,
-      /^WARN models: Claude Code user level deep: model 'gone-model' is not in the latest discovery \(fable, opus, sonnet, haiku\) — affects agents archie, iris; if Claude Code rejects it they fall back to inherit$/m,
+      /^WARN models: Claude Code user level deep: model 'gone-model' is not in the latest discovery \(fable, opus, sonnet, haiku\) — affects agents architect, ml-engineer; if Claude Code rejects it they fall back to inherit$/m,
     );
     // doctor's security check may ask `claude --version`; discovery's `--help` must not run.
     assert.ok(!starts().slice(startsBefore).includes("--help"), starts().slice(startsBefore).join(","));

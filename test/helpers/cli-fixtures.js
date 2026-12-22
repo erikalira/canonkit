@@ -10,13 +10,24 @@ import path from "node:path";
 
 import { runCli, writeCommand } from "./cli-harness.js";
 
-export const CORE = ["archie", "bob", "gard", "perry", "pipe", "pixie", "quinn", "scott", "spencer", "virgo"];
+export const CORE = [
+  "architect",
+  "devops",
+  "harness-maintainer",
+  "performance-reviewer",
+  "product-owner",
+  "qa-reviewer",
+  "security-reviewer",
+  "software-engineer",
+  "tech-writer",
+  "ux-reviewer",
+];
 // What --wire-hooks appends to opencode.json `permissions`, in order.
 export const OC_ASKS = [
   { action: "shell", resource: "git commit *", effect: "ask" },
   { action: "shell", resource: "git push *", effect: "ask" },
 ];
-export const SPECIALISTS = ["dana", "echo", "iris", "maya", "nova"];
+export const SPECIALISTS = ["audio-designer", "data-analyst", "game-designer", "ml-engineer", "visual-designer"];
 
 // Canonical, because the CLI prints realpaths (doctor's config root, say): on
 // macOS tmpdir is under /var -> /private/var, on a Windows runner an 8.3 name.

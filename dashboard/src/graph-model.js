@@ -6,6 +6,33 @@
 
 export const short = (s, n = 8) => (s.length > n ? `${s.slice(0, n)}…` : s);
 export const human = (s) => s.replaceAll("_", " ").replace(/\b\w/g, (x) => x.toUpperCase());
+// Events keep the agent name they were recorded under, so the role and its
+// pre-4.0 persona name are one agent here. Built standalone: this copies
+// bin/renames.js, and test/dashboard.test.js compares the two.
+export const FORMER_NAMES = {
+  "product-owner": "scott",
+  architect: "archie",
+  "software-engineer": "bob",
+  "qa-reviewer": "quinn",
+  "security-reviewer": "gard",
+  "ux-reviewer": "pixie",
+  "performance-reviewer": "perry",
+  devops: "pipe",
+  "tech-writer": "spencer",
+  "harness-maintainer": "virgo",
+  "data-analyst": "dana",
+  "game-designer": "maya",
+  "visual-designer": "nova",
+  "audio-designer": "echo",
+  "ml-engineer": "iris",
+};
+export const roleOf = (agent) => Object.keys(FORMER_NAMES).find((role) => FORMER_NAMES[role] === agent) ?? agent;
+// A role that had a persona shows it as a label.
+export const agentName = (agent) => {
+  const role = roleOf(agent);
+  if (!Object.hasOwn(FORMER_NAMES, role)) return human(role);
+  return `${role} (${human(FORMER_NAMES[role])})`;
+};
 export const fmtDate = (ts) => (ts ? new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 
 // Screen readers announce each node by this name instead of its concatenated card text.
@@ -136,7 +163,7 @@ function sessionGraph(session, summarise) {
       type: "studio",
       position: { x: 410, y: 40 + i * 150 },
       data: {
-        title: d.agent ? human(d.agent) : `Dispatch ${short(d.executionId)}`,
+        title: d.agent ? agentName(d.agent) : `Dispatch ${short(d.executionId)}`,
         subtitle: `${when} · ${short(d.executionId)}${d.parallel ? " · overlapping dispatch" : ""}`,
         state: d.executionState,
         kind: "dispatch",
@@ -595,7 +622,8 @@ export function mergedTimeline(sessions, { type = "all", agent = "all" } = {}) {
   const rows = [];
   for (const session of sessions) {
     session.observations.forEach((event, index) => {
-      if ((type === "all" || event.type === type) && (agent === "all" || event.data.agent === agent)) rows.push({ sessionId: session.sessionId, index, event });
+      if ((type === "all" || event.type === type) && (agent === "all" || roleOf(event.data.agent) === roleOf(agent)))
+        rows.push({ sessionId: session.sessionId, index, event });
     });
   }
   return rows.sort((a, b) => a.event.timestamp - b.event.timestamp || a.sessionId.localeCompare(b.sessionId) || a.index - b.index);
@@ -605,7 +633,7 @@ export const timelineAgents = (sessions) => [
   ...new Set(
     sessions
       .flatMap((s) => s.observations)
-      .map((e) => (typeof e.data.agent === "string" ? e.data.agent : ""))
+      .map((e) => (typeof e.data.agent === "string" ? roleOf(e.data.agent) : ""))
       .filter(Boolean),
   ),
 ];

@@ -1,6 +1,6 @@
-# Perry: measurement procedure
+# performance-reviewer: measurement procedure
 
-Part of Perry's instructions (`agents/perry.md`), read on demand: before running
+Part of the performance-reviewer's instructions (`agents/performance-reviewer.md`), read on demand: before running
 a measurement, judging a number or questioning a budget.
 
 ## Measurement discipline

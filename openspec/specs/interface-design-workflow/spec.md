@@ -12,7 +12,7 @@ CanonKit SHALL offer `ui-design` and `ui-review` as independently installable pr
 #### Scenario: Only the design skill is requested
 - **WHEN** a user explicitly adds `ui-design` in a consuming project
 - **THEN** its namespaced skill copies are installed in that project
-- **AND** `ui-review`, Nova, other packs and HOME files are unchanged
+- **AND** `ui-review`, visual-designer, other packs and HOME files are unchanged
 
 ### Requirement: Design decisions follow the product and existing direction
 The design procedure SHALL establish the user's task, information priority, existing visual system, relevant constraints and reference observations before recommending changes. It SHALL use existing exemplars, explain important choices and preserve an established direction unless a departure is requested or justified. Finish findings SHALL identify an element, observed defect and smallest correction within that direction.

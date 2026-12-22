@@ -739,7 +739,7 @@ test("retained totals compare main and subagents and rank agent types", () => {
   assert.deepEqual(r.subagents, { chars: 3700, calls: 4 });
   assert.deepEqual(r.unknown, { chars: 1, calls: 1 });
   const bob = r.agents[0];
-  assert.deepEqual([bob.agent, bob.dispatches, bob.measured_dispatches, bob.chars, bob.calls], ["bob", 3, 2, 3500, 3]);
+  assert.deepEqual([bob.agent, bob.dispatches, bob.measured_dispatches, bob.chars, bob.calls], ["software-engineer", 3, 2, 3500, 3]);
   assert.deepEqual(
     bob.contributors.map((g) => [g.tool, g.chars, g.max_chars]),
     [
@@ -747,7 +747,7 @@ test("retained totals compare main and subagents and rank agent types", () => {
       ["Bash", 500, 500],
     ],
   );
-  assert.equal(r.agents[1].agent, "quinn");
+  assert.equal(r.agents[1].agent, "qa-reviewer", "grouped under the role, though recorded as quinn");
 });
 
 test("tool results are read from both logs: 1.1.5 history in events.jsonl, new lines in tool-results.jsonl", async () => {
@@ -888,7 +888,8 @@ test("dashboard compares main and subagents, flags insufficient data and offers 
       { session: "old", event: "agent_end", id: "tu-1", agent_id: "a1", agent: "bob", tool_uses: 40 },
       tr("new", { thread: "main", chars: 70 }),
       tr("new", { ...sub("a2"), tool: "Bash", chars: 2800, tool_use_id: "q" }),
-      { session: "new", event: "agent_end", id: "tu-2", agent_id: "a2", agent: "bob", tool_uses: 1 },
+      // History across the 4.0 rename: "old" was recorded as bob, "new" as the role name.
+      { session: "new", event: "agent_end", id: "tu-2", agent_id: "a2", agent: "software-engineer", tool_uses: 1 },
     ]),
   );
   ctx.fixture = { sessions, retained: retainedTotals(sessions) };
@@ -901,7 +902,7 @@ test("dashboard compares main and subagents, flags insufficient data and offers 
   assert.match(select.children[1].textContent, /no subagent telemetry/);
   assert.equal(select.value, "new");
   assert.match(el("context-threads").innerHTML, /main thread.*70.*subagents.*2\.8k/s);
-  assert.match(el("context-agents").innerHTML, /Bob.*measured.*Bash/s);
+  assert.match(el("context-agents").innerHTML, /software-engineer \(Bob\).*measured.*Bash/s);
   select.value = "old";
   select.change();
   assert.match(el("context-threads").innerHTML, /subagents<\/th><td class="n" colspan="3"><span class="dim">insufficient data/);
@@ -909,7 +910,9 @@ test("dashboard compares main and subagents, flags insufficient data and offers 
   select.value = "*";
   select.change();
   assert.match(el("context-total").textContent, /Retained history: 2 sessions, 1 with subagent telemetry/);
-  assert.match(el("context-agents").innerHTML, /Bob<\/th><td class="dim">2<\/td><td class="dim">1<\/td>/);
+  // Both names are one row, with the persona as its label.
+  assert.match(el("context-agents").innerHTML, /software-engineer \(Bob\)<\/th><td class="dim">2<\/td><td class="dim">1<\/td>/);
+  assert.equal((el("context-agents").innerHTML.match(/<th scope="row">software-engineer/g) ?? []).length, 1);
   // An older server's bare array still renders.
   ctx.legacy = sessions;
   runInNewContext("renderContext(legacy)", ctx);
@@ -1252,7 +1255,8 @@ test("graph model: timeline merge order and node resolution across sessions", as
     mergedTimeline(sessions, { type: "prompt" }).map((r) => r.sessionId),
     ["sa", "sb"],
   );
-  assert.deepEqual(timelineAgents(sessions).sort(), ["bob", "quinn"]);
+  // Events recorded under the pre-4.0 names are listed under their roles.
+  assert.deepEqual(timelineAgents(sessions).sort(), ["qa-reviewer", "software-engineer"]);
   const sa = sessions.find((s) => s.sessionId === "sa");
   const sb = sessions.find((s) => s.sessionId === "sb");
   assert.equal(nodeIdForEvent(sa, 0, true), "signals:sa", "a prompt maps to its session's summary node");
@@ -1316,6 +1320,96 @@ test("graph model: an edge that loses its active class on a later poll is not re
   assert.notEqual(next, live);
   assert.equal(next.find((e) => e.target === "dispatch:s1:d1").className, undefined, "the ended dispatch's edge drops the active class");
   assert.equal(reuseUnchanged(running, live), live, "a field React Flow added does not count as a change");
+});
+
+test("history across the 4.0 rename: both names are one role, with the persona as its label, and events are not rewritten", async () => {
+  const { agentName, graphFor, mergedTimeline, roleOf, timelineAgents } = await graphModel();
+  const events = [
+    { ts: 10, session: "before", event: "agent_start", id: "d1", agent: "bob" },
+    { ts: 11, session: "before", event: "agent_end", id: "d1", duration_ms: 1 },
+    { ts: 20, session: "after", event: "agent_start", id: "d2", agent: "software-engineer" },
+    { ts: 21, session: "after", event: "agent_end", id: "d2", duration_ms: 1 },
+    { ts: 30, session: "after", event: "agent_start", id: "d3", agent: "qa-reviewer" },
+  ];
+  const copy = JSON.stringify(events);
+  const { sessions } = executionSnapshot(events, undefined, 40);
+  assert.equal(JSON.stringify(events), copy, "the recorded events are untouched");
+  assert.equal(roleOf("bob"), "software-engineer");
+  assert.equal(roleOf("software-engineer"), "software-engineer");
+  assert.equal(roleOf("bob-strict"), "bob-strict", "a look-alike is another agent");
+  assert.equal(agentName("bob"), "software-engineer (Bob)");
+  assert.equal(agentName("software-engineer"), "software-engineer (Bob)");
+  assert.equal(agentName("custom-agent"), "Custom-Agent", "an agent without a persona keeps its plain label");
+  assert.deepEqual(timelineAgents(sessions).sort(), ["qa-reviewer", "software-engineer"]);
+  for (const filter of ["bob", "software-engineer"]) {
+    const rows = mergedTimeline(sessions, { agent: filter });
+    assert.deepEqual(
+      rows.map((r) => r.event.data.agent),
+      ["bob", "software-engineer"],
+      `filtering on ${filter} finds the dispatches recorded under either name`,
+    );
+  }
+  const titles = graphFor(sessions, "observed")
+    .nodes.filter((n) => n.id.startsWith("dispatch:"))
+    .map((n) => n.data.title)
+    .sort();
+  assert.deepEqual(titles, ["qa-reviewer (Quinn)", "software-engineer (Bob)", "software-engineer (Bob)"]);
+
+  // The server's totals group them too, in the retained view.
+  const totals = retainedTotals(
+    contextContributors(
+      lines([
+        tr("before", { ...sub("a1", { agent_type: "bob" }), tool: "Bash", chars: 100, tool_use_id: "t1" }),
+        { session: "before", event: "agent_end", id: "d1", agent_id: "a1", agent: "bob", tool_uses: 1 },
+        tr("after", { ...sub("a2", { agent_type: "software-engineer" }), tool: "Bash", chars: 50, tool_use_id: "t2" }),
+        { session: "after", event: "agent_end", id: "d2", agent_id: "a2", agent: "software-engineer", tool_uses: 1 },
+      ]),
+    ),
+  );
+  assert.deepEqual(
+    totals.agents.map((a) => [a.agent, a.dispatches, a.chars]),
+    [["software-engineer", 2, 150]],
+  );
+});
+
+test("the dashboard's, the server's and the hook's copies of the name table follow bin/renames.js", async () => {
+  const { RENAMES } = await import(new URL("../bin/renames.js", import.meta.url));
+  const model = await graphModel();
+  assert.deepEqual(Object.fromEntries(Object.entries(model.FORMER_NAMES).map(([role, old]) => [old, role])), RENAMES, "dashboard/src/graph-model.js");
+  const server = await readFile(new URL("../dashboard/serve.js", import.meta.url), "utf8");
+  const page = await readFile(new URL("../dashboard/activity.html", import.meta.url), "utf8");
+  const quoted = (s) => `(?:"${s}"|'${s}'|${s})`;
+  for (const [old, role] of Object.entries(RENAMES)) {
+    assert.match(server, new RegExp(`${quoted(role)}: "${old}"`), `dashboard/serve.js: ${old} -> ${role}`);
+    assert.match(page, new RegExp(`${quoted(role)}: \\['${old}', '#[0-9a-f]{6}'\\]`), `dashboard/activity.html: ${old} -> ${role}`);
+  }
+  // Nothing in the page's table is outside the shared one.
+  const roles = [
+    ...page
+      .slice(page.indexOf("const ROLES"))
+      .split("};")[0]
+      .matchAll(/(?:'([\w-]+)'|(\w+)): \['(\w+)'/g),
+  ];
+  assert.deepEqual(roles.map((m) => [m[3], m[1] ?? m[2]]).sort(), Object.entries(RENAMES).sort(), "dashboard/activity.html lists exactly the table");
+
+  // The hook recognizes a reviewer under either name: its copy is the reviewers of the table plus the extras it names itself.
+  const { REVIEWER } = createRequire(import.meta.url)(HOOK);
+  const inHook = REVIEWER.source.match(/\^\(([^)]*)\)/)[1].split("|");
+  const reviewers = ["qa-reviewer", "security-reviewer", "architect", "performance-reviewer"];
+  for (const role of reviewers) {
+    const old = Object.keys(RENAMES).find((o) => RENAMES[o] === role);
+    assert.ok(inHook.includes(role) && inHook.includes(old), `hook REVIEWER carries ${old} and ${role}`);
+  }
+  const named = new Set(inHook);
+  for (const name of inHook) {
+    const isTable = Object.hasOwn(RENAMES, name) || Object.values(RENAMES).includes(name);
+    if (!isTable) continue;
+    const role = RENAMES[name] ?? name;
+    assert.ok(reviewers.includes(role), `${name} is a reviewer in the table`);
+    assert.ok(named.has(role), `${role} accompanies ${name}`);
+  }
+  for (const look of ["gardener-x", "security-reviewerx", "qa-reviewers", "xarchitect"]) assert.equal(REVIEWER.test(look), false, look);
+  for (const ok of ["gard", "gard-strict", "architect-2", "perry", "performance-reviewer"]) assert.equal(REVIEWER.test(ok), true, ok);
 });
 
 test("graph model: unchanged polls keep identities, so nothing re-renders", async () => {

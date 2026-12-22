@@ -18,10 +18,10 @@ verification: a label change without motion/geometry effects needs fit and acces
 checks, no new brief, token audit, whole-flow audit, performance run or universal
 state × viewport × theme × locale matrix.
 
-Skills collect evidence without creating an owner or veto. Pixie judges task and
+Skills collect evidence without creating an owner or veto. ux-reviewer judges task and
 reading priority, comprehension, interaction, interface states and accessibility;
-an installed Nova or designated visual owner judges visual expression. Bob
-implements, Quinn verifies; Archie retains shared technical contracts and Perry
+an installed visual-designer or designated visual owner judges visual expression. software-engineer
+implements, qa-reviewer verifies; architect retains shared technical contracts and performance-reviewer
 measurement/budgets. Route concrete risks using existing rules, not a full chain.
 Without a visual owner, disclose missing authority for new direction and continue
 concrete established work. Never impersonate or install a specialist/pack.
@@ -48,7 +48,7 @@ never "Loading…" text; inline progress in the triggering control is fine), emp
 same shared component), partial-data (available versus unavailable portions),
 success (completed result/next action) and permission (access boundary and safe
 request/return) states. Include validation and disabled behaviour where relevant;
-state existence remains Pixie's decision, not permission to change authentication
+state existence remains ux-reviewer's decision, not permission to change authentication
 or product scope.
 
 Exercise the action's promised final result and supported recovery. Preserve input,
@@ -94,7 +94,7 @@ together. Use rendered or computed evidence: compare computed transitions and
 colours across parts after entering each region. Different targets for state
 variants or a transition on only one part can split an otherwise valid control.
 An already coherent control's local label/colour/spacing edit does not require
-this computed-style pass. Pixie owns interaction coherence; visual harmony stays
+this computed-style pass. ux-reviewer owns interaction coherence; visual harmony stays
 with the installed visual owner.
 
 ## M4 — Motion, geometry and continuity
@@ -111,7 +111,7 @@ Check stable geometry during fallback/content, asset, counter and label changes
 even without animation. For relevant dragging/swiping, exercise the relevant
 input/device context and an operable alternative. Continuous work must pause/stop
 or clean up when no longer needed, returning in the intended state. For credible
-cost risks use Perry's existing measurement/budget method and report actual
+cost risks use performance-reviewer's existing measurement/budget method and report actual
 evidence or its absence. Smooth appearance or source-level optimization does not
 prove performance. Do not impose libraries, presets, hardware gates or universal
 bans on layout animation/native controls.

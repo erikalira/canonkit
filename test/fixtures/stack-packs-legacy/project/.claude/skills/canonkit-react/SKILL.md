@@ -49,7 +49,7 @@ or upgrade React/framework majors to bypass a diagnostic.
 
 ## Team boundary
 
-Use this knowledge while Bob implements or Quinn reviews; the skill adds no
+Use this knowledge while software-engineer implements or qa-reviewer reviews; the skill adds no
 reviewer, verdict or mandatory dispatch. Route the actual change by the existing
 risk rules. Report the checks that ran and prerequisites that were unavailable.
 

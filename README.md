@@ -93,7 +93,7 @@ npx canonkit doctor
 
 ```text
 /agents
-# Expected: the ten core agents (scott, archie, bob, ...) are listed.
+# Expected: the ten core agents (product-owner, architect, software-engineer, ...) are listed.
 ```
 
 Open a new Claude Code session in any project, then inspect `<repo>/.claude/settings.json` and the security report; your selected Manual, Auto, Edit automatically or Plan mode still controls ordinary approvals.
@@ -226,20 +226,20 @@ that gets re-read on every later turn, for a one-word fix.
 **"Add refresh tokens to `src/auth/session.js`."** This is HIGH, because it
 touches auth. Here is what happens:
 
-1. The main agent plans to bring in **Gard** (security), the owner of auth.
+1. The main agent plans to bring in **security-reviewer**, the owner of auth.
 2. The main agent follows the authorization and review instructions. If you also
    wired the optional hooks, editing `src/auth/session.js` fires their HIGH-risk
    gate and you confirm the edit.
 3. The work is not done on the author's word. With hooks wired, the Stop gate
-   checks whether an independent reviewer (Quinn, Gard, Archie, Perry or a
-   project reviewer) was dispatched, or resumed with a message, **after the last
+   checks whether an independent reviewer (qa-reviewer, security-reviewer,
+   architect, performance-reviewer or a project reviewer) was dispatched, or resumed with a message, **after the last
    gated edit**. If none was, it blocks the turn once
    and asks for one.
 
 There is a case in between: fixing a typo in a *comment* in
 `src/auth/messages.js`. The optional gate still fires, because the file is in `auth/`. The
 risk is still LOW, though, and the expected behavior is to confirm, explain why,
-and **not** pull in Gard. A gate tells you to look again at the risk; it does not
+and **not** pull in security-reviewer. A gate tells you to look again at the risk; it does not
 make the change HIGH.
 
 ## The team
@@ -248,16 +248,16 @@ make the change HIGH.
 
 | Agent | Owns | Blocking authority |
 |---|---|---|
-| **Scott** | product: problem, scope, acceptance criteria, success metrics | veto |
-| **Archie** | architecture: patterns, module/service boundaries, public contracts, new services | veto |
-| **Bob** | implementation: code, debugging, refactoring, integration | none |
-| **Quinn** | quality: test strategy, coverage, edge cases, regression risk | veto |
-| **Gard** | security: auth, permissions, secrets, exposure, dependencies, Docker/Compose | veto |
-| **Pixie** | UX: flows, UI states, accessibility, microcopy | veto |
-| **Perry** | perceived speed: budgets, measurement, production-build evidence | blocks; sole authority to loosen a budget |
-| **Pipe** | operations: CI/CD, deploy, rollback, observability, jobs, running migrations | blocks |
-| **Spencer** | documentation: ADRs, specs, API docs, runbooks, release notes | veto |
-| **Virgo** | the team's own configuration: agents, skills, these managed blocks | none |
+| **product-owner** | product: problem, scope, acceptance criteria, success metrics | veto |
+| **architect** | architecture: patterns, module/service boundaries, public contracts, new services | veto |
+| **software-engineer** | implementation: code, debugging, refactoring, integration | none |
+| **qa-reviewer** | quality: test strategy, coverage, edge cases, regression risk | veto |
+| **security-reviewer** | security: auth, permissions, secrets, exposure, dependencies, Docker/Compose | veto |
+| **ux-reviewer** | UX: flows, UI states, accessibility, microcopy | veto |
+| **performance-reviewer** | perceived speed: budgets, measurement, production-build evidence | blocks; sole authority to loosen a budget |
+| **devops** | operations: CI/CD, deploy, rollback, observability, jobs, running migrations | blocks |
+| **tech-writer** | documentation: ADRs, specs, API docs, runbooks, release notes | veto |
+| **harness-maintainer** | the team's own configuration: agents, skills, these managed blocks | none |
 
 **Specialists**: not installed by default. A project gets one only when you
 choose it in the install flow or add it explicitly, so no agent gets called
@@ -265,17 +265,17 @@ just to round out the list:
 
 | Agent | Install when the project has... |
 | --- | --- |
-| **maya** | gameplay or gamification: core loop, progression, balance |
-| **nova** | UI visual design and cross-media art direction: typography, composition, colour, characters and VFX |
-| **echo** | sound that carries meaning: SFX as feedback, adaptive music |
-| **dana** | real users and data: telemetry, funnels, A/B tests |
-| **iris** | ML or computer vision: extraction, datasets, model evaluation |
+| **game-designer** | gameplay or gamification: core loop, progression, balance |
+| **visual-designer** | UI visual design and cross-media art direction: typography, composition, colour, characters and VFX |
+| **audio-designer** | sound that carries meaning: SFX as feedback, adaptive music |
+| **data-analyst** | real users and data: telemetry, funnels, A/B tests |
+| **ml-engineer** | ML or computer vision: extraction, datasets, model evaluation |
 
 ### Add project specialists
 
 ```bash
 cd my-project
-npx canonkit add maya nova
+npx canonkit add game-designer visual-designer
 # Expected: writes native agent profiles and the project's AGENTS.md.
 ```
 
@@ -289,10 +289,10 @@ Review are in [docs/team.md](https://github.com/erikalira/canonkit/blob/main/doc
 
 | Principle | In practice | Who |
 |---|---|---|
-| **High cohesion** | What changes for the same reason stays together; file size alone is no reason to split. | Bob writes, Archie judges |
-| **Low coupling** | Strong dependencies stay inside a module, not across a boundary. | Archie |
-| **Low ambiguity** | One name per concept; distinct states are distinct values, not an overloaded `null`. | Bob writes, Quinn reviews |
-| **High explicitness** | Inputs are passed in and side effects are visible, with no hidden state. | Bob writes, Quinn reviews |
+| **High cohesion** | What changes for the same reason stays together; file size alone is no reason to split. | software-engineer writes, architect judges |
+| **Low coupling** | Strong dependencies stay inside a module, not across a boundary. | architect |
+| **Low ambiguity** | One name per concept; distinct states are distinct values, not an overloaded `null`. | software-engineer writes, qa-reviewer reviews |
+| **High explicitness** | Inputs are passed in and side effects are visible, with no hidden state. | software-engineer writes, qa-reviewer reviews |
 
 These are instructions, not automated checks. They apply to new or changed code
 when these agents are involved, never as a reason to refactor what a change does
@@ -330,7 +330,7 @@ npx canonkit remove react
 
 All packs are independently opt-in, including the three design-practice IDs above
 when using a CLI that includes them; this table lists availability, not installed
-state. No pack installs Nova, Maya or another pack. Existing agents update only
+state. No pack installs visual-designer, game-designer or another pack. Existing agents update only
 through explicit reinstall/re-add; see [installation](docs/install.md#stack-packs-per-project)
 for updates and removal before downgrade: remove every pack the expanded CLI added
 or re-added, not only the three design IDs; older installs show `partial` until
@@ -360,9 +360,9 @@ gate`. The context-size reminder is plain text.
 | **Secret (block)** | a private key or cloud key would be written to a file | It is denied. Move the value to an env var or a secret store. |
 | **File access through the shell (block)** | `cat`, `head`, `tail` or `sed` given a file, `sed -i`, a `>`/`>>` to a file, `tee`, or PowerShell `Get-Content`, `Set-Content`, `Add-Content`, `Out-File`. Claude Code only. | It is denied, and the reason tells the model to use Read, Edit or Write. `grep`, `find`, `ls`, filters such as `npm test \| tail -20`, `/dev/null` and `2>&1` pass. Any other gate that matches the command answers first. |
 | **Secret (ask)** | something looks like a hardcoded credential | Confirm only if it is not a real secret, such as a test fixture. |
-| **HIGH-risk surface** | an edit or shell write to an auth, secret, migration or contract path | The prompt asks for who imports or calls the file, which public contract it touches (or "none") and the rollback: answer before confirming. Look again at the risk. If it really is HIGH, plan the owner's review (Gard, Archie). If it is LOW, confirm and say why. |
-| **Performance budget** | an edit to a budget file (lighthouserc, size-limit, `budget.json`, ...) | The prompt fires either way, because the hook sees the path and not the direction. Confirm a tightening. Loosening is Perry's call, with a measured floor. |
-| **Definition of done** (Stop) | gated files were edited and no reviewer was dispatched after the last edit | Dispatch (or resume) Quinn, Gard, Archie, Perry or a project reviewer, or say explicitly why review isn't needed. Fires once per turn. |
+| **HIGH-risk surface** | an edit or shell write to an auth, secret, migration or contract path | The prompt asks for who imports or calls the file, which public contract it touches (or "none") and the rollback: answer before confirming. Look again at the risk. If it really is HIGH, plan the owner's review (security-reviewer, architect). If it is LOW, confirm and say why. |
+| **Performance budget** | an edit to a budget file (lighthouserc, size-limit, `budget.json`, ...) | The prompt fires either way, because the hook sees the path and not the direction. Confirm a tightening. Loosening is performance-reviewer's call, with a measured floor. |
+| **Definition of done** (Stop) | gated files were edited and no reviewer was dispatched after the last edit | Dispatch (or resume) qa-reviewer, security-reviewer, architect, performance-reviewer or a project reviewer, or say explicitly why review isn't needed. Fires once per turn. |
 | **Context size** | the session passes ~100k, 150k or 200k tokens | A reminder, not a block. If the subject changed, start a new session from a handoff. |
 
 **False alarms.** The HIGH-risk gate matches paths, so it will sometimes fire on a

@@ -39,19 +39,19 @@ precondition").
   (no hand-kept copies), with the role's mission, authority, boundaries and
   procedures; procedures in `skills/orchestrate/roles/` are reused, not copied.
 - Switching mode removes the previous format, so a role is never installed twice.
-- The team block is written in neutral terms ("consult Gard"), with one short
+- The team block is written in neutral terms ("consult security-reviewer"), with one short
   paragraph per mode that defines consulting: dispatch the agent, or load the
   skill. Harness-specific blocks are generated for each mode; Cline gets its own
   target (`~/.agents/AGENTS.md` and `~/.cline/skills/`, to be confirmed in design).
-- **Who implements**: at MEDIUM the lead implements inline by default; Bob is
+- **Who implements**: at MEDIUM the lead implements inline by default; software-engineer is
   dispatched when delegation buys something concrete (parallel writers in
   separate worktrees, or work whose output would crowd the lead's context).
-  HIGH keeps Bob. In skills mode the lead always implements, with Bob's skill.
+  HIGH keeps software-engineer. In skills mode the lead always implements, with software-engineer's skill.
 - Independent review in skills mode: loading a reviewer's skill in the same
   conversation gives knowledge, not independence. A HIGH change is reviewed in
   a clean session or task carrying the diff, SHA and acceptance criteria. The
   Stop gate is adapted to require that evidence instead of a dispatched agent.
-  **This part is HIGH** (gate behavior): Archie and Gard review it.
+  **This part is HIGH** (gate behavior): architect and security-reviewer review it.
 - Install warns, when Skills is chosen, what is lost: per-role model and effort,
   tool restriction by `access`, and same-conversation independence.
 
@@ -76,6 +76,6 @@ precondition").
 - `agents/*.md` wording that assumes a separate context ("report to the caller").
 - `evals/routing-cases.json` hermetic contract for the new Who implements rule;
   install e2e tests across Node 22/24 on Ubuntu, macOS and Windows.
-- `docs/install.md`, `docs/team.md`, `README.md`, release notes (Spencer).
+- `docs/install.md`, `docs/team.md`, `README.md`, release notes (tech-writer).
 - Out of scope: orchestrators and the factory handoff (change
   `orchestrator-ready-factory`); per-role mixing of formats.

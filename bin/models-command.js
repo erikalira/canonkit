@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { HARNESSES, catalogPath, readCatalog, refreshCatalog, writeCatalog } from "./model-discovery.js";
-import { APPLIED, userConfigPath, projectConfigPath, projectRoot, readChoices, writeChoices, setChoice, resolve, VALUE } from "./model-config.js";
+import { APPLIED, userConfigPath, projectConfigPath, projectRoot, readChoices, writeChoices, setChoice, agentEntry, resolve, VALUE } from "./model-config.js";
 import { repositoryRoot, projectStateDir, safePath } from "./security.js";
 import { LEGEND, rowText } from "./change-rows.js";
 import { NEEDS, PRESETS, applyRecommendedChoices, resolveRecommended } from "./recommended-models.js";
@@ -480,7 +480,8 @@ async function setup(
       }
 
       const levels = doc.harnesses?.[harness]?.levels ?? {};
-      const overrides = doc.harnesses?.[harness]?.agents ?? {};
+      // Keyed by role name, an entry still stored under the old one included.
+      const overrides = Object.fromEntries(agents.map((a) => [a.name, agentEntry(doc, harness, a.name)]).filter(([, entry]) => entry));
       const chosen = await ask({
         type: "multiselect",
         name: harness === "claude" ? "agents" : `${harness}-agents`,
@@ -714,8 +715,10 @@ async function modelDiagnosis(agents, { home = os.homedir(), cwd = process.cwd()
     const usedBy = (layer, kind, name) => {
       // Agents whose effective choice comes from this entry.
       const source = `${layer} ${kind === "levels" ? "level" : "agent override"}`;
+      const doc = layers[layer];
+      const entry = doc?.harnesses?.claude?.[kind]?.[name];
       return agents
-        .filter((a) => (kind === "levels" ? a.need === name : a.name === name))
+        .filter((a) => (kind === "levels" ? a.need === name : agentEntry(doc, "claude", a.name) === entry))
         .filter((a) => {
           const r = resolve(a, "claude", layers);
           return r.model.source === source || r.effort.source === source;

@@ -35,7 +35,10 @@ core = {a for a in agents if tier(a) == "core"}
 specialists = {a for a in agents if tier(a) == "specialist"}
 problems = []
 
-named = {a for a in agents if re.search(rf"\*\*{a.capitalize()}\*\*", block)}
+# The specialists section lists them as "- **name** — ..." bullets, which is the
+# one place a specialist belongs; any other bold mention routes it for everyone.
+routed = re.sub(r"^- \*\*[a-z0-9-]+\*\* — ", "- ", block, flags=re.M)
+named = {a for a in agents if re.search(rf"\*\*{a}\*\*", routed)}
 
 # A core agent missing from the block is invisible to whoever dispatches.
 missing = sorted(core - named)
@@ -55,7 +58,7 @@ if leaked:
 # claimed here and absent from the agent file misroutes in silence.
 for a in sorted(named):
     declares = re.search(r"may veto|^\s*[-*]\s*veto\b", agent_text(a), re.M) is not None
-    row = re.search(rf"^\|\s*\*\*{a.capitalize()}\*\*.*$", block, re.M)
+    row = re.search(rf"^\|\s*\*\*{a}\*\*.*$", block, re.M)
     claims = bool(row) and "veto" in row.group(0).split("|")[-2]
     if declares != claims:
         problems.append(
@@ -76,7 +79,7 @@ if re.search(r"^@\S*AGENTS\.md", routing, re.M):
     problems.append("routing-block.md imports AGENTS.md — where Claude Code already loads it as an ancestor of the project, the import loads it twice")
 if "~/AGENTS.md" not in routing:
     problems.append("routing-block.md does not point at ~/AGENTS.md")
-if re.search(r"^\|\s*\*\*\w+\*\*", routing, re.M):
+if re.search(r"^\|\s*\*\*[\w-]+\*\*", routing, re.M):
     problems.append("routing-block.md restates the roster table — it belongs in agents-block.md")
 
 # Both blocks load in every project of everyone who installs canonkit. A skill

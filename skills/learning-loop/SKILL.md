@@ -123,7 +123,7 @@ Claude profile with hooks registered measures 3,289 words, leaving 211 words
 profile and delta. If the 3,500-word ceiling is exceeded, propose a compensating
 cut and remeasure the combined diff; never silently raise the budget.
 
-Quinn reviews acceptance and coverage when applicable; route the actual change to
+qa-reviewer reviews acceptance and coverage when applicable; route the actual change to
 owners required by its risk. HIGH changes require an applicable independent review
 after the last edit. Record the actual human decision, decision-maker and date with
 its established scope. Respect authorization already given for the concrete action;

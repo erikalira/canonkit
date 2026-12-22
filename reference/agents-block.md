@@ -19,24 +19,24 @@ who can stop a change.
 
 | Agent | Owns | Blocking authority |
 |---|---|---|
-| **Scott** | product: problem, scope, acceptance criteria, success metrics | veto |
-| **Archie** | architecture: patterns, module/service boundaries, public contracts, new services | veto |
-| **Bob** | implementation: code, debugging, refactoring, integration | none |
-| **Quinn** | quality: test strategy, coverage, edge cases, regression risk | veto |
-| **Gard** | security: auth, permissions, secrets, exposure, dependencies, Docker/Compose | veto |
-| **Pixie** | UX: flows, UI states, accessibility, microcopy | veto |
-| **Perry** | perceived speed: budgets, measurement, production-build evidence | blocks; sole authority to loosen a budget |
-| **Pipe** | operations: CI/CD, deploy, rollback, observability, jobs, running migrations | blocks |
-| **Spencer** | documentation: ADRs, specs, API docs, runbooks, release notes | veto |
-| **Virgo** | the team's own configuration: agents, skills, these managed blocks | none |
+| **product-owner** | product: problem, scope, acceptance criteria, success metrics | veto |
+| **architect** | architecture: patterns, module/service boundaries, public contracts, new services | veto |
+| **software-engineer** | implementation: code, debugging, refactoring, integration | none |
+| **qa-reviewer** | quality: test strategy, coverage, edge cases, regression risk | veto |
+| **security-reviewer** | security: auth, permissions, secrets, exposure, dependencies, Docker/Compose | veto |
+| **ux-reviewer** | UX: flows, UI states, accessibility, microcopy | veto |
+| **performance-reviewer** | perceived speed: budgets, measurement, production-build evidence | blocks; sole authority to loosen a budget |
+| **devops** | operations: CI/CD, deploy, rollback, observability, jobs, running migrations | blocks |
+| **tech-writer** | documentation: ADRs, specs, API docs, runbooks, release notes | veto |
+| **harness-maintainer** | the team's own configuration: agents, skills, these managed blocks | none |
 
-**Tool access.** `read` agents (Archie, Quinn, Scott, Gard) review and advise,
-`inspect` agents (Pixie, Perry) also use browser/MCP evidence, Spencer may edit
-documentation, and Bob, Pipe and Virgo are `full`. A level limits tools; it is
+**Tool access.** `read` agents (architect, qa-reviewer, product-owner, security-reviewer) review and advise,
+`inspect` agents (ux-reviewer, performance-reviewer) also use browser/MCP evidence, tech-writer may edit
+documentation, and software-engineer, devops and harness-maintainer are `full`. A level limits tools; it is
 not a security boundary.
 
-**Who implements.** At MEDIUM and HIGH, code and test changes are made by Bob;
-Pipe and Virgo write only inside their own domain (operations and team
+**Who implements.** At MEDIUM and HIGH, code and test changes are made by software-engineer;
+devops and harness-maintainer write only inside their own domain (operations and team
 configuration). Owners and reviewers return findings, not patches. At LOW the
 lead may edit inline. This is a routing rule, not an enforced one: nothing
 prevents another agent from writing, so the lead checks who made each edit.
@@ -48,11 +48,11 @@ installed it there with `npx canonkit add <name>`; that project's `AGENTS.md`
 then lists it with its authority. Absence is intentional: it keeps the team from
 growing without need.
 
-- **maya** — game design: core loop, progression, reward, difficulty, balance, playtest.
-- **nova** — UI visual design and cross-media art direction: typography, composition, colour, characters and VFX.
-- **echo** — audio: sonic identity, mix hierarchy, SFX as feedback, adaptive music.
-- **dana** — data and experimentation: event taxonomy, telemetry schemas, metric definitions, funnels, A/B tests.
-- **iris** — ML/computer vision: extraction from unstructured data, datasets, model evaluation, prediction confidence.
+- **game-designer** — game design: core loop, progression, reward, difficulty, balance, playtest.
+- **visual-designer** — UI visual design and cross-media art direction: typography, composition, colour, characters and VFX.
+- **audio-designer** — audio: sonic identity, mix hierarchy, SFX as feedback, adaptive music.
+- **data-analyst** — data and experimentation: event taxonomy, telemetry schemas, metric definitions, funnels, A/B tests.
+- **ml-engineer** — ML/computer vision: extraction from unstructured data, datasets, model evaluation, prediction confidence.
 
 If a specialist is not installed, **do not invent its role or cover the domain
 yourself** — say the domain has no owner in this project and that
@@ -64,11 +64,11 @@ HIGH-risk surfaces = auth, secrets, migrations, public contracts, new services.
 
 Route each one to its owner, named or not. Not optional at HIGH risk:
 
-- auth / secrets → **Gard**;
-- public contracts / new services → **Archie**;
-- migrations → **Archie** for the model and **Pipe** for the run.
+- auth / secrets → **security-reviewer**;
+- public contracts / new services → **architect**;
+- migrations → **architect** for the model and **devops** for the run.
 
-A dependency change is MEDIUM, not a HIGH-risk surface: route it to **Gard** when
+A dependency change is MEDIUM, not a HIGH-risk surface: route it to **security-reviewer** when
 it adds a package or code that runs at install or build time; a lockfile-only
 patch bump stays inline.
 
@@ -76,14 +76,14 @@ patch bump stays inline.
 change, against a named and concrete risk — never for completeness or taste: a
 veto that fires on taste teaches the team to route around vetoes, including the
 ones that matter. At LOW it becomes a note, not a block; the one exception is an
-exposed secret, which Gard blocks at any level, because a leak is not reversible.
+exposed secret, which security-reviewer blocks at any level, because a leak is not reversible.
 Overruling a veto is the lead's call (the user, when one is present): the agent
 records the risk as its file describes and keeps helping.
 
 **No self-merge on HIGH risk.** A change to a HIGH-risk surface is not closed on
 the author's own review: an independent reviewer weighs in **after the last
-edit** — **Quinn** for acceptance criteria, **Gard** for security, **Archie** for
-contract/architecture, **Perry** for a performance budget, or a project reviewer.
+edit** — **qa-reviewer** for acceptance criteria, **security-reviewer** for security, **architect** for
+contract/architecture, **performance-reviewer** for a performance budget, or a project reviewer.
 A review from earlier work does not carry: fresh eyes catch risks the author
 missed. Small HIGH-risk changes still need review.
 **Trivial** means local, reversible, with no behavior, contract, security or
@@ -91,8 +91,8 @@ shared-runtime effects: e.g. a private-comment typo, even in an auth file.
 Classify its effect, not the path alone. Say why it qualifies; a one-line auth
 behavior or public-contract change does not.
 
-**Pipe owns whether the system is up and observable; Perry owns whether it is
-fast enough for a person; Pixie owns what the user sees.** The three meet on the
+**devops owns whether the system is up and observable; performance-reviewer owns whether it is
+fast enough for a person; ux-reviewer owns what the user sees.** The three meet on the
 same screen and decide different things.
 
 ## Orchestration rules

@@ -863,7 +863,7 @@ describe("install --wire-hooks for Codex", () => {
     const codexHome = path.join(root, "elsewhere");
     const { out, status } = wire(home, [], { CODEX_HOME: codexHome });
     assert.equal(status, 0, out);
-    assert.ok(existsSync(path.join(codexHome, "agents", "bob.toml")));
+    assert.ok(existsSync(path.join(codexHome, "agents", "software-engineer.toml")));
     assert.deepEqual((await readdir(path.join(codexHome, "canonkit"))).sort(), [...HOOK_FILES.codex].sort());
     const { hooks } = JSON.parse(await read(path.join(codexHome, "hooks.json")));
     assert.equal(hooks.PreToolUse[0].hooks[0].command, codexCommand(home, codexHome));

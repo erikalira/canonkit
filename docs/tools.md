@@ -204,7 +204,7 @@ and commands: it lists the files of every possible harness and you delete them
 yourself. Running `add` or `remove` twice leaves
 `AGENTS.md` and `.gitignore` the same.
 
-Raising a pin is a MEDIUM change, reviewed by Gard. Whoever published the
+Raising a pin is a MEDIUM change, reviewed by security-reviewer. Whoever published the
 `graphifyy` package has a Trusted Publishing attestation that matches the declared
 repository; what remained open is in the ADR.
 
@@ -257,8 +257,8 @@ OpenSpec holds the durable state; canonkit applies risk, ownership, gates and
 reviews; Graphify provides evidence from the code. The handoff and closing bridge
 is in [OpenSpec change lifecycle](../skills/orchestrate/SKILL.md#openspec-change-lifecycle):
 reuse the change, the planning root and the artifacts of the selected schema.
-Scott defines acceptance, Archie records structural decisions when needed, Bob
-implements, Quinn validates behavior when review is needed, and Spencer checks for
+product-owner defines acceptance, architect records structural decisions when needed, software-engineer
+implements, qa-reviewer validates behavior when review is needed, and tech-writer checks for
 drift before a MEDIUM/HIGH close. Completion depends on current evidence and
 reviews, followed by a verified applicable sync and an authorized archive in the
 project's workflow. A parallel PRD, plan or spec does not replace that state. When

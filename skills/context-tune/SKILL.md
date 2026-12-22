@@ -11,7 +11,7 @@ later turn. Noise that one setting can silence costs less silenced in the projec
 than forbidden by a rule that every session loads. This skill finds that noise,
 silences it where the setting stays saved, and shows the measured difference.
 
-This is what the agent reads, not what a person waits for: Perry's budgets and
+This is what the agent reads, not what a person waits for: performance-reviewer's budgets and
 production performance are out of scope.
 
 ## 1. Measure the baseline
@@ -58,13 +58,13 @@ docs or changelog), not from memory: quiet options are renamed between versions.
 ## 4. What not to do
 
 - Switch modes such as `CI=true` without saying what else they change.
-- Silence security output (`npm audit`, advisories): that is Gard's call.
+- Silence security output (`npm audit`, advisories): that is security-reviewer's call.
 - Hide failures. After tuning, a failing test must still show its name, message
   and diff; confirm that from the reporter's docs or a quick failing case, not
   from a quiet green run.
 - Change global configuration (`~/.npmrc`, global git config, user-level
   settings). Everything stays in the project.
-- Change CI configuration without Pipe: CI output is read by people too.
+- Change CI configuration without devops: CI output is read by people too.
 
 ## 5. Measure again and report
 
@@ -75,4 +75,4 @@ Run the same commands again and report:
 
 Rough tokens ≈ chars / 4. Then list each change with its file and the noise it
 removed. Changes in steps 1 and 2 are LOW (local, reversible); a change to CI is
-MEDIUM and goes through Pipe.
+MEDIUM and goes through devops.
