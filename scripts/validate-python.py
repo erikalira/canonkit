@@ -11,8 +11,8 @@ import tomllib
 def validate_structure():
     agents = sorted(p.stem for p in pathlib.Path("agents").glob("*.md"))
 
-    # Virgo maintains the repo; it does not classify product-change risk and holds no veto.
-    NO_RISK = {"virgo"}
+    # harness-maintainer maintains the repo; it does not classify product-change risk and holds no veto.
+    NO_RISK = {"harness-maintainer"}
 
     for agent in agents:
         text = pathlib.Path(f"agents/{agent}.md").read_text(encoding="utf-8")
@@ -69,7 +69,7 @@ def validate_structure():
 
 # Sections copied verbatim into several agents: heading -> agents that must carry it.
 SHARED_SECTIONS = {
-    "Reading code and diffs": ("archie", "gard", "perry", "quinn"),
+    "Reading code and diffs": ("architect", "security-reviewer", "performance-reviewer", "qa-reviewer"),
 }
 
 
@@ -151,7 +151,7 @@ def validate_split():
     else:
         misplaced = []
         for agent in sorted(listed & set(agents)):
-            position = block.find(f"- **{agent}** —") if agent in bullets else block.find(f"| **{agent.capitalize()}** |")
+            position = block.find(f"- **{agent}** —") if agent in bullets else block.find(f"| **{agent}** |")
             side = "specialist" if position > marker.start() else "core"
             if tiers[agent] and side != tiers[agent]:
                 misplaced.append(f"{agent} is {tiers[agent]} but sits in the {side} section")
@@ -231,6 +231,11 @@ def validate_role_procedures():
         print(f"OK\t{len(shipped)} on-demand agent procedures shipped and cited")
 
 
+def agent_pattern(name):
+    """An agent's name as a whole word: a hyphen on either side makes it another name."""
+    return rf"(?<![\w-]){re.escape(name)}(?![\w-])"
+
+
 def validate_escalation():
     agents = sorted(p.stem for p in pathlib.Path("agents").glob("*.md"))
     outgoing = collections.defaultdict(set)
@@ -241,7 +246,7 @@ def validate_escalation():
         match = re.search(r"^## Collaboration\n(.*?)(?=^## |\Z)", text, re.S | re.M)
         body = match.group(1) if match else ""
         for other in agents:
-            if other != agent and re.search(rf"\b{other.capitalize()}\b", body):
+            if other != agent and re.search(agent_pattern(other), body):
                 outgoing[agent].add(other)
                 incoming[other].add(agent)
 
@@ -254,7 +259,7 @@ def validate_escalation():
         hits = {
             hit for hit in hits
             if not re.search(
-                rf"(?:{'|'.join(other.capitalize() for other in agents)})[^.]*{re.escape(hit)}",
+                rf"(?:{'|'.join(agent_pattern(other) for other in agents)})[^.]*{re.escape(hit)}",
                 body,
             )
         }

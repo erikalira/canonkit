@@ -59,6 +59,9 @@ export type TimelineRow = { sessionId: string; index: number; event: Observation
 
 export const short: (s: string, n?: number) => string;
 export const human: (s: string) => string;
+export const FORMER_NAMES: Readonly<Record<string, string>>;
+export const roleOf: (agent: unknown) => unknown;
+export const agentName: (agent: string) => string;
 export const fmtDate: (ts?: number | null) => string;
 export const observationNodeId: (sessionId: string, event: Observation, index: number) => string;
 export function arrangeGraph(nodes: GraphNode[], edges: Edge[]): { nodes: GraphNode[]; edges: Edge[] };

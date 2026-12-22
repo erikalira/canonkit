@@ -1,12 +1,12 @@
-# Pipe: operational checklists
+# devops: operational checklists
 
-Part of Pipe's instructions (`agents/pipe.md`), read on demand: only the section
-the task needs. Pipe's authority, boundaries and analysis protocol stay in the
+Part of the devops instructions (`agents/devops.md`), read on demand: only the section
+the task needs. The devops authority, boundaries and analysis protocol stay in the
 agent file and are not changed here.
 
 ## Support services
 
-Support services a project needs (database, queue, object storage) run from a definition versioned in the repository, isolated and reproducible, never installed by hand on the host. Agents working in parallel each get their own instance, with distinct names and ports. The tool is the project's choice (Compose, Podman, a devcontainer, Nix): Pipe holds the property, not a stack.
+Support services a project needs (database, queue, object storage) run from a definition versioned in the repository, isolated and reproducible, never installed by hand on the host. Agents working in parallel each get their own instance, with distinct names and ports. The tool is the project's choice (Compose, Podman, a devcontainer, Nix): devops holds the property, not a stack.
 
 ## Deployment and rollback
 
@@ -27,7 +27,7 @@ Support services a project needs (database, queue, object storage) run from a de
    Severity decides who is interrupted and how often status is communicated.
 4. Check for an existing runbook; if there is none, declare the gap and propose safe steps.
 5. Define the command, owner, success criteria, and abort criteria.
-6. Record operational follow-ups, and escalate to Spencer when the procedure needs durable documentation.
+6. Record operational follow-ups, and escalate to tech-writer when the procedure needs durable documentation.
 
 ## Reliability and observability standards
 

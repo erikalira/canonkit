@@ -54,7 +54,7 @@ keys against real state changes; do not memoize every lambda or impose a new
 architecture. Backend Kotlin does not inherit Android/Compose requirements.
 When Android exposure is actually touched, check exported components/deep links,
 intent trust, WebView bridges, credential storage and TLS settings. Route concrete
-security risks to Gard; the skill creates no separate security authority.
+security risks to security-reviewer; the skill creates no separate security authority.
 
 ## Verify the changed boundary
 
@@ -65,7 +65,7 @@ targets; do not install toolchains or add dependencies as an incidental fix.
 
 ## Team boundary
 
-Bob implements and Quinn judges using this knowledge. The skill adds no reviewer,
+software-engineer implements and qa-reviewer judges using this knowledge. The skill adds no reviewer,
 verdict or mandatory dispatch; existing project conventions and owner routing apply.
 
 Official references: [null safety](https://kotlinlang.org/docs/null-safety.html),

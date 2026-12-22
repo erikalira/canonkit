@@ -7,11 +7,11 @@ description: "Shape a new interface direction or improve visual finish within an
 
 ## Scope and authority
 
-Use the existing task, constraints and approved direction. Pixie owns tasks,
+Use the existing task, constraints and approved direction. ux-reviewer owns tasks,
 information/reading priority, interaction, interface states and accessibility;
-an installed Nova or explicitly designated visual owner owns visual expression.
-Bob implements; Quinn verifies. Shared technical contracts remain Archie's,
-measurement/budgets Perry's. This skill adds knowledge, no owner, veto or review
+an installed visual-designer or explicitly designated visual owner owns visual expression.
+software-engineer implements; qa-reviewer verifies. Shared technical contracts remain architect's,
+measurement/budgets performance-reviewer's. This skill adds knowledge, no owner, veto or review
 chain. If new direction lacks a visual decision owner, disclose that gap; concrete
 established requirements can still be implemented. Never install an agent or
 another pack implicitly. A game menu/form/HUD layout is ordinary UI unless
@@ -61,7 +61,7 @@ states, authentication changes, cancellation, undo or retry features merely to
 complete a checklist. Define the actual final result and relevant recovery;
 check repeated actions, interruption or out-of-order completion when they can undo
 that result. Trace handlers/shared state only for a concrete risk/defect, using
-existing Bob/Quinn debugging and regression methods. Show only what the person
+existing software-engineer/qa-reviewer debugging and regression methods. Show only what the person
 reads or uses: no explanatory subtitles, notices, captions or dates unless asked;
 an icon or image where the meaning is obvious (with an accessible name), short
 labels for app concepts. Critical or destructive actions and error recovery keep
@@ -102,7 +102,7 @@ counters or labels change, even without animation. Applicable drag/swipe gesture
 need an operable alternative. Continuous work pauses/stops or cleans up when no
 longer needed and returns in the intended state.
 
-Credible runtime cost concerns use Perry's existing measurement/budget method.
+Credible runtime cost concerns use performance-reviewer's existing measurement/budget method.
 No mandatory motion library, timing/spring preset, hardware count, speculative
 optimization or universal property ban is introduced.
 

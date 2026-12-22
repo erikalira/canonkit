@@ -7,9 +7,14 @@ No paid evals.
 
 ## 1. Rename table and sources
 
-- [ ] 1.1 Add the old→new table next to the agent loader. Verify with a test that it covers every shipped agent once, with no new name equal to an old one.
-- [ ] 1.2 Rename `agents/*.md` and their `name`, replace personas in the bodies, `skills/orchestrate/roles/` filenames and `PROJECT_CORE_NAMES`. Verify `npm run validate`.
+- [x] 1.1 Add the old→new table next to the agent loader. Verify with a test that it covers every shipped agent once, with no new name equal to an old one.
+  - Evidence (base 7f77f60, uncommitted): `bin/renames.js`; `node --test test/renames.test.js` 2 pass.
+- [x] 1.2 Rename `agents/*.md` and their `name`, replace personas in the bodies, `skills/orchestrate/roles/` filenames and `PROJECT_CORE_NAMES`. Verify `npm run validate`.
+  - Evidence: `npm run validate` passed, 15 agents, 1 warning (Bash syntax not run in portable mode).
 - [ ] 1.3 Replace personas in `reference/*.md`, `skills/`, `stack-packs/`, `AGENTS.md` and `scripts/validate*`. Verify `npm run validate` and that `git grep -iwE` over these paths shows only non-agent uses (stdio `pipe`, shell `echo`).
+  - Replacements made by reviewed occurrence; `npm run validate` passed. PENDING: the `git grep -iwE` check was not run (the implementation session's shell searches were denied).
+  - Expected remaining hit: the old-name fallback sentence in `skills/orchestrate/SKILL.md`.
+  - `.claude/agents/dana.md` could not be removed (read-only in the sandbox); the other installed copies are renamed.
 
 ## 2. Upgrade path
 

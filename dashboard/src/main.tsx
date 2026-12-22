@@ -19,6 +19,7 @@ import "@xyflow/react/dist/style.css";
 import "./style.css";
 import {
   addSelection,
+  agentName,
   fmtDate,
   graphFor,
   human,
@@ -168,7 +169,7 @@ const TimelineButton = React.memo(
           <strong>{human(e.type)}</strong>
           <span>
             {typeof e.data.agent === "string"
-              ? human(e.data.agent)
+              ? agentName(e.data.agent)
               : e.dispatchId
                 ? `Dispatch ${short(e.dispatchId)}`
                 : e.data.kind
@@ -583,7 +584,7 @@ function App() {
                 <option value="all">All agents</option>
                 {agents.map((a) => (
                   <option key={a} value={a}>
-                    {human(a)}
+                    {agentName(a)}
                   </option>
                 ))}
               </select>
@@ -656,7 +657,7 @@ function SessionOverview({
       {entries.length > 0 && (
         <div className="session-cards">
           {entries.map(({ session: s, outsideWindow, shown }) => {
-            const names = s.workingAgents.map((a) => (a.agent ? human(a.agent) : "Unidentified agent"));
+            const names = s.workingAgents.map((a) => (a.agent ? agentName(a.agent) : "Unidentified agent"));
             return (
               <button
                 key={s.sessionId}
@@ -715,7 +716,7 @@ function Detail({ item, sessionId }: { item: Observation | Dispatch; sessionId?:
         <DetailRow label="Runtime" value={human(item.runtime)} />
         {item.dispatchId && <DetailRow label="Dispatch ID" value={item.dispatchId} mono />}
         {item.agentId && <DetailRow label="Agent ID" value={item.agentId} mono />}
-        {typeof item.data.agent === "string" && <DetailRow label="Agent" value={human(item.data.agent)} />}
+        {typeof item.data.agent === "string" && <DetailRow label="Agent" value={agentName(item.data.agent)} />}
         {typeof item.data.kind === "string" && <DetailRow label="Gate kind" value={human(item.data.kind)} />}
         {typeof item.data.decision === "string" && <DetailRow label="Gate decision" value={human(item.data.decision)} />}
         <DetailRow label="Execution state" value="Observed event only" />
@@ -727,7 +728,7 @@ function Detail({ item, sessionId }: { item: Observation | Dispatch; sessionId?:
       <div className="detail-hero">
         <span className="hero-icon">◇</span>
         <div>
-          <strong>{item.agent ? human(item.agent) : "Agent dispatch"}</strong>
+          <strong>{item.agent ? agentName(item.agent) : "Agent dispatch"}</strong>
           <span>{human(item.executionState)} · runtime event</span>
         </div>
       </div>

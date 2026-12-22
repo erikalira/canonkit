@@ -625,8 +625,10 @@ export class InstallManifest {
     const target = this.target(spec);
     await regularPath(target);
     const current = await read(target);
-    if (current !== null && digest(current) !== entry.hash) {
-      this.log(`Preserved edited ${spec.id}; canonkit ownership detached`);
+    // `observed` means the file was already there with these bytes: not ours to delete.
+    const observed = entry.provenance === "observed";
+    if (current !== null && (observed || digest(current) !== entry.hash)) {
+      this.log(`Preserved ${observed ? "unowned" : "edited"} ${spec.id}; canonkit ownership detached`);
       if (!this.dryRun) {
         delete this.data.entries[spec.id];
         await this.save();

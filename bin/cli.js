@@ -24,7 +24,9 @@ import path from "node:path";
 import { lstat, readFile, readdir, mkdir, writeFile, chmod, rename, rm, copyFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { TARGETS, scopedSecurityManifest, dashboardDistributionFiles, globalManifest, PROJECT_CORE_NAMES } from "./install-catalog.js";
+import { TARGETS, scopedSecurityManifest, dashboardDistributionFiles, globalManifest, PROJECT_CORE_NAMES, FORMER_CORE_NAMES } from "./install-catalog.js";
+import { formerName, roleName } from "./renames.js";
+import { writeAgent, retireRenamed, olderCopies, namesOf, formerAgents } from "./upgrade.js";
 import {
   repositoryRoot,
   isSandboxNullPlaceholder,
@@ -94,7 +96,6 @@ import { toolExec, gitIgnoreSandboxFiles, sandboxGit } from "./sandbox-files.js"
 import {
   optionalBytes,
   securityDigest,
-  toLf,
   copyKeepingLocal,
   readOwned,
   applyBlock,
@@ -793,7 +794,11 @@ async function planInstall(ctx, options = {}) {
   const projectManifest = projectInScope && projectRootForInstall ? scopedSecurityManifest(ctx, projectRootForInstall, targets) : null;
   if (projectManifest) await projectManifest.load();
   for (const manifest of [ctx.manifest, projectManifest].filter(Boolean)) {
-    for (const spec of manifest.catalog.values()) if (spec.owners.some((owner) => targets.includes(owner))) await safePath(manifest.target(spec));
+    for (const spec of manifest.catalog.values()) {
+      // A retired name is only ever removed, and a link the person put there is theirs.
+      if (spec.replacedBy || !spec.owners.some((owner) => targets.includes(owner))) continue;
+      await safePath(manifest.target(spec));
+    }
   }
   return {
     targets,
@@ -1097,27 +1102,33 @@ function printInstallSummary(ctx, { targets, projectItems, projectInScope, model
 }
 
 /**
- * Delete the ~/.agents/<core>.md copies that 2.0 wrote, but only those that are
- * byte-identical (line endings aside) to this package's agent. A modified copy,
- * a symlink or anything that is not a regular file is left alone.
+ * Name the ~/.agents/<old>.md copies that 2.0 wrote. Nothing records them and no
+ * current source matches an old name, so deleting them is the person's call.
  */
-async function removeAgentsLeftovers(ctx, coreAgents) {
-  const dir = path.join(os.homedir(), ".agents");
-  for (const agent of coreAgents) {
-    const file = path.join(dir, `${agent.name}.md`);
-    try {
-      if (!(await lstat(file)).isFile()) continue;
-      if (toLf(await readFile(file, "utf8")) !== agent.source) {
-        ctx.log(`  kept ${file}: differs from this package's ${agent.name} (delete it by hand if unwanted)`);
+function reportAgentsLeftovers(ctx, coreAgents) {
+  for (const { old, name } of formerAgents(coreAgents)) {
+    const file = path.join(os.homedir(), ".agents", `${old}.md`);
+    if (existsSync(file)) ctx.log(`  kept ${file}: a 2.0 leftover that duplicates ${name}; delete it by hand if unwanted`);
+  }
+}
+
+/**
+ * A specialist left at user level is available in every project and silently
+ * defeats the per-project rule. Removing it is what actually enforces the split.
+ * Only names this repo owns are touched, and an old-named one is only reported.
+ */
+async function dropStraySpecialists(ctx, agents, dest, ext) {
+  for (const agent of specialists(agents)) {
+    for (const name of namesOf(agent.name)) {
+      const stray = path.join(dest, `${name}${ext}`);
+      if (!existsSync(stray)) continue;
+      if (ctx.manifest || name !== agent.name) {
+        ctx.log(`  preserved untracked user-level specialist: ${stray}${name === agent.name ? "" : ` (now ${agent.name})`}`);
         continue;
       }
-    } catch (err) {
-      if (err.code === "ENOENT") continue;
-      ctx.log(`  kept ${file}: ${err.code ?? err.message}`);
-      continue;
+      await ctx.remove(stray);
+      ctx.log(`  removed specialist left at user level: ${name}${ext}`);
     }
-    await ctx.remove(file);
-    ctx.log(`  ${ctx.dryRun ? "would remove" : "removed"} 2.0 leftover: ${file}`);
   }
 }
 
@@ -1161,31 +1172,17 @@ async function installDistribution(ctx, options = {}) {
 
   for (const dest of dests) {
     await ctx.mkdir(dest);
+    let installed = 0;
     for (const agent of core(agents)) {
-      await ctx.write(path.join(dest, `${agent.name}.md`), claudeAgent(agent, choiceFor(agent, "claude", { user: userChoices })));
+      const content = claudeAgent(agent, choiceFor(agent, "claude", { user: userChoices }));
+      if (await writeAgent(ctx, path.join(dest, `${agent.name}.md`), agent.name, content)) installed++;
     }
-    ctx.log(`Installed ${core(agents).length} agents -> ${dest}`);
-
-    // A specialist left at user level is available in every project and
-    // silently defeats the per-project rule. Removing it is what actually
-    // enforces the split. Only names this repo owns are touched.
-    for (const agent of specialists(agents)) {
-      const stray = path.join(dest, `${agent.name}.md`);
-      if (existsSync(stray)) {
-        if (ctx.manifest) {
-          ctx.log(`  preserved untracked user-level specialist: ${stray}`);
-          continue;
-        }
-        await ctx.remove(stray);
-        ctx.log(`  removed specialist left at user level: ${agent.name}.md`);
-      }
-    }
+    ctx.log(`Installed ${installed} agents -> ${dest}`);
+    await dropStraySpecialists(ctx, agents, dest, ".md");
   }
 
   // 2.0 also copied the core agents to ~/.agents/<agent>.md, which no harness reads.
-  // Only a regular file identical to this package's agent goes; one the person
-  // edited stays, and doctor keeps reporting it.
-  if (claude) await removeAgentsLeftovers(ctx, core(agents));
+  if (claude) reportAgentsLeftovers(ctx, core(agents));
 
   if (codex) {
     await installCodex(ctx, agents, path.join(codexHome(), "agents"), { userChoices, record: codexCatalog?.harnesses?.codex });
@@ -1211,6 +1208,9 @@ async function installDistribution(ctx, options = {}) {
     // partial migration. Never create a new block here.
     await syncClaudeRouting(ctx, { existingOnly: true });
   }
+
+  // Last, so every replacement is written before an old-named file goes.
+  if (ctx.manifest) await retireRenamed(ctx, ctx.manifest, { reference });
 
   ctx.log("");
   ctx.log("Core installed.");
@@ -1242,22 +1242,13 @@ async function discoverModels(ctx, targets) {
  */
 async function installCodex(ctx, agents, dest, { userChoices, record } = {}) {
   await ctx.mkdir(dest);
+  let installed = 0;
   for (const agent of core(agents)) {
-    await ctx.write(path.join(dest, `${agent.name}.toml`), codexAgent(agent, codexChoiceFor(agent, { user: userChoices }, record, ctx)));
+    const content = codexAgent(agent, codexChoiceFor(agent, { user: userChoices }, record, ctx));
+    if (await writeAgent(ctx, path.join(dest, `${agent.name}.toml`), agent.name, content)) installed++;
   }
-  ctx.log(`Installed ${core(agents).length} agents -> ${dest}`);
-
-  for (const agent of specialists(agents)) {
-    const stray = path.join(dest, `${agent.name}.toml`);
-    if (existsSync(stray)) {
-      if (ctx.manifest) {
-        ctx.log(`  preserved untracked user-level specialist: ${stray}`);
-        continue;
-      }
-      await ctx.remove(stray);
-      ctx.log(`  removed specialist left at user level: ${agent.name}.toml`);
-    }
-  }
+  ctx.log(`Installed ${installed} agents -> ${dest}`);
+  await dropStraySpecialists(ctx, agents, dest, ".toml");
 
   // Your own Codex agents live here too and are none of this installer's
   // business. The one thing worth saying is narrower: a file that looks like an
@@ -1310,23 +1301,7 @@ async function installProjectCodex(ctx, manifest, root, project, { userChoices, 
     await manifest.write(file, codexAgent(agent, projectChoice));
     ctx.log(`${ctx.dryRun ? "would install" : "Installed"} project Codex agent: ${agent.name}`);
   }
-}
-
-// Files in dest that are not this repo's but carry one of its agents' names.
-async function olderCopies(dest, agents, ext) {
-  const owned = new Set(agents.map((a) => `${a.name}${ext}`));
-  const entries = existsSync(dest) ? await readdir(dest, { withFileTypes: true }) : [];
-  return entries
-    .filter((e) => e.isFile() && !owned.has(e.name) && !e.name.startsWith("."))
-    .filter((e) =>
-      agents.some((a) =>
-        e.name
-          .toLowerCase()
-          .replace(/\.[^.]+$/, "")
-          .split(/[^a-z0-9]+/)
-          .includes(a.name),
-      ),
-    );
+  await retireRenamed(ctx, manifest);
 }
 
 /**
@@ -1335,22 +1310,12 @@ async function olderCopies(dest, agents, ext) {
  */
 async function installOpencode(ctx, agents, dest) {
   await ctx.mkdir(dest);
+  let installed = 0;
   for (const agent of core(agents)) {
-    await ctx.write(path.join(dest, `${agent.name}.md`), opencodeAgent(agent));
+    if (await writeAgent(ctx, path.join(dest, `${agent.name}.md`), agent.name, opencodeAgent(agent))) installed++;
   }
-  ctx.log(`Installed ${core(agents).length} agents -> ${dest}`);
-
-  for (const agent of specialists(agents)) {
-    const stray = path.join(dest, `${agent.name}.md`);
-    if (existsSync(stray)) {
-      if (ctx.manifest) {
-        ctx.log(`  preserved untracked user-level specialist: ${stray}`);
-        continue;
-      }
-      await ctx.remove(stray);
-      ctx.log(`  removed specialist left at user level: ${agent.name}.md`);
-    }
-  }
+  ctx.log(`Installed ${installed} agents -> ${dest}`);
+  await dropStraySpecialists(ctx, agents, dest, ".md");
 
   // Unlike Codex's case, an older copy saved as .md here is not inert: OpenCode
   // loads every .md in this folder, so it runs as a second agent beside ours.
@@ -1364,22 +1329,12 @@ async function installOpencode(ctx, agents, dest) {
 
 async function installCopilot(ctx, agents, dest) {
   await ctx.mkdir(dest);
+  let installed = 0;
   for (const agent of core(agents)) {
-    await ctx.write(path.join(dest, `${agent.name}.agent.md`), copilotAgent(agent));
+    if (await writeAgent(ctx, path.join(dest, `${agent.name}.agent.md`), agent.name, copilotAgent(agent))) installed++;
   }
-  ctx.log(`Installed ${core(agents).length} agents -> ${dest}`);
-
-  for (const agent of specialists(agents)) {
-    const stray = path.join(dest, `${agent.name}.agent.md`);
-    if (existsSync(stray)) {
-      if (ctx.manifest) {
-        ctx.log(`  preserved untracked user-level specialist: ${stray}`);
-        continue;
-      }
-      await ctx.remove(stray);
-      ctx.log(`  removed specialist left at user level: ${agent.name}.agent.md`);
-    }
-  }
+  ctx.log(`Installed ${installed} agents -> ${dest}`);
+  await dropStraySpecialists(ctx, agents, dest, ".agent.md");
 }
 
 /**
@@ -1559,7 +1514,21 @@ async function refuseEmptyFileAsDirectory(dirs) {
   }
 }
 
-async function addSpecialists(ctx, names, options = {}) {
+// Old names are accepted: act on the role each maps to, and say which it is now.
+function currentNames(ctx, names) {
+  return [
+    ...new Set(
+      names.map((name) => {
+        const role = roleName(name);
+        if (role !== name) ctx.log(`${name} is now ${role}`);
+        return role;
+      }),
+    ),
+  ];
+}
+
+async function addSpecialists(ctx, requested, options = {}) {
+  const names = currentNames(ctx, requested);
   if (!options.remove) warnIgnoredCodexModel(ctx);
   const remove = options.remove === true;
   const agents = await readAgents();
@@ -1596,7 +1565,7 @@ async function addSpecialists(ctx, names, options = {}) {
   const agentsDir = path.join(project, ".claude", "agents");
   const codexDir = path.join(project, ".codex", "agents");
   await safePath(codexDir);
-  for (const name of names) await safePath(path.join(codexDir, `${name}.toml`));
+  for (const name of names.flatMap(namesOf)) await safePath(path.join(codexDir, `${name}.toml`));
   const opencodeProjectDir = path.join(project, ".opencode", "agents");
   const copilotProjectDir = path.join(project, ".github", "agents");
   // Validate the project instruction file before creating any runtime agent
@@ -1608,49 +1577,68 @@ async function addSpecialists(ctx, names, options = {}) {
   await ctx.mkdir(opencodeProjectDir);
   await ctx.mkdir(copilotProjectDir);
 
+  const copiesOf = (name) => [
+    path.join(agentsDir, `${name}.md`),
+    path.join(codexDir, `${name}.toml`),
+    path.join(opencodeProjectDir, `${name}.md`),
+    path.join(copilotProjectDir, `${name}.agent.md`),
+  ];
   for (const name of names) {
-    const target = path.join(agentsDir, `${name}.md`);
-    const codexTarget = path.join(codexDir, `${name}.toml`);
-    const opencodeTarget = path.join(opencodeProjectDir, `${name}.md`);
-    const copilotTarget = path.join(copilotProjectDir, `${name}.agent.md`);
-    if (remove) {
-      if ([target, codexTarget, opencodeTarget, copilotTarget].some((p) => existsSync(p))) {
-        await ctx.remove(target);
-        await ctx.remove(codexTarget);
-        await ctx.remove(opencodeTarget);
-        await ctx.remove(copilotTarget);
-        ctx.log(`Removed ${name} from .claude/agents/, .codex/agents/, .opencode/agents/ and .github/agents/`);
-      } else {
-        ctx.log(`Not installed: ${name}`);
-      }
-    } else {
+    const [target, codexTarget, opencodeTarget, copilotTarget] = copiesOf(name);
+    // Taken before writing: these are the copies the old name left behind.
+    const oldCopies = copiesOf(formerName(name)).filter((p) => existsSync(p));
+    if (remove) await removeCopies(ctx, name, copiesOf(name), oldCopies);
+    else {
       await ctx.write(target, claudeAgent(known.get(name), choiceFor(known.get(name), "claude", layers)));
       await ctx.write(codexTarget, codexAgent(known.get(name), codexChoiceFor(known.get(name), layers, codexRecord, ctx)));
       await ctx.write(opencodeTarget, opencodeAgent(known.get(name)));
       await ctx.write(copilotTarget, copilotAgent(known.get(name)));
       ctx.log(`Installed ${name} -> .claude/agents/${name}.md, .codex/agents/${name}.toml, .opencode/agents/${name}.md and .github/agents/${name}.agent.md`);
     }
+    await removeOldCopies(ctx, project, formerName(name), oldCopies);
   }
 
-  // A dry run copies nothing, so reading the disk back would report the state
-  // before the command rather than the one it describes. Project what the disk
-  // would hold instead — a dry run that misreports is worse than none.
-  const onDisk = (n) => existsSync(path.join(agentsDir, `${n}.md`));
-  const projected = ctx.dryRun
-    ? new Set(
-        specialists(agents)
-          .map((a) => a.name)
-          .filter((n) => (remove ? onDisk(n) && !names.includes(n) : onDisk(n) || names.includes(n))),
-      )
-    : null;
-
+  const projected = ctx.dryRun ? projectedSpecialists(agents, agentsDir, names, remove) : null;
   await rebuildProjectBlock(ctx, project, agents, agentsDir, projected);
+}
+
+async function removeCopies(ctx, name, copies, oldCopies) {
+  if (copies.some((p) => existsSync(p))) {
+    for (const file of copies) await ctx.remove(file);
+    ctx.log(`Removed ${name} from .claude/agents/, .codex/agents/, .opencode/agents/ and .github/agents/`);
+  } else if (!oldCopies.length) {
+    ctx.log(`Not installed: ${name}`);
+  }
+}
+
+// Specialists have no install record, so old-named copies go like the current ones do.
+async function removeOldCopies(ctx, project, old, copies) {
+  if (!copies.length) return;
+  for (const file of copies) await ctx.remove(file);
+  ctx.log(`${ctx.dryRun ? "would remove" : "Removed"} old ${old} copies: ${copies.map((file) => path.relative(project, file)).join(", ")}`);
+}
+
+// A dry run copies nothing, so reading the disk back would report the state
+// before the command rather than the one it describes. Project what the disk
+// would hold instead — a dry run that misreports is worse than none.
+function projectedSpecialists(agents, agentsDir, names, remove) {
+  const projected = new Set(
+    specialists(agents)
+      .flatMap((a) => namesOf(a.name))
+      .filter((n) => existsSync(path.join(agentsDir, `${n}.md`))),
+  );
+  for (const name of names) {
+    for (const stem of namesOf(name)) projected.delete(stem);
+    if (!remove) projected.add(name);
+  }
+  return projected;
 }
 
 // Packs contribute instructions to the existing team, not new specialist agents.
 // Validate the whole request before either writer runs; pack preflight also
 // precedes the legacy specialist writer in a mixed request.
-async function changeProject(ctx, names, options = {}) {
+async function changeProject(ctx, requested, options = {}) {
+  const names = currentNames(ctx, requested);
   const agents = await readAgents();
   const known = new Set(specialists(agents).map((agent) => agent.name));
   for (const name of names) {
@@ -1678,7 +1666,13 @@ async function changeProject(ctx, names, options = {}) {
  */
 async function rebuildProjectBlock(ctx, project, agents, agentsDir, projected = null) {
   const summary = await summaries();
-  const installed = specialists(agents).filter((a) => (projected ? projected.has(a.name) : existsSync(path.join(agentsDir, `${a.name}.md`))));
+  // A specialist still under its old name stays listed as it can be dispatched,
+  // so changing another one never unregisters it.
+  const present = (name) => (projected ? projected.has(name) : existsSync(path.join(agentsDir, `${name}.md`)));
+  const installed = specialists(agents).flatMap((a) => {
+    const stem = namesOf(a.name).find(present);
+    return stem ? [{ ...a, stem }] : [];
+  });
   const target = path.join(project, "AGENTS.md");
   const raw = readProjectAgents(project);
 
@@ -1691,7 +1685,12 @@ async function rebuildProjectBlock(ctx, project, agents, agentsDir, projected = 
   }
 
   const label = { veto: "veto", blocks: "blocks", none: "no veto" };
-  const entries = installed.map((a) => `- **${a.name}** (${label[a.authority]}) — ${summary.get(a.name) ?? "specialist."}`).join("\n");
+  const entries = installed
+    .map((a) => {
+      const renamed = a.stem === a.name ? "" : ` Still installed under its old name; \`npx canonkit add ${a.name}\` renames it.`;
+      return `- **${a.stem}** (${label[a.authority]}) — ${summary.get(a.name) ?? "specialist."}${renamed}`;
+    })
+    .join("\n");
   const body = `# Project subagents
 
 Besides the core team (see ~/AGENTS.md), this project installs the specialists below.
@@ -1751,19 +1750,19 @@ async function list(ctx) {
 
   ctx.log(`Core team (user level: ${userDest})`);
   for (const a of core(agents)) {
-    ctx.log(`  ${a.name.padEnd(10)} ${String(a.need).padEnd(8)} ${mark(userDest, a.name)}`);
+    ctx.log(`  ${a.name.padEnd(21)} ${String(a.need).padEnd(8)} ${mark(userDest, a.name)}`);
   }
 
   ctx.log("");
   ctx.log(`Copilot profiles (user level: ${copilotDest})`);
   for (const a of core(agents)) {
-    ctx.log(`  ${a.name.padEnd(10)} ${existsSync(path.join(copilotDest, `${a.name}.agent.md`)) ? "installed" : "-"}`);
+    ctx.log(`  ${a.name.padEnd(21)} ${existsSync(path.join(copilotDest, `${a.name}.agent.md`)) ? "installed" : "-"}`);
   }
 
   ctx.log("");
   ctx.log(`Domain specialists (this project: ${projectDest})`);
   for (const a of catalog.specialists) {
-    ctx.log(`  ${a.name.padEnd(10)} ${String(a.need).padEnd(8)} ${a.installed ? "installed" : "-"}`);
+    ctx.log(`  ${a.name.padEnd(21)} ${String(a.need).padEnd(8)} ${a.installed ? "installed" : "-"}`);
   }
 
   ctx.log("");
@@ -1917,7 +1916,7 @@ async function uninstallProject(ctx) {
   const root = await repositoryRoot();
   if (!root) throw new Error("uninstall --project: no project here; run it inside the project (a Git repository) you want to undo");
   await safePath(path.join(root, ".claude", "settings.json"));
-  for (const name of PROJECT_CORE_NAMES) await safePath(path.join(root, ".codex", "agents", `${name}.toml`));
+  for (const name of [...PROJECT_CORE_NAMES, ...FORMER_CORE_NAMES]) await safePath(path.join(root, ".codex", "agents", `${name}.toml`));
   const manifest = scopedSecurityManifest(ctx, root);
   try {
     if (await manifest.load()) ctx.log(`Project (${root}): reversing tracked project security and Codex core shadows`);

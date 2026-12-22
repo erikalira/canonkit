@@ -37,6 +37,13 @@ agent) to a model and effort the harness reported.
   the agent entry is `harnesses.claude.agents.<agent>` and the level entry is
   `harnesses.claude.levels.<need>`. Model and effort resolve independently, in
   this order: project agent, project level, user agent, user level, inherit.
+  An entry keyed by the agent's pre-4.0 persona name (scott, archie, bob, quinn,
+  gard, pixie, perry, pipe, spencer, virgo, dana, maya, nova, echo and iris, for
+  product-owner, architect, software-engineer, qa-reviewer, security-reviewer,
+  ux-reviewer, performance-reviewer, devops, tech-writer, harness-maintainer,
+  data-analyst, game-designer, visual-designer, audio-designer and ml-engineer,
+  in that order) is that agent's entry when the same file has none under the role
+  name; do not rewrite the file.
   canonkit's own `bin/model-config.js` is the reference implementation; `npx canonkit models
   show --json` is optional verification and wins if the two disagree.
   Pass the model as the Agent tool's `model` parameter and the effort as
@@ -97,8 +104,8 @@ latency; new synthetic evaluation campaigns are not a prerequisite for use.
 ## Parallel delegation
 
 Fan out to several subagents in parallel only for a HIGH change that raises
-independent judgments in more than one owner's domain (Scott on scope, Pixie on
-UX, Gard on security: one message, no shared mutable file), or when the user
+independent judgments in more than one owner's domain (product-owner on scope, ux-reviewer on
+UX, security-reviewer on security: one message, no shared mutable file), or when the user
 asks for it. At MEDIUM, call the owners its named risks point at, one at a time.
 One agent's output as another's input is sequential, not parallel.
 A subagent hands back its result in its report, never "waiting on children" or
@@ -147,7 +154,7 @@ still write files). Do not assume an agent can do what its level withholds.
 A reviewer or advisor whose `access` is `read` or `inspect` cannot edit files
 (`canonkit models show` prints each agent's level and effective restriction):
 ask it for findings with `file:line`, never for a patch. When a MEDIUM/HIGH
-review needs a fix, send the finding to Bob as a new brief. If a restricted
+review needs a fix, send the finding to software-engineer as a new brief. If a restricted
 agent reports a missing tool, treat it as a routing gap and raise it, rather
 than widening the level on the spot.
 
@@ -320,20 +327,20 @@ selected, follow the steps below.
 
    | Owner | Handoff and durable location |
    |---|---|
-   | Scott | Define what must be true: scope in `proposal.md`, acceptance behavior in the change's specs. |
-   | Archie, when needed | Resolve structural choices and record decisions, rationale and trade-offs in `design.md`. |
-   | Bob | Implement the approved criteria and design; keep progress and validation evidence in `tasks.md`. |
-   | Quinn, when review is needed | Validate behavior against the criteria; link findings and test evidence from the existing tasks. |
-   | Spencer | Check implementation against the change and documentation; identify unrecorded drift and declared deltas awaiting main-spec sync. |
+   | product-owner | Define what must be true: scope in `proposal.md`, acceptance behavior in the change's specs. |
+   | architect, when needed | Resolve structural choices and record decisions, rationale and trade-offs in `design.md`. |
+   | software-engineer | Implement the approved criteria and design; keep progress and validation evidence in `tasks.md`. |
+   | qa-reviewer, when review is needed | Validate behavior against the criteria; link findings and test evidence from the existing tasks. |
+   | tech-writer | Check implementation against the change and documentation; identify unrecorded drift and declared deltas awaiting main-spec sync. |
 
    Other owners participate for their named risks under the roster's rules.
-   Do not duplicate these artifacts with a Scott PRD, standalone Bob plan,
-   parallel Spencer spec or ADR repeating the design. Link an existing distinct
+   Do not duplicate these artifacts with a product-owner PRD, standalone software-engineer plan,
+   parallel tech-writer spec or ADR repeating the design. Link an existing distinct
    document when needed; do not copy its decision into another source of truth.
 4. Before closing, verify acceptance criteria and applicable tests, satisfy the
    required reviews and gates, and make tasks reflect work actually completed.
-   At MEDIUM, the implementer checks documentary drift; involve Spencer for an
-   unresolved documentation decision or ambiguity. At HIGH, Spencer checks it.
+   At MEDIUM, the implementer checks documentary drift; involve tech-writer for an
+   unresolved documentation decision or ambiguity. At HIGH, tech-writer checks it.
    Distinguish drift from declared deltas awaiting sync. Run the Integration Review below
    when multiple disciplines participated. Keep decisions, review outcomes and
    evidence in the existing change. Missing evidence, unresolved blockers,
@@ -415,14 +422,14 @@ It is a reading step, not an agent and not an artifact. A LOW change skips it.
 4. Is there a gap between responsibilities/handoffs, or a risk that fell between two agents?
 5. Is it still the smallest sufficient solution?
 6. Are product, UX, engineering, security, quality, and operations still aligned?
-7. Only if Maya/Nova/Echo/Dana took part: still fun and understandable / visually coherent with the art direction / what matters still audible / hypothesis measurable without excess collection.
+7. Only if game-designer/visual-designer/audio-designer/data-analyst took part: still fun and understandable / visually coherent with the art direction / what matters still audible / hypothesis measurable without excess collection.
 
 A contradiction becomes a named escalation to the decision owner, not an average
 of the two recommendations.
 
 ## Open decisions for the user
 
-Read-only owners (Scott, Archie, Quinn, Gard) and the other subagents cannot ask
+Read-only owners (product-owner, architect, qa-reviewer, security-reviewer) and the other subagents cannot ask
 the user: they return "open questions" in their report. When consolidating
 reports, split those into what the lead can settle from evidence or a sensible
 default (settle it, say so) and what is the user's: scope, a veto to accept or

@@ -95,13 +95,17 @@
 <div class="feed" id="feed"></div>
 
 <script>
-  const AGENTS = {
-    archie:  { name: 'Archie',  c: '#e6c84f' }, bob:    { name: 'Bob',     c: '#57c46b' },
-    scott:   { name: 'Scott',   c: '#e08a3c' }, pixie:  { name: 'Pixie',   c: '#d9b34a' },
-    quinn:   { name: 'Quinn',   c: '#46c7d4' }, gard:   { name: 'Gard',    c: '#e2574e' },
-    iris:    { name: 'Iris',    c: '#9b6bd4' }, spencer:{ name: 'Spencer', c: '#e58bbf' },
-    pipe:    { name: 'Pipe',    c: '#4f86d6' }, virgo:  { name: 'Virgo',   c: '#d8d8d8' },
-    perry:   { name: 'Perry',   c: '#7fb3e8' },
+  // Role -> [pre-4.0 persona name, colour]. Events keep the name they were recorded
+  // under; both show as one role, with the persona as its label.
+  const ROLES = {
+    'product-owner': ['scott', '#e08a3c'], architect: ['archie', '#e6c84f'],
+    'software-engineer': ['bob', '#57c46b'], 'qa-reviewer': ['quinn', '#46c7d4'],
+    'security-reviewer': ['gard', '#e2574e'], 'ux-reviewer': ['pixie', '#d9b34a'],
+    'performance-reviewer': ['perry', '#7fb3e8'], devops: ['pipe', '#4f86d6'],
+    'tech-writer': ['spencer', '#e58bbf'], 'harness-maintainer': ['virgo', '#d8d8d8'],
+    'data-analyst': ['dana', '#c98a5b'], 'game-designer': ['maya', '#b4c46b'],
+    'visual-designer': ['nova', '#d48ad4'], 'audio-designer': ['echo', '#6bc4a8'],
+    'ml-engineer': ['iris', '#9b6bd4'],
   };
   // Explicit lookups: a hyphenated id ("s-agents") never becomes a global, and
   // reading one that way threw on every render, which the catch below reported
@@ -114,7 +118,12 @@
   const threadsEl = $('context-threads'), agentsEl = $('context-agents');
   const windowRecent = $('window-recent'), windowRetained = $('window-retained'), retainedN = $('retained-n');
   const since = (ts) => new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const meta = (slug) => AGENTS[(slug || '').split('-')[0]] || { name: slug || 'agent', c: '#7c8088' };
+  const meta = (slug) => {
+    for (const [role, [former, c]] of Object.entries(ROLES))
+      if ([role, former].some((n) => slug === n || (slug || '').startsWith(`${n}-`)))
+        return { name: `${role} (${former[0].toUpperCase()}${former.slice(1)})`, c };
+    return { name: slug || 'agent', c: '#7c8088' };
+  };
   const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const esc = (s) => (s || '').replace(/[&<>]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
 

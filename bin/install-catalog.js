@@ -24,6 +24,7 @@ import { filesUnder } from "./managed-files.js";
 import { InstallManifest } from "./install-manifest.js";
 import { undoSecurity, projectSecurityOwnership, projectStateDir, networkSecurityOwnership, undoNetworkSecurity } from "./security.js";
 import { core, readAgents } from "./agents.js";
+import { formerName } from "./renames.js";
 import { unwireTrackedHooks, unwireTrackedPermissions } from "./hook-wiring.js";
 
 // dashboard/dist is gitignored and built by `npm run dashboard:build` (prepack
@@ -50,16 +51,39 @@ async function dashboardDistributionFiles() {
 // Every runtime canonkit can write for.
 const TARGETS = ["claude", "codex", "opencode", "copilot"];
 
-const PROJECT_CORE_NAMES = ["archie", "bob", "gard", "perry", "pipe", "pixie", "quinn", "scott", "spencer", "virgo"];
+const PROJECT_CORE_NAMES = [
+  "architect",
+  "software-engineer",
+  "security-reviewer",
+  "performance-reviewer",
+  "devops",
+  "ux-reviewer",
+  "qa-reviewer",
+  "product-owner",
+  "tech-writer",
+  "harness-maintainer",
+];
+const FORMER_CORE_NAMES = PROJECT_CORE_NAMES.map(formerName);
+// Role files of the orchestrate skill that were named after a persona.
+const RENAMED_ROLE_FILES = {
+  "bob-screens.md": "software-engineer-screens.md",
+  "perry-measurement.md": "performance-reviewer-measurement.md",
+  "pipe-operations.md": "devops-operations.md",
+};
 function scopedSecurityManifest(ctx, root, targets = ["claude", "codex"]) {
-  const codexEntries = PROJECT_CORE_NAMES.map((name) => ({
+  const codexEntry = (name, extra = {}) => ({
     id: `project:file:.codex/agents/${name}.toml`,
     root: "project",
     relative: `.codex/agents/${name}.toml`,
     kind: "file",
     owners: ["codex"],
     preserveModified: true,
-  }));
+    ...extra,
+  });
+  const codexEntries = PROJECT_CORE_NAMES.flatMap((name) => [
+    codexEntry(name),
+    codexEntry(formerName(name), { replacedBy: `project:file:.codex/agents/${name}.toml` }),
+  ]);
   return new InstallManifest({
     home: os.homedir(),
     roots: { project: root },
@@ -119,6 +143,21 @@ async function installCatalog(agents) {
     for (const agent of core(agents)) add(harness, `agents/${agent.name}.${suffix}`, "file", [harness]);
     for (const file of HOOK_FILES[harness] ?? []) add(harness, `${harness === "claude" ? "hooks" : "canonkit"}/${file}`, "file", [harness]);
   }
+  // The files 3.x installed under persona names. Their descriptors stay, so old
+  // receipts remain readable and install can retire the unchanged ones.
+  const retired = (root, before, after, owners) => add(root, before, "file", owners, { preserveModified: true, replacedBy: `${root}:file:${after}` });
+  for (const harness of TARGETS) {
+    const suffix = { claude: "md", codex: "toml", opencode: "md", copilot: "agent.md" }[harness];
+    for (const { name } of core(agents)) {
+      const old = formerName(name);
+      if (old) retired(harness, `agents/${old}.${suffix}`, `agents/${name}.${suffix}`, [harness]);
+    }
+  }
+  for (const [before, after] of Object.entries(RENAMED_ROLE_FILES)) {
+    retired("claude", `skills/orchestrate/roles/${before}`, `skills/orchestrate/roles/${after}`, ["claude"]);
+    retired("skills", `orchestrate/roles/${before}`, `orchestrate/roles/${after}`, ["codex", "opencode"]);
+    retired("copilot", `skills/orchestrate/roles/${before}`, `skills/orchestrate/roles/${after}`, ["copilot"]);
+  }
   add("opencode", OPENCODE_PLUGIN.to, "file", ["opencode"], { plugin: true });
   add("claude", "hooks/meu-time-hook.js", "file", ["claude"]);
   for (const file of await dashboardDistributionFiles()) add("claude", `canonkit-dashboard/${file}`, "file", ["claude"]);
@@ -161,4 +200,4 @@ async function globalManifest(ctx, targets) {
   });
 }
 
-export { dashboardDistributionFiles, TARGETS, PROJECT_CORE_NAMES, scopedSecurityManifest, installCatalog, globalManifest };
+export { dashboardDistributionFiles, TARGETS, PROJECT_CORE_NAMES, FORMER_CORE_NAMES, scopedSecurityManifest, installCatalog, globalManifest };
