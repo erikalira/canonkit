@@ -50,8 +50,8 @@ No paid evals.
 
 - [x] 4.1 Update `README.md`, `docs/` (not past release notes), `CANONKIT_ROADMAP.md`, `software_factore.md` and persona mentions in `openspec/specs/`. Verify `openspec validate --specs`.
   - Evidence: README had no persona names. Updated `docs/team.md`, `install.md`, `hooks.md`, `maintaining.md`, `evals.md` (current-practice text; measurement history kept as written), `harness-coverage.md`, `tools.md`, `learning-loop.md`, `orchestrators.md`, `out-of-scope-issues.md`, `telemetry.md`, `CANONKIT_ROADMAP.md`, `software_factore.md`, `openspec/specs/*`. ADRs, `docs/plans/` and past release notes left as history. `openspec validate --specs`: 20 passed, 0 failed.
-- [ ] 4.2 Write the 4.0.0 release note with the table, user actions and rollback order, and bump the version at release preparation. Verify the documented commands with `--dry-run`.
-  - Written: `docs/release-notes/4.0.0.md`. Commands checked with `--dry-run` in a disposable HOME (`install`, `add game-designer visual-designer`, `uninstall`, `uninstall --project`; the last two exit 1 only because that home has no receipt). PENDING: only the package version bump (still 3.4.0).
+- [x] 4.2 Write the 4.0.0 release note with the table, user actions and rollback order, and bump the version at release preparation. Verify the documented commands with `--dry-run`.
+  - Written: `docs/release-notes/4.0.0.md`. Commands checked with `--dry-run` in a disposable HOME (`install`, `add game-designer visual-designer`, `uninstall`, `uninstall --project`; the last two exit 1 only because that home has no receipt). Version bumped with `npm version major --no-git-tag-version`: `package.json` and `package-lock.json` (both occurrences) read 4.0.0; no tag, commit or publish.
 - [x] 4.4 The tech-writer writes the ADR (role names as public identifiers, retired descriptors, the `observed` limit). Verify it links this change.
   - Evidence: `docs/adr/0010-role-names-as-agent-identifiers.md` (status: proposed until 5.2 closes); links this change by path and the 4.0.0 release notes.
 - [ ] 4.3 Revise `team-install-mode` wording to the new names. Verify `openspec validate` for that change.

@@ -1,6 +1,6 @@
 # ADR 0010 — Nomes de papel como identificadores públicos dos agentes; migração sem apagar o que a pessoa escreveu
 
-- Status: proposta. Passa a aceita quando a revisão independente da tarefa 5.2 (architect, security-reviewer, qa-reviewer) fechar sobre a última edição.
+- Status: aceita em 2026-12-22, depois da revisão independente da tarefa 5.2 (architect, security-reviewer, qa-reviewer) sobre a última edição de código.
 - Data: 2026-12-22
 - Dono: tech-writer (registro). A decisão de contrato é do architect; a remoção de arquivos da pasta do usuário e o reconhecimento no gate são do security-reviewer.
 - Mudança: [`openspec/changes/rename-agents-to-role-names`](../../openspec/changes/rename-agents-to-role-names/proposal.md) (design, spec `agent-naming` e tarefas com evidência na mesma pasta). Aviso ao usuário: [release notes 4.0.0](../release-notes/4.0.0.md).
