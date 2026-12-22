@@ -1,7 +1,7 @@
 // The file-removing half of the role rename, on disposable roots only.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,7 +12,9 @@ import { InstallManifest } from "../bin/install-manifest.js";
 import { retireRenamed, writeAgent } from "../bin/upgrade.js";
 
 async function fixture(t) {
-  const home = await mkdtemp(path.join(os.tmpdir(), "canonkit-upgrade-"));
+  // Canonical: the manifest refuses a link in any path segment, and macOS's
+  // temp folder sits under /var, a link to /private/var.
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), "canonkit-upgrade-")));
   t.after(() => rm(home, { recursive: true, force: true }));
   const real = await installCatalog(await readAgents());
   const roots = Object.fromEntries(Object.keys(real.roots).map((name) => [name, path.join(home, name)]));
