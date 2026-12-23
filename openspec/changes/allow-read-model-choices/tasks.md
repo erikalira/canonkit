@@ -18,7 +18,7 @@
 ## 4. Delivery
 
 - [x] 4.1 Run the full test suite and project validations after the last edit
-- [ ] 4.2 In a new session with the read block and no extra permission, `Read` the installed copy
+- [x] 4.2 In a new session with the read block and no extra permission, `Read` the installed copy: read without a refusal on 2026-12-23 (WSL2); same content as `~/.canonkit/models.json`, and `doctor` passed `models copy`. That session also had `~/.canonkit` as an additional working directory, which does not contain the copy
 - [x] 4.3 qa-reviewer and security-reviewer review the final diff; record each as a `Review:` line here
 - Review: qa-reviewer · working tree against 40fd404 · approve · 2026-12-23
 - Review: security-reviewer · working tree against 40fd404 · approve · 2026-12-23
