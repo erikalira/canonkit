@@ -141,7 +141,7 @@ import {
   summaries,
   parseAgent,
 } from "./agents.js";
-import { readChoices, projectConfigPath, userConfigPath, projectRoot, HONORED_FIELDS } from "./model-config.js";
+import { readChoices, projectConfigPath, userConfigPath, projectRoot, refreshChoicesCopy, removeChoicesCopy, HONORED_FIELDS } from "./model-config.js";
 import { readCatalog, catalogPath, HARNESSES as DISCOVERABLE } from "./model-discovery.js";
 import { refresh as refreshModels, prepareRecommendedModels, setup as setupModels, show as showModels } from "./models-command.js";
 import { removeManagedBlock } from "./install-manifest.js";
@@ -1209,6 +1209,10 @@ async function installDistribution(ctx, options = {}) {
     await syncClaudeRouting(ctx, { existingOnly: true });
   }
 
+  // After the skills, which the copy lives among. A step that saves new choices
+  // later in this run refreshes it again.
+  if (claude) await refreshChoicesCopy(ctx);
+
   // Last, so every replacement is written before an old-named file goes.
   if (ctx.manifest) await retireRenamed(ctx, ctx.manifest, { reference });
 
@@ -1883,6 +1887,11 @@ async function uninstallGlobal(ctx, flags) {
   };
   try {
     return await manifest.uninstall({
+      // Not in the manifest: `models setup` rewrites it. Gone before the skill's
+      // files, so their folder can be pruned.
+      beforeRemove: async (active) => {
+        if (active.has("claude")) await removeChoicesCopy(ctx);
+      },
       references: async (harness, projected) => {
         const residual = [];
         for (const file of new Set(referenceFiles[harness])) {
@@ -2393,7 +2402,7 @@ async function applyInstall(tracked, plan, { setupAnswer, modelPlan, customModel
     userModelChoices: recommended ? recommended.document : customModelPlan?.userChoices,
     userModelCatalog: recommended ? recommended.catalog : customModelPlan?.catalog,
   });
-  if (recommended && !dryRun) await recommended.apply();
+  if (recommended && !dryRun) await recommended.apply(tracked);
   if (customModelPlan?.apply) await customModelPlan.apply();
 }
 

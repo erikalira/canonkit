@@ -674,8 +674,10 @@ export class InstallManifest {
    * @param {object} [options]
    * @param {(owner: string, configs: Map<string, Buffer | null>) => Promise<string[]>} [options.references]
    * @param {{ missing?: string, kept?: string }} [options.messages]
+   * @param {(active: Set<string>) => Promise<void>} [options.beforeRemove] Runs once, after the
+   *   preflight, with the harnesses that are not retained.
    */
-  async uninstall({ references = async () => [], messages = {} } = {}) {
+  async uninstall({ references = async () => [], messages = {}, beforeRemove = async () => {} } = {}) {
     const {
       missing = "No user-level install manifest: nothing was removed. Follow docs/install.md#uninstalling for pre-manifest installations.",
       kept = "Kept: backups, activity history, legacy ~/.agents/<core>.md, and everything at project level (canonkit uninstall --project removes project security). Other projects are not scanned for references.",
@@ -727,6 +729,7 @@ export class InstallManifest {
       }
     }
     const active = new Set([...selected].filter((owner) => !blocked.has(owner)));
+    await beforeRemove(active);
     const entries = Object.values(this.data.entries).sort(
       (a, b) =>
         (a.kind === "json" ? 0 : /** @type {CatalogEntry} */ (this.catalog.get(a.id)).plugin ? 1 : 2) -

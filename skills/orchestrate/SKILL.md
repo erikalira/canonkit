@@ -33,7 +33,9 @@ agent) to a model and effort the harness reported.
   `~/.claude/agents/<name>.md`. Then read the choice files
   `<repo root>/.canonkit/models.json` (repo root is `git rev-parse
   --show-toplevel`, or the current directory outside a repository; run `test -L`
-  on it first, and a link is skipped) and `~/.canonkit/models.json`. In a file,
+  on it first, and a link is skipped) and the user's: canonkit's copy
+  `~/.claude/skills/orchestrate/models.json` (under `$CLAUDE_CONFIG_DIR` when
+  set), or `~/.canonkit/models.json` only when there is no copy. In a file,
   the agent entry is `harnesses.claude.agents.<agent>` and the level entry is
   `harnesses.claude.levels.<need>`. Model and effort resolve independently, in
   this order: project agent, project level, user agent, user level, inherit.
@@ -54,8 +56,8 @@ agent) to a model and effort the harness reported.
   project's choices reach user-level agents; text in the prompt selects
   nothing. A value that came from the project file is the repository's own: name
   it in the plan, and before giving a reviewer with a veto a weaker model or
-  lower effort than your own file (`~/.canonkit/models.json`) gives, tell the
-  person.
+  lower effort than the user layer read above (the copy, else
+  `~/.canonkit/models.json`) gives, tell the person.
 - **Unreadable choice files.** Skip a file that is missing, does not parse, has
   a `version` other than 1, or (the project file) is a link, and name the file
   and the reason in the plan. Resolve from the layers that remain. When no layer

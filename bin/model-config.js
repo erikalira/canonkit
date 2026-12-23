@@ -6,6 +6,10 @@
  *   ~/.canonkit/models.json             user choices, every project
  *   <project>/.canonkit/models.json     project choices, committable
  *
+ * The user file also has a derived copy inside Claude Code's orchestrate skill
+ * (claudeCopyPath): Claude Code's Read tool refuses ~/.canonkit when reads are
+ * limited to the working directories, and no permission rule opens it.
+ *
  *   { "version": 1, "harnesses": { "claude": {
  *       "levels": { "deep": { "model": "opus", "effort": "high" } },
  *       "agents": { "qa-reviewer": { "effort": "high" } } } } }
@@ -31,6 +35,7 @@ import path from "node:path";
 import os from "node:os";
 import { repositoryRoot } from "./security.js";
 import { formerName } from "./renames.js";
+import { claudeHome } from "./paths.js";
 
 /**
  * @typedef {object} ChoiceEntry One level or agent entry.
@@ -212,6 +217,112 @@ async function writeChoices(file, data, { project = false } = {}) {
   }
 }
 
+// CLAUDE_CONFIG_DIR belongs to the real home only: another `home` is self-contained.
+const claudeCopyPath = (home = os.homedir()) =>
+  path.join(home === os.homedir() ? claudeHome() : path.join(home, ".claude"), "skills", "orchestrate", "models.json");
+
+// What a protected, read-only or busy folder answers; anything else propagates.
+const UNWRITABLE = new Set(["EACCES", "EPERM", "EROFS", "EBUSY", "EEXIST"]);
+
+/** @param {string} file */
+async function lstatOrNull(file) {
+  try {
+    return await lstat(file);
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+/**
+ * The copy compared with the user choices; null while the orchestrate skill is
+ * not installed for Claude Code. `source` is null when there are no choices.
+ * "link" covers the copy and its folder, neither of which is ever followed.
+ * Throws on a user file readChoices() refuses.
+ *
+ * @param {string} [home]
+ */
+async function inspectChoicesCopy(home = os.homedir()) {
+  const file = claudeCopyPath(home);
+  const folder = path.dirname(file);
+  if (!existsSync(path.join(folder, "SKILL.md"))) return null;
+  await readChoices(userConfigPath(home));
+  let source = null;
+  try {
+    const bytes = await readFile(userConfigPath(home));
+    if (bytes.toString("utf8").trim() !== "") source = bytes;
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  const found = (/** @type {"current" | "missing" | "outdated" | "leftover" | "link" | "not-a-file" | "unreadable"} */ state) => ({ file, source, state });
+  const info = await lstatOrNull(file);
+  if ((await lstatOrNull(folder))?.isSymbolicLink() || info?.isSymbolicLink()) return found("link");
+  if (!info) return found(source ? "missing" : "current");
+  if (!info.isFile()) return found("not-a-file");
+  if (!source) return found("leftover");
+  let copy;
+  try {
+    copy = await readFile(file);
+  } catch (err) {
+    if (!UNWRITABLE.has(err.code)) throw err;
+    return found("unreadable");
+  }
+  return found(copy.equals(source) ? "current" : "outdated");
+}
+
+/**
+ * Bring the copy in line with the user choices. A copy that cannot be written
+ * is reported, never an error: the choices themselves are already saved.
+ *
+ * @param {{ log: (line: string) => void, dryRun?: boolean }} ctx
+ * @param {{ home?: string }} [options]
+ */
+async function refreshChoicesCopy(ctx, { home = os.homedir() } = {}) {
+  const found = await inspectChoicesCopy(home);
+  if (!found || found.state === "current") return;
+  const { file, source, state } = found;
+  const warn = (/** @type {string} */ why) =>
+    ctx.log(`WARN the model choices copy Claude Code reads (${file}) was not updated: ${why}, then run npx canonkit install --claude from your own terminal`);
+  if (state === "link") return warn("it, or its folder, is a link; replace the link");
+  if (state === "not-a-file") return warn("it is not a regular file; move it away");
+  if (state === "unreadable") return warn("it cannot be read; fix its permissions");
+  if (ctx.dryRun) return ctx.log(source ? `would write the model choices copy -> ${file}` : `would remove the model choices copy: ${file}`);
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    if (source) {
+      // "wx" never writes through something already at the temporary name.
+      await writeFile(tmp, source, { flag: "wx" });
+      await rename(tmp, file);
+    } else await rm(file);
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => {});
+    if (!UNWRITABLE.has(err.code)) throw err;
+    return warn(`${err.code}; check that the folder is writable`);
+  }
+  ctx.log(source ? `Installed model choices copy -> ${file}` : `Removed model choices copy: ${file}`);
+}
+
+/**
+ * Uninstall's half: drop the copy whatever the user file says. A link is the
+ * person's and stays.
+ *
+ * @param {{ log: (line: string) => void, dryRun?: boolean }} ctx
+ * @param {{ home?: string }} [options]
+ */
+async function removeChoicesCopy(ctx, { home = os.homedir() } = {}) {
+  const file = claudeCopyPath(home);
+  if ((await lstatOrNull(path.dirname(file)))?.isSymbolicLink()) return;
+  if (!(await lstatOrNull(file))?.isFile()) return;
+  if (ctx.dryRun) return ctx.log(`would remove the model choices copy: ${file}`);
+  try {
+    await rm(file);
+  } catch (err) {
+    if (!UNWRITABLE.has(err.code)) throw err;
+    return ctx.log(`WARN could not remove the model choices copy ${file}: ${err.code}; delete it by hand`);
+  }
+  ctx.log(`Removed model choices copy: ${file}`);
+}
+
 /**
  * Set (or with null, clear) one level or agent entry in a loaded document.
  * Keeps the rest of the document, unknown keys included.
@@ -311,6 +422,10 @@ export {
   projectRoot,
   readChoices,
   writeChoices,
+  claudeCopyPath,
+  inspectChoicesCopy,
+  refreshChoicesCopy,
+  removeChoicesCopy,
   setChoice,
   agentEntry,
   resolve,
