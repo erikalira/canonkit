@@ -1211,7 +1211,7 @@ async function installDistribution(ctx, options = {}) {
 
   // After the skills, which the copy lives among. A step that saves new choices
   // later in this run refreshes it again.
-  if (claude) await refreshChoicesCopy(ctx);
+  if (claude) await refreshChoicesCopy(ctx, { planned: reference && Object.keys(userChoices.harnesses ?? {}).length > 0 });
 
   // Last, so every replacement is written before an old-named file goes.
   if (ctx.manifest) await retireRenamed(ctx, ctx.manifest, { reference });

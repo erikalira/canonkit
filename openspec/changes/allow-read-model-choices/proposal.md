@@ -27,5 +27,5 @@ None.
 ## Impact
 
 - `bin/models-command.js`, `bin/cli.js`, `bin/doctor.js`, `bin/model-config.js`.
-- `skills/orchestrate/SKILL.md`; tests; `docs/install.md`, `CHANGELOG.md`.
+- `skills/orchestrate/SKILL.md`; tests; `docs/install.md`, `docs/release-notes/4.1.1.md`.
 - A hand edit of `~/.canonkit/models.json` reaches Claude Code only after install or `models setup` runs again.

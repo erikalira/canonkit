@@ -644,7 +644,7 @@ const COPY_PROBLEMS = {
   leftover: "is left over: you have no user choices",
   link: "is a link, or sits in a linked folder, and is never written; replace the link",
   "not-a-file": "is not a regular file; move it away",
-  unreadable: "cannot be read; fix its permissions",
+  unreadable: "or its folder, cannot be read; fix the permissions",
 };
 
 // models copy: what Claude Code's Read tool sees of the user choices. Silent

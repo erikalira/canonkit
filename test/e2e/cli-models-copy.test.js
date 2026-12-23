@@ -44,6 +44,18 @@ describe("model choices copy", () => {
     assert.equal(existsSync(f.copy), false);
   });
 
+  test("a dry run on a fresh home names the copy and writes nothing", async () => {
+    const f = await fixture("copy-dry-run");
+    const preview = await f.cli(["install", "--claude", "--dry-run"]);
+    assert.equal(preview.status, 0, preview.out);
+    assert.match(preview.out, /would write the model choices copy/);
+    assert.equal(existsSync(f.copy), false);
+
+    const skipped = await f.cli(["install", "--claude", "--no-reference", "--dry-run"]);
+    assert.equal(skipped.status, 0, skipped.out);
+    assert.doesNotMatch(skipped.out, /model choices copy/);
+  });
+
   test("a copy that cannot be written is reported and the install succeeds", async () => {
     const f = await fixture("copy-blocked");
     await mkdir(f.copy, { recursive: true });

@@ -125,11 +125,28 @@ describe("an unreadable copy", () => {
       await chmod(f.copy, 0o000);
       assert.equal(await state(f), "unreadable");
       await refreshChoicesCopy(f.ctx, f);
-      assert.match(f.lines.join("\n"), /was not updated: it cannot be read/);
+      assert.match(f.lines.join("\n"), /was not updated: it, or its folder, cannot be read/);
       const result = await runCli(["doctor", "--verbose"], { home: f.home, cwd: f.home, env: { PATH: f.home, CLAUDE_CONFIG_DIR: "" } });
       assert.match(result.out, /WARN models copy: .*cannot be read/);
       await chmod(f.copy, 0o600);
       assert.equal(await readFile(f.copy, "utf8"), "old\n");
+    },
+  );
+
+  test(
+    "a skill folder that cannot be entered is reported, not taken as absent",
+    { skip: (process.platform === "win32" || process.getuid?.() === 0) && "needs POSIX permissions and a non-root user" },
+    async (t) => {
+      const f = await fixture(t);
+      await chmod(path.dirname(f.copy), 0o600);
+      // Restored here: the fixture's cleanup runs before a later t.after().
+      try {
+        assert.equal(await state(f), "unreadable");
+        await refreshChoicesCopy(f.ctx, f);
+        assert.match(f.lines.join("\n"), /was not updated: it, or its folder, cannot be read/);
+      } finally {
+        await chmod(path.dirname(f.copy), 0o700);
+      }
     },
   );
 });

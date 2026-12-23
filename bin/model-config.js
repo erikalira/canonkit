@@ -235,9 +235,27 @@ async function lstatOrNull(file) {
 }
 
 /**
+ * Whether the skill is installed. Not existsSync(), which also answers false
+ * for a folder that cannot be entered.
+ *
+ * @param {string} folder
+ */
+async function probeSkill(folder) {
+  try {
+    await stat(path.join(folder, "SKILL.md"));
+    return "installed";
+  } catch (err) {
+    if (err.code === "ENOENT" || err.code === "ENOTDIR") return "absent";
+    if (!UNWRITABLE.has(err.code)) throw err;
+    return "denied";
+  }
+}
+
+/**
  * The copy compared with the user choices; null while the orchestrate skill is
  * not installed for Claude Code. `source` is null when there are no choices.
  * "link" covers the copy and its folder, neither of which is ever followed.
+ * A skill folder that cannot be entered is "unreadable", not absent.
  * Throws on a user file readChoices() refuses.
  *
  * @param {string} [home]
@@ -245,7 +263,8 @@ async function lstatOrNull(file) {
 async function inspectChoicesCopy(home = os.homedir()) {
   const file = claudeCopyPath(home);
   const folder = path.dirname(file);
-  if (!existsSync(path.join(folder, "SKILL.md"))) return null;
+  const skill = await probeSkill(folder);
+  if (skill === "absent") return null;
   await readChoices(userConfigPath(home));
   let source = null;
   try {
@@ -255,6 +274,7 @@ async function inspectChoicesCopy(home = os.homedir()) {
     if (err.code !== "ENOENT") throw err;
   }
   const found = (/** @type {"current" | "missing" | "outdated" | "leftover" | "link" | "not-a-file" | "unreadable"} */ state) => ({ file, source, state });
+  if (skill === "denied") return found("unreadable");
   const info = await lstatOrNull(file);
   if ((await lstatOrNull(folder))?.isSymbolicLink() || info?.isSymbolicLink()) return found("link");
   if (!info) return found(source ? "missing" : "current");
@@ -275,17 +295,22 @@ async function inspectChoicesCopy(home = os.homedir()) {
  * is reported, never an error: the choices themselves are already saved.
  *
  * @param {{ log: (line: string) => void, dryRun?: boolean }} ctx
- * @param {{ home?: string }} [options]
+ * @param {{ home?: string, planned?: boolean }} [options] `planned`: this run installs
+ *   the skill and has choices, so a dry run names a copy that does not exist yet.
  */
-async function refreshChoicesCopy(ctx, { home = os.homedir() } = {}) {
+async function refreshChoicesCopy(ctx, { home = os.homedir(), planned = false } = {}) {
   const found = await inspectChoicesCopy(home);
-  if (!found || found.state === "current") return;
+  if (!found || (found.state === "current" && !found.source)) {
+    if (ctx.dryRun && planned) ctx.log(`would write the model choices copy -> ${claudeCopyPath(home)}`);
+    return;
+  }
+  if (found.state === "current") return;
   const { file, source, state } = found;
   const warn = (/** @type {string} */ why) =>
     ctx.log(`WARN the model choices copy Claude Code reads (${file}) was not updated: ${why}, then run npx canonkit install --claude from your own terminal`);
   if (state === "link") return warn("it, or its folder, is a link; replace the link");
   if (state === "not-a-file") return warn("it is not a regular file; move it away");
-  if (state === "unreadable") return warn("it cannot be read; fix its permissions");
+  if (state === "unreadable") return warn("it, or its folder, cannot be read; fix the permissions");
   if (ctx.dryRun) return ctx.log(source ? `would write the model choices copy -> ${file}` : `would remove the model choices copy: ${file}`);
   const tmp = `${file}.${process.pid}.tmp`;
   try {
