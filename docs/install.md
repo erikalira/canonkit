@@ -1460,7 +1460,7 @@ rule does not vanish when the skill is not loaded. Its `roles/` folder holds the
 procedures that software-engineer, performance-reviewer and devops read only when a task needs them. The skill is installed in
 `~/.claude/skills/orchestrate/` (Claude Code) and in `~/.agents/skills/orchestrate/`
 (Codex reads skills from `$HOME/.agents/skills`, per OpenAI's official skills
-documentation), and in `~/.copilot/skills/orchestrate/` (GitHub Copilot). The `context-tune`, `learning-loop` and `backlog-cycle` skills
+documentation), and in `~/.copilot/skills/orchestrate/` (GitHub Copilot). The `context-tune`, `learning-loop`, `backlog-cycle` and `branch-review` skills
 ship and install the same way, in the same folders; they are described below. A diverged copy is preserved as `<file>.local.bak` before being
 overwritten; existing backups stay intact and the next gets `.local-1.bak`,
 `.local-2.bak`, and so on. Core agents, hooks and dashboard files have the same
@@ -1508,6 +1508,16 @@ prompt for the next session. If the item does not close (a veto, an item that is
 really several, an obsolete one), it stops and records the state instead.
 It assumes no backlog file, planning tool or release scheme, and does not commit
 or push before you answer. It is installed with the other user-level skills.
+
+The `branch-review` skill **only runs when you call it** too (`/branch-review` in
+Claude Code, `$branch-review` in Codex). It reviews everything on the current branch that is not in
+the main branch yet: commits, staged and unstaged edits, and untracked files. It
+uses local git only, so it needs no code host, login or permission, and it does
+not fetch: the comparison is with the main branch as of your last fetch, and the
+report names the base commit. Text after the command sets a focus or another base
+branch. It reads the pull or merge request only if you ask, and goes on without
+it when it cannot. It changes and posts nothing, and it does not replace the
+independent review a HIGH-risk change requires.
 
 `AGENTS.md` is runtime-neutral and is the only definition of the team. The
 routing block keeps only what is Claude Code mechanics (hooks and what they
@@ -1681,7 +1691,7 @@ installed:
   [Upgrading from 2.0](#upgrading-from-20-leftover-agentsmd); never the folder or a glob;
 - the managed blocks between the `agent-team-config` markers in `~/AGENTS.md`,
   `~/.claude/CLAUDE.md`, `$CODEX_HOME/AGENTS.md` and `~/.config/opencode/AGENTS.md`;
-- the `orchestrate`, `context-tune`, `learning-loop` and `backlog-cycle` folders in `~/.claude/skills`,
+- the `orchestrate`, `context-tune`, `learning-loop`, `backlog-cycle` and `branch-review` folders in `~/.claude/skills`,
   `~/.agents/skills` (Codex and OpenCode) and `~/.copilot/skills`;
 - `~/.claude/hooks/canonkit-hook.js` and, if you upgraded from `meu-time`, the
   `meu-time-hook.js` forwarder next to it, after checking and updating references

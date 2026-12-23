@@ -798,7 +798,7 @@ describe("orchestrate skill", () => {
     assert.equal(await read(skillPath(home, ".claude")), await read(path.join(REPO, "skills", "orchestrate", "SKILL.md")));
   });
 
-  for (const skill of ["context-tune", "backlog-cycle"]) {
+  for (const skill of ["context-tune", "backlog-cycle", "branch-review"]) {
     test(`${skill} installs whole, and never loads on its own`, async () => {
       // A user-invoked skill costs nothing per session only while both runtimes
       // keep it out of implicit selection: Claude Code through its frontmatter,
