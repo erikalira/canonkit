@@ -20,4 +20,4 @@
 - [x] 4.2 Check whether `/review` meets a built-in command in Claude Code: it is documented as an alias of `/code-review`, so the skill was renamed `branch-review`
 - [x] 4.3 After the last edit run `npm test`, `npm run validate:full`, `git diff --check` and `graphify update .`
 - [x] 4.4 Independent review by qa-reviewer: two blockers found (remote not named `origin`, paths shortened by `--stat`), fixed and confirmed; approved
-- [ ] 4.5 Sync the delta and archive, when the user authorizes it
+- [x] 4.5 Sync the delta and archive, authorized by the user

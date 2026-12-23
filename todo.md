@@ -6,76 +6,14 @@ Updated 2026-11-14 from the handoffs in `docs/plans/` and the findings
 collected along the way. P0 = do now, P4 = when there is room. Items backed by
 a handoff keep their details there; items without one carry them inline.
 
-### P2 — consistency and pending decisions
+### P0
 
-From the code-quality principles review (2026-12-06), the weak points:
+### P1
 
-- [x] **Split `bin/cli.js` by reason to change.** It has 5,070 lines and about
-  135 top-level functions (~4.4k lines in mid-November). Install, doctor, tools,
-  specialists and security review change for unrelated reasons in one file.
-  Extract one area at a time, behavior unchanged, starting with `doctor`
-  (with `securityDiagnosis`) and then the `tool` commands. First make the tests
-  in `test/e2e/` that match exact source strings in `bin/cli.js` independent of
-  its text, and do "Adopt Prettier project-wide" (P3) before moving code.
-  MEDIUM: Archie for the module boundaries, Bob implements.
-- [x] **Break up the longest functions in `bin/cli.js`**: `main` (~370 lines),
-  `doctor` (~310) and `toolAdd` (~210). Separate argument parsing, decisions and
-  output into named steps as each area is extracted, not as a separate pass.
+### P2
 
-### P3 — improvements without urgency
+### P3
 
-From the same review, the medium points. "Type checking for the CLI" and "Adopt
-Prettier project-wide", below, belong to this group too.
-
-- [x] **Lint for the repository.** There is no linter. Add a small ESLint config
-  as a devDependency: unused code, undeclared names, import cycles and a
-  complexity limit for new code, without forcing a rewrite of existing code. Run
-  it in `validate`/CI. Do it after Prettier. MEDIUM: Pipe for CI, Gard for the
-  new packages.
-- [x] **Module map for `bin/` and `hooks/`.** `docs/maintaining.md` describes only
-  `stack-packs.js` and `install-manifest.js`. Add one short table: module, what
-  it owns, where its tests are. Write it after the `bin/cli.js` split.
-
-Earlier items:
-
-- [x] **Doctor flags Bash allow rules made redundant by the sandbox**:
-  `assessClaude` in `bin/security.js` (the `saved-approvals` check) only counts
-  `permissions.allow` rules. With the strict sandbox and
-  `autoAllowBashIfSandboxed: true`, saved `Bash(...)` approvals add nothing and
-  keep pre-approving commands if the sandbox is ever turned off. Doctor could
-  point them out, without deleting anything (the spec forbids touching personal
-  permissions). Confidence: medium (optional idea from the exploration). Next
-  step: decide whether it is wanted; if so, open an OpenSpec change for
-  `security-diagnostics`.
-- [x] **Type checking for the CLI** (JSDoc + `checkJs`, no build step). The CLI
-  (~8.1k lines in `bin/`, `bin/cli.js` alone ~4.4k) has no static type
-  checking: no `tsconfig`/`jsconfig`, and almost no JSDoc. A full `.ts`
-  migration is not recommended for now: Node does not strip types inside
-  `node_modules`, so a published `.ts` package would need a build step and
-  `dist/`, and `hooks/` must stay plain JS. Confidence: medium (raised
-  2026-11-13). Next steps:
-  1. Add `jsconfig.json`/`tsconfig.json` with `checkJs`, `noEmit` and `strict`
-     adopted gradually, plus `typescript` as a devDependency (`@types/prompts`
-     is already there).
-  2. Add `// @ts-check` file by file, starting with the smaller, contract-like
-     modules: `model-config`, `install-manifest`, `security`,
-     `recommended-models`. Type the core structures with `@typedef` (manifest,
-     model config, security settings).
-  3. Add an `npm run typecheck` script (`tsc -p . --noEmit`) and include it in
-     `validate`/CI.
-- [x] **Adopt Prettier project-wide** (decided 2026-11-17). Today the repo has
-  no formatter config, so an editor's format-on-save rewrites a whole file: on
-  2026-11-16 one Ctrl+S turned a 51-line change to `bin/cli.js` into a
-  5,200-line diff (`be964ea`, undone in `4c23dd7`). To do: add a
-  `.prettierrc` matching the current style (double quotes, wide lines) and a
-  `.prettierignore` (`graphify-out/`, `dashboard/dist/`, generated files);
-  `prettier` as a devDependency only (the published CLI stays dependency-light);
-  `npm run format` / `format:check`, with the check in `validate`/CI. Reformat
-  in one dedicated commit and list it in `.git-blame-ignore-revs`. Watch: the
-  post-preflight tests in `test/e2e/` count exact source strings in
-  `bin/cli.js`, so reformatting breaks them; make them format-independent
-  first. Confidence: high (cause confirmed by the user). MEDIUM (shared tooling
-  and CI): Pipe for CI.
 - [x] **Telemetry read: LOW notes from the 6.2 review** (Gard and Quinn,
   2026-11-17; OpenSpec `telemetry-sandbox-read`, approved without blockers).
   Any code change here touches sandbox permissions: Bob implements, Gard
@@ -129,32 +67,6 @@ Earlier items:
   receipt would need to own the rules so `uninstall` removes them and `doctor`
   does not count them as `saved-approvals`; the README and `docs/install.md`
   would change. MEDIUM: implementation by Bob, review by Gard.
-
-- [x] **Trim subagent startup context** (discussed
-  2026-11-17). `access` cut the tool-schema share; before this change, the agent
-  body was 6–11 KB per file in `agents/`, and inherited instructions included
-  the managed block (`reference/agents-block.md`, ~13.8 KB) and CLAUDE.md.
-  Both cuts below are clear gains: no measurement needed first.
-  Rejected: per-dispatch tool lists
-  (the `Agent` tool takes no tools parameter) and moving whole agent bodies
-  into skills (each skill load is a tool call that resends the context).
-  - [x] **Rare sections into on-demand references.** Move long procedures used
-    by few dispatches (e.g. Perry's measurement detail, Pipe's checklists) into
-    files the agent reads only when the task needs them, as `orchestrate` does.
-    The core role, risk scale and report format stay in the agent file.
-  - [x] **Orchestrator-only rules out of what subagents inherit.** Claude
-    Code's `omitClaudeMd` drops the whole hierarchy (all-or-nothing, safety
-    rules included), so it is not used; lead-only detail moved into
-    `orchestrate` instead. Virgo implemented; Spencer to check drift.
-  - Completed 2026-12-11: Bob, Perry and Pipe read rare procedures on demand
-    from `skills/orchestrate/roles/`. The inherited block keeps safety and
-    routing rules resident (branches, HIGH routing, no self-merge, authorship,
-    file tools, temporary work, images, model/effort rule, new-session
-    trigger). Source text is smaller at startup; behavioral and token savings
-    were not measured.
-    Release-note draft for the next release (version pending): installed core
-    agents now load rare procedures on demand, and the shared startup block
-    delegates lead-only procedures to `orchestrate`. Reinstall to update copies.
 
 ### P4 — evaluations, user actions and cosmetics
 
