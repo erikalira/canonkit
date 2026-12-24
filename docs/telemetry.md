@@ -184,8 +184,8 @@ On every line: `ts` (ms since the epoch), `session` and `event`. In
   present) and `first_call` (`input`, `cache_read`, `cache_creation`, `context` =
   their sum), the first API call of the dispatch: its cold-start floor, which the
   totals mix with every later call.
-- `complete` (background `agent_end`): `true` when the `SubagentHandback` entry
-  was in the transcript, `false` when it never appeared within the 1.5 s wait, so
+- `complete` (background `agent_end`): `true` when the current round's
+  `SubagentHandback` entry was in the transcript, `false` when it never appeared within the 1.5 s wait, so
   the last API call may be missing from `tokens` and `report_chars` may come from
   the fallback. Foreground lines omit it. Lines from before this field have the
   race described below and no flag.
@@ -228,7 +228,10 @@ left `report_chars` null on about 60% of background lines and dropped the larges
 call from the totals, so earlier totals are underestimates. The hook now waits
 for it when it is missing: every 100 ms, for at most 1.5 s, rescanning only when
 the file grew, and never when the handback is already there. If it still does not
-appear, the line is written with `complete: false`. Foreground dispatches do not
+appear, the line is written with `complete: false`. A resumed or continued agent
+keeps one transcript, so only a handback after the latest prompt (a user entry
+that is not a tool result) counts: an earlier round's is waited past like a
+missing one, while `tokens` stay cumulative. Foreground dispatches do not
 wait (their report comes from the `PostToolUse` payload); whether their totals
 suffer the same lag is unmeasured. `CANONKIT_HANDBACK_WAIT_MS` shortens the wait
 (capped at 1500) and exists for the test suite.

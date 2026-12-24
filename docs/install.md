@@ -725,11 +725,12 @@ TOML/JSONC shape stays unknown, not permissive by assumption.
 
 When the observed settings give the strict sandbox with
 `sandbox.autoAllowBashIfSandboxed: true`, saved `Bash(...)` allow rules add no
-approval to sandboxed commands, and they would still pre-approve commands if the
-sandbox were turned off. `doctor` reports how many each scope holds
-(`redundant-approvals`) and says when `sandbox.excludedCommands` is configured:
-those commands run outside the sandbox and still use their rules. It never edits
-or deletes a permission.
+approval to most sandboxed commands in Manual or acceptEdits mode. Auto mode,
+plan mode and commands auto-allow still asks about can still use them, and they
+would still pre-approve commands if the sandbox were turned off. `doctor` reports
+how many each scope holds (`redundant-approvals`) and says when
+`sandbox.excludedCommands` is configured: those commands run outside the sandbox
+and still use their rules. It never edits or deletes a permission.
 
 The two reports overlap: for the same scope, `saved-approvals` counts every
 explicit `allow` rule, and `redundant-approvals` counts only the `Bash` ones, a
