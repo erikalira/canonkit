@@ -57,7 +57,7 @@ import { isCanonicalClaudeHook } from "./claude-hooks.js";
 import { readChoices, userConfigPath, inspectChoicesCopy } from "./model-config.js";
 import { modelDiagnosis } from "./models-command.js";
 import { renderDoctorReport } from "./doctor-report.js";
-import { sandboxPlaceholderDiagnosis } from "./sandbox-files.js";
+import { sandboxPlaceholderDiagnosis, gitConfigLockDiagnosis } from "./sandbox-files.js";
 import { formerAgents, installedFor } from "./upgrade.js";
 import { diagnoseRoster, readManagedInstructionFiles } from "./roster-check.js";
 
@@ -726,6 +726,7 @@ async function doctor({ verbose = false } = {}) {
   const report = relevantRows(env, claudeHooksActive);
   report.push(...(await securityDiagnosis()));
   report.push(...(await sandboxPlaceholderDiagnosis()));
+  report.push(...(await gitConfigLockDiagnosis()));
   return printReport(report, verbose);
 }
 

@@ -8,7 +8,7 @@ Regras:
 - Se precisar de decisão da Erika, pare e registre a pergunta no PR.
 
 ## Itens
-- [ ] Implementar o change `openspec/changes/doctor-stale-git-config-lock`,
+- [x] Implementar o change `openspec/changes/doctor-stale-git-config-lock`,
       seguindo o tasks.md. O código do doctor saiu de bin/cli.js: veja
       bin/doctor.js e bin/sandbox-files.js. Não arquive o change.
 - [ ] Doctor lê o recibo de instalação duas vezes (todo.md, P4). Confirme em

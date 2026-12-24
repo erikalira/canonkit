@@ -1,7 +1,8 @@
 /**
  * The 0-byte placeholder files the Claude Code sandbox leaves in a project, the
- * `git-ignore-sandbox-files` command that hides them, and the safe `git` and
- * binary resolution it shares with the tools.
+ * `git-ignore-sandbox-files` command that hides them, the doctor's check for an
+ * orphaned git config lock, and the safe `git` and binary resolution it shares
+ * with the tools.
  */
 import { realpathSync } from "node:fs";
 import path from "node:path";
@@ -356,4 +357,56 @@ async function sandboxPlaceholderDiagnosis() {
   return rows;
 }
 
-export { toolExec, sandboxGit, gitIgnoreSandboxFiles, sandboxPlaceholderDiagnosis };
+/* --------------------------------------------------- orphaned git config lock */
+
+// Paths under .git that Claude Code's sandbox write-protects (observed in 2.1.322).
+// A session that does not exit cleanly leaves the empty read-only file behind, and
+// git then treats it as a held lock. An exclude rule cannot help with that.
+const GIT_CONFIG_LOCKS = ["config.lock", "config.worktree.lock"];
+
+/** A POSIX shell word: the path in the message is meant to be copied into one. */
+const shellWord = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+
+/**
+ * Doctor, read-only: an empty config lock without owner write permission, in the
+ * git dir or the common dir. A lock git is writing is writable, and inside a live
+ * sandbox the path is a character device; neither is reported.
+ */
+async function gitConfigLockDiagnosis({ cwd = process.cwd(), lstat: stat = lstat } = {}) {
+  const rows = [];
+  try {
+    const project = realpathSync.native(cwd);
+    const gitRun = sandboxGit(project);
+    if (!gitRun) return rows;
+    const found = gitRun(["rev-parse", "--absolute-git-dir", "--git-common-dir"]);
+    if (found.status !== 0) return rows;
+    const dirs = new Set(
+      found.stdout
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((d) => realpathSync.native(path.resolve(project, d))),
+    );
+    for (const file of [...dirs].flatMap((d) => GIT_CONFIG_LOCKS.map((name) => path.join(d, name)))) {
+      let st;
+      try {
+        st = await stat(file);
+      } catch {
+        continue;
+      }
+      if (!st.isFile() || st.size !== 0 || st.mode & 0o200) continue;
+      rows.push({
+        status: "WARN",
+        check: "git config lock",
+        detail: `${plain(file)} is an empty read-only file, probably left by the Claude Code sandbox; git cannot change this repository's config while it exists. Close the Claude Code sessions open in this repository, then delete it from your own terminal: rm ${shellWord(plain(file))}`,
+        more: [],
+        scope: "project",
+      });
+    }
+  } catch {
+    /* a read-only check never fails doctor */
+  }
+  return rows;
+}
+
+export { toolExec, sandboxGit, gitIgnoreSandboxFiles, sandboxPlaceholderDiagnosis, gitConfigLockDiagnosis };

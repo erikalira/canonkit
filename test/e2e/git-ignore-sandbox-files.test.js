@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { scratch, runIn, snapshot } from "../helpers/cli-fixtures.js";
 import { CLI, DEFAULT_TEST_PATH, isolatedEnv, runCli } from "../helpers/cli-harness.js";
 import { isNullDeviceStat, isSandboxNullPlaceholder, anyNullPlaceholder, directoryBlocker, safePath, readSecurityBytes } from "../../bin/security.js";
+import { gitConfigLockDiagnosis } from "../../bin/sandbox-files.js";
 
 const POSIX = process.platform !== "win32";
 const BEGIN = "# canonkit:sandbox-placeholders:start";
@@ -395,6 +396,95 @@ describe("doctor and the placeholders", () => {
     await writeFile(path.join(project, ".claude", "settings.local.json"), "{nope");
     r = doctor(project, home);
     assert.match(r.out, /^FAIL +security claude configuration: .*project-local: malformed or inaccessible/m);
+  });
+});
+
+describe("doctor and an orphaned git config lock", () => {
+  const doctor = (cwd, home) => runIn(["doctor"], { home, cwd, env: { PATH } });
+  const rows = (out) => out.split("\n").filter((l) => /git config lock/.test(l));
+  const lockOf = (project, name = "config.lock") => path.join(project, ".git", name);
+  const stateOf = (file) => {
+    const { size, mode, mtimeMs } = statSync(file);
+    return { size, mode, mtimeMs };
+  };
+  // False where chmod 0444 does not take the owner's write bit away.
+  const readOnly = async (t, file, content = "") => {
+    await writeFile(file, content);
+    await chmod(file, 0o444);
+    if (statSync(file).mode & 0o200) {
+      t.skip("chmod 0444 is not effective here");
+      return false;
+    }
+    return true;
+  };
+  const assertWarns = (out, file) => {
+    const found = rows(out);
+    assert.equal(found.length, 1, out);
+    assert.match(found[0], /^WARN .*probably left by the Claude Code sandbox; git cannot change .*Close the Claude Code sessions.*your own terminal: rm '/);
+    assert.ok(found[0].includes(realpathSync.native(file)), found[0]);
+  };
+
+  for (const name of ["config.lock", "config.worktree.lock"]) {
+    test(`warns for an empty read-only ${name}, leaves it untouched and keeps the exit status`, async (t) => {
+      const { home, project } = await repo(`si-lock-${name}`);
+      const without = doctor(project, home);
+      if (!(await readOnly(t, lockOf(project, name)))) return;
+      const before = stateOf(lockOf(project, name));
+      const r = doctor(project, home);
+      assertWarns(r.out, lockOf(project, name));
+      assert.equal(r.status, without.status);
+      assert.deepEqual(stateOf(lockOf(project, name)), before);
+    });
+  }
+
+  test("warns from a subdirectory", async (t) => {
+    const { home, project } = await repo("si-lock-subdir");
+    await mkdir(path.join(project, "a", "b"), { recursive: true });
+    if (!(await readOnly(t, lockOf(project)))) return;
+    assertWarns(doctor(path.join(project, "a", "b"), home).out, lockOf(project));
+  });
+
+  test("warns for the common dir's lock from a linked worktree", async (t) => {
+    const { root, home, project } = await repo("si-lock-worktree");
+    git(project, "commit", "-q", "--allow-empty", "-m", "init");
+    const tree = path.join(root, "tree");
+    git(project, "worktree", "add", "-q", "-b", "side", tree);
+    if (!(await readOnly(t, lockOf(project)))) return;
+    assertWarns(doctor(tree, home).out, lockOf(project));
+  });
+
+  test("no row for no lock, a writable empty lock or a read-only lock with content", async (t) => {
+    const { home, project } = await repo("si-lock-quiet");
+    assert.deepEqual(rows(doctor(project, home).out), []);
+    await writeFile(lockOf(project), "");
+    assert.deepEqual(rows(doctor(project, home).out), []);
+    if (!(await readOnly(t, lockOf(project), "[core]\n"))) return;
+    assert.deepEqual(rows(doctor(project, home).out), []);
+  });
+
+  test("no row for a symlink, even to an empty read-only file", { skip: !POSIX }, async (t) => {
+    const { root, home, project } = await repo("si-lock-link");
+    const target = path.join(root, "target");
+    if (!(await readOnly(t, target))) return;
+    await symlink(target, lockOf(project));
+    assert.deepEqual(rows(doctor(project, home).out), []);
+  });
+
+  test("no row outside a repository", async (t) => {
+    const s = await scratch("si-lock-norepo");
+    HOMES.add(s.home);
+    if (!(await readOnly(t, path.join(s.project, "config.lock")))) return;
+    assert.deepEqual(rows(doctor(s.project, s.home).out), []);
+  });
+
+  test("no row for the null device a live sandbox shows", async () => {
+    const { project } = await repo("si-lock-device");
+    const info = { rdev: (1 << 8) | 3, size: 0, mode: 0o20444, isCharacterDevice: () => true, isFile: () => false };
+    assert.equal(isNullDeviceStat(info, "linux"), true);
+    assert.deepEqual(await gitConfigLockDiagnosis({ cwd: project, lstat: async () => info }), []);
+    // The same call reports a placeholder left on disk, so the empty result above is the device's.
+    const left = { size: 0, mode: 0o100444, isFile: () => true };
+    assert.equal((await gitConfigLockDiagnosis({ cwd: project, lstat: async () => left })).length, 2);
   });
 });
 
