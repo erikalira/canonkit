@@ -1,7 +1,7 @@
 # Graph Report - canonkit  (2026-12-23)
 
 ## Corpus Check
-- 243 files · ~515,807 words
+- 243 files · ~515,879 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 10 file(s) not represented in the graph (top: (none) 8, .jsonc 1, .css 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6a7a054a`
+- Built from commit: `15160aec`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

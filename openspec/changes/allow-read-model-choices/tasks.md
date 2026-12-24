@@ -22,3 +22,5 @@
 - [x] 4.3 qa-reviewer and security-reviewer review the final diff; record each as a `Review:` line here
 - Review: qa-reviewer · working tree against 40fd404 · approve · 2026-12-23
 - Review: security-reviewer · working tree against 40fd404 · approve · 2026-12-23
+- Review: qa-reviewer · working tree against 6a7a054 · approve · 2026-12-23
+- Review: security-reviewer · working tree against 6a7a054 · approve · 2026-12-23

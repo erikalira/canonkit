@@ -3,7 +3,7 @@
 // removes it.
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -44,7 +44,17 @@ describe("model choices copy", () => {
     assert.equal(existsSync(f.copy), false);
   });
 
-  test("a dry run on a fresh home names the copy and writes nothing", async () => {
+  test("a dry run of the recommended setup names the copy before any choices exist", async () => {
+    const f = await fixture("copy-dry-run-recommended");
+    await rm(f.source);
+    const preview = await f.cli(["install", "--claude", "--recommended", "--dry-run"]);
+    assert.equal(preview.status, 0, preview.out);
+    assert.match(preview.out, /would write the model choices copy/);
+    assert.equal(existsSync(f.source), false);
+    assert.equal(existsSync(f.copy), false);
+  });
+
+  test("a dry run without an installed skill names the copy and writes nothing", async () => {
     const f = await fixture("copy-dry-run");
     const preview = await f.cli(["install", "--claude", "--dry-run"]);
     assert.equal(preview.status, 0, preview.out);

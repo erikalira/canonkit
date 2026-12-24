@@ -810,7 +810,7 @@ async function planInstall(ctx, options = {}) {
     close: async () => {
       await projectManifest?.close();
     },
-    apply: async (securityDecision, { userModelChoices, userModelCatalog } = {}) => {
+    apply: async (securityDecision, { userModelChoices, userModelCatalog, choicesPlanned } = {}) => {
       applySecurityAnswer(security, securityDecision);
       const completed = [];
       try {
@@ -823,6 +823,7 @@ async function planInstall(ctx, options = {}) {
           networkSecurityPlan: security?.global,
           hookWiringRequested: options.wireHooks === true,
           recommendedSetup: !!userModelChoices,
+          choicesPlanned,
         };
         if (security && !options.wireHooks) {
           for (const [label, plan] of [
@@ -1211,7 +1212,8 @@ async function installDistribution(ctx, options = {}) {
 
   // After the skills, which the copy lives among. A step that saves new choices
   // later in this run refreshes it again.
-  if (claude) await refreshChoicesCopy(ctx, { planned: reference && Object.keys(userChoices.harnesses ?? {}).length > 0 });
+  const planned = reference && (ctx.choicesPlanned || Object.keys(userChoices?.harnesses ?? {}).length > 0);
+  if (claude) await refreshChoicesCopy(ctx, { planned });
 
   // Last, so every replacement is written before an old-named file goes.
   if (ctx.manifest) await retireRenamed(ctx, ctx.manifest, { reference });
@@ -2401,6 +2403,8 @@ async function applyInstall(tracked, plan, { setupAnswer, modelPlan, customModel
   await plan.apply(securityDecision, {
     userModelChoices: recommended ? recommended.document : customModelPlan?.userChoices,
     userModelCatalog: recommended ? recommended.catalog : customModelPlan?.catalog,
+    // A dry run leaves the recommended document unfilled; the real run saves it.
+    choicesPlanned: !!recommended?.rows.length,
   });
   if (recommended && !dryRun) await recommended.apply(tracked);
   if (customModelPlan?.apply) await customModelPlan.apply();
