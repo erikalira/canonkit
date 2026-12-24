@@ -580,6 +580,8 @@ test("Bash allow rules are called redundant only under the strict sandbox with a
       ["WARN", "project: 1 Bash allow rule"],
     ],
   );
+  assert.match(rows[0].detail, /add no approval to most sandboxed commands in Manual or acceptEdits mode/);
+  assert.match(rows[0].detail, /auto mode, plan mode and commands auto-allow still asks about can still use them/);
   assert.match(rows[0].detail, /No sandbox\.excludedCommands entry/);
   assert.doesNotMatch(rows.map((row) => row.detail).join(), /npm test|git log|make/, "no values displayed");
   const excluded = redundant(sources(strict, [{ label: "project-local", data: { sandbox: { excludedCommands: ["docker *"] } } }]));

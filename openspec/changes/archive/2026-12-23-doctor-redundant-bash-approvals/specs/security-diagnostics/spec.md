@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Bash approvals made redundant by the sandbox are reported
-When the platform can run the sandbox and the observed Claude settings enable it with `failIfUnavailable: true`, `allowUnsandboxedCommands: false` and `autoAllowBashIfSandboxed: true`, `doctor` SHALL report, per settings scope, how many `Bash` or `Bash(...)` allow rules it holds, as rules that add no approval to sandboxed commands and would still pre-approve commands if the sandbox were turned off. It SHALL NOT display rule values, edit or delete permissions, or change its exit status for this report.
+When the platform can run the sandbox and the observed Claude settings enable it with `failIfUnavailable: true`, `allowUnsandboxedCommands: false` and `autoAllowBashIfSandboxed: true`, `doctor` SHALL report, per settings scope, how many `Bash` or `Bash(...)` allow rules it holds, as rules that add no approval to most sandboxed commands in Manual or acceptEdits mode, that auto mode, plan mode and commands auto-allow still asks about can still use, and that would still pre-approve commands if the sandbox were turned off. It SHALL NOT display rule values, edit or delete permissions, or change its exit status for this report.
 
 #### Scenario: Saved Bash approvals under the strict sandbox
 - **GIVEN** the strict sandbox with automatic approval and no `sandbox.excludedCommands`

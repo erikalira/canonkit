@@ -157,11 +157,19 @@ function scanTranscript(file) {
   const calls = new Map(); // keyed by message id: a call split over entries counts once
   let handback = null;
   for (const line of text.split("\n")) {
-    if (!line.includes('"assistant"')) continue; // skip parsing the bulk of the file
+    // Skip parsing the bulk of the file: user lines only matter after a handback.
+    if (!line.includes('"assistant"') && !(handback != null && line.includes('"user"'))) continue;
     let e;
     try {
       e = JSON.parse(line);
     } catch (_) {
+      continue;
+    }
+    // A resumed or continued agent keeps one transcript. A user entry that is not
+    // a tool result is a new prompt, so an earlier handback is not this round's.
+    if (e && e.type === "user" && e.message) {
+      const c = e.message.content;
+      if (!(Array.isArray(c) && c.some((b) => b && b.type === "tool_result"))) handback = null;
       continue;
     }
     const m = e && e.type === "assistant" && e.message;

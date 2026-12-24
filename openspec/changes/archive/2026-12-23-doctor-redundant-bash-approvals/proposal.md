@@ -2,10 +2,12 @@
 
 ## Why
 
-With the strict sandbox and `sandbox.autoAllowBashIfSandboxed: true`, a sandboxed
-command runs without a prompt. A saved `Bash(...)` allow rule then adds nothing,
-yet it stays in the settings and would pre-approve commands again if the sandbox
-were ever turned off. `doctor` only counts allow rules, so nobody learns this.
+With the strict sandbox and `sandbox.autoAllowBashIfSandboxed: true`, a saved
+`Bash(...)` allow rule adds no approval to most sandboxed commands in Manual or
+acceptEdits mode. Auto mode, plan mode and commands auto-allow still asks about
+can still use it, and it stays in the settings and would pre-approve commands
+again if the sandbox were ever turned off. `doctor` only counts allow rules, so
+nobody learns this.
 
 ## What Changes
 
