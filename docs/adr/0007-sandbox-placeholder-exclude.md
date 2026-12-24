@@ -99,6 +99,23 @@ do ambiente removidas: um
 preparado. Um `git clone` simples não copia config, então o ataque exige um `.git`
 pré-semeado. O `doctor` é somente leitura e não executa código do repositório.
 
+## Placeholders dentro de `.git`: locks de config órfãos
+
+O sandbox também protege `.git/config.lock` e `.git/config.worktree.lock` contra
+escrita (observado no Claude Code 2.1.322; o canonkit não grava essa regra), no git
+dir e no common dir de um worktree. Se a sessão não termina limpa, sobra no host um
+arquivo vazio e somente leitura, que o git lê como lock em uso: toda escrita no
+config do repositório falha.
+
+O `.git/info/exclude` não resolve: uma regra de exclude não faz o git deixar de
+respeitar o lock. O `doctor` só **informa** (WARN "git config lock", um por caminho,
+quando é arquivo regular, de 0 byte e sem permissão de escrita do dono) e **nunca
+apaga** nem altera o arquivo: com uma sessão aberta ele é legítimo, e o canonkit não
+tem como saber se há uma. A mensagem manda fechar as sessões do Claude Code naquele
+repositório e apagar o arquivo de um terminal próprio. Lock com conteúdo, lock
+gravável (git escrevendo), symlink, diretório e o `/dev/null` visto de dentro do
+sandbox não geram linha. O exit code do `doctor` não muda.
+
 ## Revisitar quando
 
 O sandbox parar de criar placeholders no host, mudar a lista de caminhos

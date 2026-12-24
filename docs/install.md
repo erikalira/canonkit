@@ -1321,6 +1321,24 @@ content, the git block still hides it until you re-run
 It reduces noise in `git status`; it protects nothing. Reasoning:
 [ADR 0007](adr/0007-sandbox-placeholder-exclude.md).
 
+### 4. A git config lock left behind
+
+The sandbox also write-protects `.git/config.lock` and
+`.git/config.worktree.lock`. A session that does not exit cleanly can leave one of
+them behind as an empty, read-only file, and git then refuses every config write
+(for example `could not lock config file .git/config: File exists`).
+
+`doctor` warns with a `git config lock` row that names the file. It never deletes
+or changes it, and `git-ignore-sandbox-files` does not help here. To remove it,
+close the Claude Code sessions open in that repository, then delete the file from
+your own terminal:
+
+```bash
+rm .git/config.lock   # use the path doctor prints; in a linked worktree it is in the main repository
+```
+
+A lock that has content or is writable is not reported: git may be using it.
+
 ## Specialists, per project
 
 Run **from inside the project** that will receive the agents.
