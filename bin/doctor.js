@@ -54,7 +54,7 @@ import { readAgents, core, claudeAgent, choiceFor, opencodeAgent, copilotAgent }
 import { readWindowsRoots } from "./exec.js";
 import { isObject, opencodeConfigPath, checkClaudeWiring, checkCodexHook, checkOpencodeHook, checkForwarder } from "./hook-wiring.js";
 import { isCanonicalClaudeHook } from "./claude-hooks.js";
-import { readChoices, userConfigPath } from "./model-config.js";
+import { readChoices, userConfigPath, inspectChoicesCopy } from "./model-config.js";
 import { modelDiagnosis } from "./models-command.js";
 import { renderDoctorReport } from "./doctor-report.js";
 import { sandboxPlaceholderDiagnosis } from "./sandbox-files.js";
@@ -638,6 +638,31 @@ async function checkModels({ home, add }) {
   for (const row of await modelDiagnosis(await readAgents(), { home, cwd: process.cwd() })) add(row.status, row.check, row.detail, [], row.scope);
 }
 
+const COPY_PROBLEMS = {
+  missing: "is missing",
+  outdated: "differs from your choices",
+  leftover: "is left over: you have no user choices",
+  link: "is a link, or sits in a linked folder, and is never written; replace the link",
+  "not-a-file": "is not a regular file; move it away",
+  unreadable: "or its folder, cannot be read; fix the permissions",
+};
+
+// models copy: what Claude Code's Read tool sees of the user choices. Silent
+// while the orchestrate skill is not installed or there is nothing to compare.
+async function checkChoicesCopy({ home, add }) {
+  let found;
+  try {
+    found = await inspectChoicesCopy(home);
+  } catch (err) {
+    add("WARN", "models copy", `cannot check the copy of your model choices that Claude Code reads: ${err.message}`);
+    return;
+  }
+  if (!found) return;
+  const { file, source, state } = found;
+  if (state !== "current") add("WARN", "models copy", `${tilde(file)}, which Claude Code reads, ${COPY_PROBLEMS[state]} — run npx canonkit install --claude`);
+  else if (source) add("OK", "models copy", `${tilde(file)} matches your user choices`);
+}
+
 // Rows about Claude Code say nothing on a machine installed only for another
 // harness, and the optional hook's rows nothing while no hook is wired.
 function relevantRows({ claudeDir, agents, results }, claudeHooksActive) {
@@ -696,6 +721,7 @@ async function doctor({ verbose = false } = {}) {
   checkForwarder(env);
   checkProjectConfig(env);
   await checkModels(env);
+  await checkChoicesCopy(env);
 
   const report = relevantRows(env, claudeHooksActive);
   report.push(...(await securityDiagnosis()));

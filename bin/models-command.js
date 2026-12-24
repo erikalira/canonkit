@@ -17,7 +17,19 @@ import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { HARNESSES, catalogPath, readCatalog, refreshCatalog, writeCatalog } from "./model-discovery.js";
-import { APPLIED, userConfigPath, projectConfigPath, projectRoot, readChoices, writeChoices, setChoice, agentEntry, resolve, VALUE } from "./model-config.js";
+import {
+  APPLIED,
+  userConfigPath,
+  projectConfigPath,
+  projectRoot,
+  readChoices,
+  writeChoices,
+  refreshChoicesCopy,
+  setChoice,
+  agentEntry,
+  resolve,
+  VALUE,
+} from "./model-config.js";
 import { repositoryRoot, projectStateDir, safePath } from "./security.js";
 import { LEGEND, rowText } from "./change-rows.js";
 import { NEEDS, PRESETS, applyRecommendedChoices, resolveRecommended } from "./recommended-models.js";
@@ -536,19 +548,14 @@ async function setup(
     if (err instanceof Aborted) throw new Error(`models setup: cancelled; nothing was written to ${file}`);
     throw err;
   }
-  if (deferWrite)
-    return {
-      userChoices: doc,
-      catalog,
-      apply: async () => {
-        await writeCatalog(catalog.pending, catalogPath(home), { now });
-        await writeChoices(file, doc, { project });
-        ctx.log(`Saved ${file}`);
-      },
-    };
-  await writeCatalog(catalog.pending, catalogPath(home), { now });
-  await writeChoices(file, doc, { project });
-  ctx.log(`Saved ${file}`);
+  const save = async () => {
+    await writeCatalog(catalog.pending, catalogPath(home), { now });
+    await writeChoices(file, doc, { project });
+    ctx.log(`Saved ${file}`);
+    if (!project) await refreshChoicesCopy(ctx, { home });
+  };
+  if (deferWrite) return { userChoices: doc, catalog, apply: save };
+  await save();
   if (!fromInstall)
     ctx.log(
       `Run npx canonkit install ${selectable.map((h) => `--${h}`).join(" ")} to write the defaults into your agents; check with npx canonkit models show`,
@@ -617,10 +624,11 @@ async function prepareRecommendedModels(harnesses, { home = os.homedir(), dryRun
       const current = before.harnesses?.[harness];
       return !!current && (!!Object.keys(current.levels ?? {}).length || !!Object.keys(current.agents ?? {}).length);
     }),
-    apply: async () => {
+    apply: async (ctx) => {
       if (dryRun || !selected.length) return;
       await writeCatalog(catalog.pending, catalogPath(home), { now });
       await writeChoices(file, document);
+      await refreshChoicesCopy(ctx, { home });
     },
   };
 }

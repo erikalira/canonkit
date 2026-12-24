@@ -975,14 +975,37 @@ project file changes from what your own choices give.
   `effort` parameters. The lead reads them directly: the agent's `need:` from its
   installed file (project `.claude/agents/<name>.md`, else
   `~/.claude/agents/<name>.md`), then `.canonkit/models.json` at the repository
-  root and `~/.canonkit/models.json`, in the order above (the `orchestrate`
-  skill says how). No `npx` call is needed, which matters because `npx` usually
+  root and the copy of your user choices (below), in the order above (the
+  `orchestrate` skill says how). No `npx` call is needed, which matters because `npx` usually
   cannot run inside the Claude Code sandbox. The parameters win over the
   frontmatter, and they are how a project's choices reach the user-level core
   agents, which install never rewrites per project. The `model` parameter takes
   an alias only, so a full model ID reaches an agent through its frontmatter. If
   no choice file is readable, the dispatch passes nothing and is named
   "frontmatter (choices unreadable)"; `canonkit doctor` says why.
+
+**The copy Claude Code reads.** With
+`permissions.blockReadsOutsideWorkingDirectories` on, which canonkit sets, the
+`Read` tool refuses `~/.canonkit/models.json`, and `sandbox.filesystem.allowRead`
+opens it to shell commands only. So canonkit keeps a copy at
+`~/.claude/skills/orchestrate/models.json` (under `CLAUDE_CONFIG_DIR` when set),
+a folder `Read` already reaches. No permission or sandbox setting changes for it.
+`~/.canonkit/models.json` stays the file you own; the copy is overwritten.
+
+- Claude Code `install` writes it, and so does every command that saves user
+  choices (`models setup`, the recommended setup). It is removed when you have no
+  user choices, and by `uninstall` for Claude Code.
+- `reference --claude` does not write the copy; `install` does.
+- **A hand edit of `~/.canonkit/models.json` reaches Claude Code only after
+  `install` or `models setup` runs again.**
+- The lead reads `~/.canonkit/models.json` itself only when there is no copy,
+  as after an older install.
+- A copy that is a link is never followed. When the copy cannot be written (a
+  link, or a protected folder such as the skills tree seen from a sandboxed
+  shell), your choices are still saved and the output says the copy was not
+  updated.
+- `doctor` reports a missing or outdated copy and changes nothing.
+- Tested on WSL2 only; macOS and native Windows are untested.
 
 `models show` is optional verification of that resolution, not a prerequisite for
 a dispatch. If its answer and the direct reading disagree, `models show` wins.
@@ -1631,6 +1654,10 @@ A changed root is reported and preserved, never followed from a saved path.
 Global tracking refuses symbolic links/junctions in destination paths, including
 a linked `HOME`; use physical installation roots. It does not replace or follow
 an instruction-file symlink to an unapproved target.
+
+The [copy of your model choices](#choosing-models) in the Claude Code
+`orchestrate` skill is removed with Claude Code, without a backup; your
+`~/.canonkit/models.json` stays.
 
 Unchanged owned files are removed individually; edited owned files first get an exclusive
 `.local.bak` (numbered if necessary). A managed block is removed between its exact

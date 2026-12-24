@@ -289,7 +289,7 @@ layers (JSDoc type imports aside), and no module imports `cli.js`
 | 0 | `stack-packs.js` | the stack pack catalog and its project receipt | `e2e/stack-packs`, `eval` |
 | 1 | `security.js` | security settings: parsing, recommendation, ownership and undo, environment, assessment | `security`, `e2e/security-cli`, `e2e/git-ignore-sandbox-files` |
 | 2 | `managed-files.js` | safe reads, managed blocks, copies that keep a local edit | `e2e/cli-install`, `e2e/cli-doctor` |
-| 2 | `model-config.js` | the person's model choices and how they resolve | `model-config` |
+| 2 | `model-config.js` | the person's model choices, how they resolve and the copy Claude Code reads | `model-config`, `model-choices-copy` |
 | 2 | `model-discovery.js` | asking each harness which models it offers | `model-discovery` |
 | 3 | `agents.js` | parsing `agents/*.md` and rendering them per harness | `agent-access`, `e2e/cli-install` |
 | 3 | `hook-wiring.js` | installing, wiring, unwiring and checking the runtime hooks | `e2e/cli-hooks`, `e2e/cli-doctor`, `e2e/uninstall` |
