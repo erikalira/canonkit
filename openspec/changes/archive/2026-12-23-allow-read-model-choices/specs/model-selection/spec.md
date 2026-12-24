@@ -47,3 +47,18 @@ In Claude Code, instructions SHALL direct every planned dispatch to pass the age
 #### Scenario: Model value is not an alias
 - **WHEN** the resolved model is not a model alias the Agent tool accepts
 - **THEN** the dispatch omits the model parameter so the agent's frontmatter applies, and still passes a resolved effort
+
+### Requirement: Unreadable choice files degrade to the agent file
+A choice file that is missing, does not parse, or has a `version` other than 1 SHALL be skipped as a layer, and a project choice file that is a symbolic link SHALL be skipped. The user layer is the file actually read: in Claude Code the copy in the orchestrate skill, or the source file when there is no copy; in Codex the source file. When a used file is skipped, the lead MUST say which file and why. When no layer can be used, the dispatch MUST pass no model or effort, so the agent's frontmatter applies, and MUST be named "frontmatter (choices unreadable)".
+
+#### Scenario: Newer file version
+- **WHEN** the user choice file that is read declares `"version": 2`
+- **THEN** the user layer is skipped, the lead reports the unsupported version, and the dispatch resolves from the remaining layers or the frontmatter
+
+#### Scenario: Sandbox hides the user file
+- **WHEN** reading `~/.canonkit/models.json` is denied, no copy is read and no project file exists
+- **THEN** the dispatch passes no model or effort, is named "frontmatter (choices unreadable)", and the lead points to `canonkit doctor`
+
+#### Scenario: Linked project file
+- **WHEN** `<project>/.canonkit/models.json` is a symbolic link
+- **THEN** the project layer is skipped and the lead says so
