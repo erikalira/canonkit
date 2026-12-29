@@ -412,7 +412,7 @@ Which gate does what in each runtime:
 | `install` | core distribution at user level; interactive project menus for tools, specialists and stack packs; repeatable `--tool`, `--specialist`, `--stack` selectors; supported native Claude security and user-scoped strict-network lock (`--claude` / `--codex` / `--opencode` / `--copilot` skip the runtime menu) |
 | `install --verbose` | prints every step and full selected-tool output; the default names tool actions before confirmation and summarizes successful output |
 | `install --wire-hooks` | distribution and native security; skips Claude hook cleanup and wires supported hooks (Claude Code, Codex, OpenCode) |
-| `doctor` | read-only installation and security diagnosis; exits 1 on `FAIL` |
+| `doctor` | read-only installation and security diagnosis; exits 1 on `FAIL`. `--github` also reads, over the network with your `gh` login, whether the default branch requires a pull request and blocks force pushes and deletion ([what it sends](docs/install.md#5-default-branch-protection); the rule you set applies to you too) |
 | `reference` | only the user-level blocks and skills |
 | `uninstall [--claude] [--codex] [--opencode] [--copilot]` | remove tracked user-level artifacts; without flags, all recorded harnesses |
 | `uninstall --project` | reverse attributable security changes only in the validated current project |

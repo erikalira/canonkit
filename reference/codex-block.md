@@ -33,6 +33,8 @@ otherwise, do nothing extra.
 - `[ENFORCED]` **Obvious secrets are blocked.** Once wired (`--wire-hooks`; doctor checks it),
   a hook denies a file write (`apply_patch`) that contains one. <!-- enforced-by: secret-block -->
 - **Everything else holds by judgment**, not by a hook. Before `git commit` or
-  `git push`, ask. Do not close a change to a HIGH-risk surface on your own
+  `git push`, ask. Ask too before a `gh` command that changes GitHub state
+  (`pr merge`, `repo`, `release`, `secret`, a writing `gh api` call); this rule is
+  not a security boundary. Do not close a change to a HIGH-risk surface on your own
   review: an independent reviewer weighs in after the last edit ("No self-merge
   on HIGH risk" in `~/AGENTS.md`).

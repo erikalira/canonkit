@@ -1340,6 +1340,33 @@ rm .git/config.lock   # use the path doctor prints; in a linked worktree it is i
 
 A lock that has content or is writable is not reported: git may be using it.
 
+### 5. Default branch protection
+
+`npx canonkit doctor --github` also reports whether the default branch of the
+project's `origin` requires a pull request and blocks force pushes and deletion.
+It is opt-in: without the flag, `doctor` runs no `gh` and uses no network.
+
+It needs the [GitHub CLI](https://cli.github.com/), logged in, and only reads:
+every request is a `GET` to github.com with your login, carrying the owner and
+repository names from `origin`, the default branch name and ruleset ids. No file
+content is sent. Only `github.com` over HTTPS or SSH is checked.
+
+The `branch protection` row is `OK` only when the three rules are present and
+your login cannot bypass them; otherwise it is `WARN` and keeps "missing",
+"bypassable" and "not verified" apart. "Not verified" means it could not be read
+(no `gh`, not logged in, offline, no permission, or a plan without the feature),
+not that the rule is absent. The row never changes `doctor`'s exit status.
+
+canonkit never creates or changes a rule. To set them, use the repository's
+settings on GitHub: require a pull request with **0 approvals** (you cannot
+approve your own pull request, so 1 would block every merge), block force
+pushes, restrict deletion, and allow no bypass. **The rule applies to you too:**
+direct pushes to the default branch, your own hotfixes included, will be refused.
+
+Even `OK` does not mean an agent cannot merge: an administrator can remove the
+rules, and with 0 approvals any login with write access can merge its own pull
+request.
+
 ## Specialists, per project
 
 Run **from inside the project** that will receive the agents.

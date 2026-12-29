@@ -7,6 +7,8 @@
  * SubagentStop, UserPromptSubmit, Stop. Three jobs:
  *   1. ENFORCEMENT — turn the team's soft HIGH-risk gates into mechanical ones:
  *        - git commit / git push  -> require explicit confirmation (the software-engineer's rule)
+ *        - gh commands that change GitHub state (pr merge, repo delete, gh api
+ *          writes, ...) -> confirm; checked last, reads never ask
  *        - skipping git hooks or signing (--no-verify, commit -n, --no-gpg-sign,
  *          -c core.hooksPath / commit.gpgsign=false) -> block
  *        - edits to HIGH-risk surfaces (auth, secrets, migrations, contracts) -> confirm
@@ -1084,12 +1086,20 @@ function shellTool(shell, platform) {
 // With markRedirects, a segment also carries `.redir`: the indices of its tokens
 // that hold an UNQUOTED `<` or `>` (a redirection), so `grep -n ">" src` and
 // `echo "a > b"` are told from `echo a > b`. Quotes are otherwise flattened.
-function shellSegments(cmd, tool, markRedirects = false) {
-  const esc = tool === "PowerShell" ? "`" : "\\";
-  const src = String(cmd)
+// The command without line continuations, heredoc bodies and here-strings.
+function shellSource(cmd) {
+  return String(cmd)
     .replace(/[\\`]\r?\n/g, " ")
     .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, "''")
     .replace(/(?<!<)<<(?!<)-?\s*(['"]?)([^\s'"<>;&|()]+)\1[^\n]*\n(?:[^\n]*\n)*?[ \t]*\2[ \t]*\r?(?=\n|$)/g, (m) => m.slice(0, m.indexOf("\n")));
+}
+
+// keepBraces: `{` and `}` split commands only when they group one. Inside a word
+// (`${R}`, `repos/{owner}`, `xargs -I{}`) they stay, so the flags after them are
+// not cut off into another segment. Only the gh gate asks for it.
+function shellSegments(cmd, tool, markRedirects = false, keepBraces = false) {
+  const esc = tool === "PowerShell" ? "`" : "\\";
+  const src = shellSource(cmd);
   // The closing quote of a "..." whose body starts at j; a string inside a
   // `$( )` in it ("$(echo "x")") is skipped whole.
   const closeDouble = (j) => {
@@ -1114,8 +1124,26 @@ function shellSegments(cmd, tool, markRedirects = false) {
   let toks = [],
     cur = "",
     has = false,
-    redirect = false;
+    redirect = false,
+    braces = 0;
+  // Whether the `{` or `}` at i is part of the word around it.
+  const inWord = (c, i) => {
+    if (!keepBraces) return false;
+    if (c === "}") {
+      if (!braces) return false;
+      braces--;
+      return true;
+    }
+    // PowerShell script blocks need no space (`else{gh ...}`), so only `${`,
+    // `/{` and `{}` are part of a word there. In bash `{` groups only as a word
+    // of its own, before a space.
+    const next = src[i + 1] || " ";
+    if (tool === "PowerShell" ? !/[$/]/.test(src[i - 1] || "") && next !== "}" : !has && /\s/.test(next)) return false;
+    braces++;
+    return true;
+  };
   const word = () => {
+    braces = 0;
     if (has) {
       if (redirect) (toks.redir ||= []).push(toks.length);
       toks.push(cur);
@@ -1170,6 +1198,9 @@ function shellSegments(cmd, tool, markRedirects = false) {
         toks = outer.pop();
         toks.push("()");
       }
+    } else if ((c === "{" || c === "}") && inWord(c, i)) {
+      cur += c;
+      has = true;
     } else if (";&|{}".includes(c) || c === "`") {
       cut();
     } else {
@@ -1444,6 +1475,211 @@ function gitBypass({ sub, config, args }) {
   return null;
 }
 
+// ---- GH MUTATIONS (the gh gate) ----
+// Asks before a `gh` command that changes GitHub state; reads pass. Read on
+// tokens, so `grep "gh pr merge"` is not one. A tripwire, not a security
+// boundary: curl with a token, gh aliases and extensions, scripts, variables
+// and other languages are not chased. What limits an agent is the token's own
+// permissions, on GitHub's side (openspec/changes/gate-gh-mutations/design.md).
+const GH_VERBS = {
+  pr: ["merge"],
+  repo: ["create", "new", "sync", "delete", "edit", "archive", "unarchive", "rename"],
+  gist: ["create", "new"],
+  release: ["create", "new", "edit", "delete", "delete-asset", "upload"],
+  secret: ["set", "delete", "remove"],
+  variable: ["set", "delete", "remove"],
+  workflow: ["run", "enable", "disable"],
+  "ssh-key": ["add"],
+  "gpg-key": ["add"],
+  alias: ["set", "import"],
+  extension: ["install", "upgrade"],
+  extensions: ["install", "upgrade"],
+  ext: ["install", "upgrade"],
+};
+// Deeper than this, a nested command is not read and the gate asks.
+const GH_MAX_DEPTH = 5;
+// `gh api` options that take a value, so it is neither a flag nor the endpoint.
+const GH_API_LONG = new Set(["method", "header", "jq", "template", "raw-field", "field", "input", "hostname", "cache", "preview"]);
+const GH_API_SHORT = { X: "method", H: "header", q: "jq", t: "template", f: "raw-field", F: "field", p: "preview" };
+
+// The next word at or after i that can be a command name, with its index. A
+// flag written apart from its value (`-R a/b`) may or may not take the next
+// token, so both readings are returned.
+function ghWords(args, i) {
+  const out = [];
+  for (; i < args.length; i++) {
+    if (args[i].startsWith("-")) continue;
+    out.push([args[i], i]);
+    const prev = args[i - 1];
+    if (!prev || !prev.startsWith("-") || prev.includes("=")) break;
+  }
+  return out;
+}
+
+// `--help` runs nothing, but only as a flag of its own: after another flag it may
+// be that flag's value (`--body --help` still merges), and `--help=false` undoes it.
+function ghHelpOnly(args) {
+  const end = args.indexOf("--");
+  const flags = end < 0 ? args : args.slice(0, end);
+  if (flags.some((a) => a.startsWith("--help="))) return false;
+  return flags.some((a, i) => a === "--help" && !(i && flags[i - 1].startsWith("-") && !flags[i - 1].includes("=")));
+}
+
+// A GraphQL query passes only when it is visibly a read. What cannot be read
+// here (a file, a variable, a substitution, an escape) counts as a write.
+function ghReadQuery(query) {
+  if (!/^\s*(?:\{|(?:query|fragment)\b)/.test(query) || /\$\(|\$\{|`|\\/.test(query)) return false;
+  const bare = query.replace(/"""[\s\S]*?"""|"[^"\r\n]*"|#[^\r\n]*/g, " ");
+  if (bare.includes('"') || /\bmutation\b/.test(bare)) return false;
+  // `$name` anywhere, strings included: a shell may have meant to expand it.
+  const declared = new Set([...bare.matchAll(/\$(\w+)\s*:/g)].map((m) => m[1]));
+  return [...query.matchAll(/\$(\w*)/g)].every((m) => declared.has(m[1]));
+}
+
+// Whether this `gh api` call can write. `args` is everything after `gh` but `api`.
+function ghApiWrites(args) {
+  let method = null,
+    endpoint = null;
+  const fields = [];
+  let input = false;
+  const option = (name, value) => {
+    if (name === "method") method = value.toUpperCase();
+    else if (name === "input") input = true;
+    else if (name === "field" || name === "raw-field") fields.push(value);
+  };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") {
+      endpoint ??= args[i + 1] ?? null;
+      break;
+    }
+    if (a.startsWith("--")) {
+      const eq = a.indexOf("=");
+      const name = a.slice(2, eq < 0 ? undefined : eq);
+      if (GH_API_LONG.has(name)) option(name, eq < 0 ? args[++i] || "" : a.slice(eq + 1));
+    } else if (a.length > 1 && a.startsWith("-")) {
+      // A cluster (`-iXDELETE`): the first letter that takes a value ends it.
+      for (let k = 1; k < a.length; k++) {
+        const name = GH_API_SHORT[a[k]];
+        if (!name) continue;
+        option(name, k === a.length - 1 ? args[++i] || "" : a.slice(k + 1).replace(/^=/, ""));
+        break;
+      }
+    } else endpoint ??= a;
+  }
+  const route = (endpoint || "").replace(/^https?:\/\/[^/]+/i, "");
+  if (/^\/*graphql(?:[/?#]|$)/i.test(route)) {
+    const queries = fields.filter((f) => f.startsWith("query=")).map((f) => f.slice("query=".length));
+    return input || route.includes("?") || !queries.length || !queries.every(ghReadQuery);
+  }
+  const effective = method ?? (input || fields.length ? "POST" : "GET");
+  return effective !== "GET" && effective !== "HEAD";
+}
+
+// One `gh` command line, as the tokens after `gh`.
+function ghWrites(args) {
+  if (ghHelpOnly(args)) return false;
+  return ghWords(args, 0).some(([group, i]) => {
+    if (group === "api") return ghApiWrites([...args.slice(0, i), ...args.slice(i + 1)]);
+    const verbs = Object.hasOwn(GH_VERBS, group) ? GH_VERBS[group] : [];
+    return ghWords(args, i + 1).some(([verb, j]) => {
+      if (verbs.includes(verb)) return true;
+      if (group === "repo" && verb === "deploy-key") return ghWords(args, j + 1).some(([v]) => v === "add" || v === "delete");
+      if (group !== "auth") return false;
+      return verb === "token" || (verb === "status" && args.some((a) => /^--show-token\b|^-[A-Za-z]*t/.test(a)));
+    });
+  });
+}
+
+// The text inside every `$( )` and backtick substitution the shell would run:
+// unquoted or in double quotes, never in single quotes or a comment.
+function substitutions(cmd, tool) {
+  const ps = tool === "PowerShell";
+  const esc = ps ? "`" : "\\";
+  const src = shellSource(cmd);
+  // The index of the `)` that closes a `$(` whose body starts at j.
+  const closeParen = (j) => {
+    let depth = 0,
+      quote = "";
+    for (; j < src.length; j++) {
+      const c = src[j];
+      if (c === esc && quote !== "'") j++;
+      else if (quote) quote = c === quote ? "" : quote;
+      else if (c === "'" || c === '"') quote = c;
+      else if (c === "(") depth++;
+      else if (c === ")" && !depth--) break;
+    }
+    return j;
+  };
+  const out = [];
+  let double = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === esc) i++;
+    else if (c === '"') double = !double;
+    else if (c === "'" && !double) {
+      const j = src.indexOf("'", i + 1);
+      i = j < 0 ? src.length : j;
+    } else if (c === "#" && !double && (i === 0 || /\s/.test(src[i - 1]))) {
+      const j = src.indexOf("\n", i);
+      i = j < 0 ? src.length : j;
+    } else if (c === "$" && src[i + 1] === "(") {
+      const j = closeParen(i + 2);
+      out.push(src.slice(i + 2, j));
+      i = j;
+    } else if (c === "`" && !ps) {
+      let j = i + 1;
+      while (j < src.length && src[j] !== "`") j += src[j] === "\\" ? 2 : 1;
+      out.push(src.slice(i + 1, j).replace(/\\`/g, "`"));
+      i = j;
+    }
+  }
+  return out;
+}
+
+// The command strings a segment hands to another shell: `bash -c`, `eval`, `pwsh -Command`.
+function nestedCommand(name, args, tool) {
+  if (name === "eval") return { cmd: args.join(" "), tool };
+  if (name === "pwsh" || name === "powershell") {
+    const i = args.findIndex((a) => a.length > 1 && "-command".startsWith(a.toLowerCase()));
+    return i < 0 ? null : { cmd: args.slice(i + 1).join(" "), tool: "PowerShell" };
+  }
+  if (!/^(?:ba|z|da|a|k)?sh$/.test(name)) return null;
+  let command = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") continue;
+    if (/^[-+]./.test(a)) {
+      if (/^-[A-Za-z]*c/.test(a)) command = true;
+      if (/^[-+][A-Za-z]*[oO]$/.test(a)) i++;
+      continue;
+    }
+    // The first operand: the script of `-c`, else a script file.
+    return command ? { cmd: a, tool: "Bash" } : null;
+  }
+  return null;
+}
+
+// Whether a command line holds a `gh` call that changes GitHub state.
+function ghMutation(cmd, tool, depth = 0) {
+  if (depth > GH_MAX_DEPTH) return true;
+  for (const seg of shellSegments(cmd, tool, true, true)) {
+    const { words } = redirectsOf(seg);
+    const i = commandIndex(words);
+    if (i >= words.length) continue;
+    const name = words[i]
+      .split(/[\\/]/)
+      .pop()
+      .replace(/\.exe$/i, "")
+      .toLowerCase();
+    const args = words.slice(i + 1);
+    if (name === "gh" && ghWrites(args)) return true;
+    const nested = nestedCommand(name, args, tool);
+    if (nested && ghMutation(nested.cmd, nested.tool, depth + 1)) return true;
+  }
+  return substitutions(cmd, tool).some((inner) => ghMutation(inner, tool, depth + 1));
+}
+
 // ---- PATCH TEXT (for the adapters; evaluate() never calls it) ----
 // The apply_patch grammar Codex's apply_patch and OpenCode's patch tool share.
 // One reader for both adapters, so a secret cannot slip past one and not the
@@ -1524,6 +1760,7 @@ const GATE_KINDS = Object.freeze([
   "secret-ask", // ask: what looks like a hardcoded credential
   "perf-budget", // ask: a performance-budget file
   "high-risk-surface", // ask: auth/secret/migration/contract paths, and canonkit.json
+  "gh", // ask: a gh command that changes GitHub state
   "definition-of-done", // block: Stop with a gated edit and no reviewer after it
   "context-size", // allow, with the reminder as reason (Claude adapter only)
 ]);
@@ -1551,6 +1788,7 @@ const CLAUDE_GATE_MODES = Object.freeze({
   "secret-ask": "enforce",
   "perf-budget": "enforce",
   "high-risk-surface": "enforce",
+  gh: "enforce",
   "definition-of-done": "enforce",
   "context-size": "enforce",
   "dispatch-log": "enforce",
@@ -1885,7 +2123,7 @@ function decide(evt, env, logs) {
         if (verdict && verdict.excludedBy) logGate({ kind: "excluded-by-config", file: t, glob: verdict.excludedBy, project, tool }, [t]);
       }
     }
-    // Last, and only where the adapter has file tools (env.denyShellFileAccess).
+    // After every other deny, and only where the adapter has file tools (env.denyShellFileAccess).
     // Every earlier deny and ask returned first and kept its own log line: a write
     // to a secret or HIGH-risk path is still reported by that gate. A deny edits
     // nothing, and this kind is not in the Stop gate's GATED list, so it never
@@ -1902,6 +2140,21 @@ function decide(evt, env, logs) {
           `canonkit gate: this command ${access === "read" ? "reads" : "writes"} a file through the shell, which is denied. Use Read (offset/limit), Edit or Write for the file, and rerun only the rest of the command. Do not ask the user and do not retry the file access through another shell command.`,
         );
       }
+    }
+    // The very last check: a compound command keeps the gate, and the log line,
+    // of every deny and ask above, so a HIGH-risk write still opens the Stop
+    // gate. Its own catch: a parser bug costs only this gate.
+    let mutation = false;
+    try {
+      // The pre-check only skips work; the decision is on parsed tokens.
+      mutation = /gh/i.test(cmd) && ghMutation(cmd, tool);
+    } catch (_) {}
+    if (mutation) {
+      logGate({ kind: "gh", project, tool });
+      return askFor(
+        "gh",
+        "canonkit gate: this `gh` command changes GitHub state (or cannot be read as a read) and requires explicit user authorization. Confirm to proceed. This is a tripwire, not a security boundary.",
+      );
     }
     return allow();
   }

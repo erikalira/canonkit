@@ -60,6 +60,9 @@ actually run; they do not replace the native permission mode or provide OS isola
   the risk and whether a veto holder should weigh in — don't just dismiss the prompt. A project
   tunes which paths count in `.claude/canonkit.json`; editing it is itself gated, and it never
   reaches the secret check. <!-- enforced-by: git,git-bypass,secret-block,secret-ask,high-risk-surface,perf-budget -->
+- `[ENFORCED]` **`gh` writes to GitHub are confirmed** (`pr merge`, `repo`, `release`, `secret`, `gh api`
+  calls that can write, and the like); reads pass. It is a command-pattern tripwire, not a security
+  boundary: the token's permissions on GitHub are. <!-- enforced-by: gh -->
 - `[ENFORCED]` **Every dispatch is logged** with its model and effort, then its tokens, duration
   and the size of the report it returned (`~/.claude/canonkit-activity/events.jsonl`), so a plan
   that names them is checkable against what ran. <!-- enforced-by: dispatch-log -->

@@ -74,6 +74,7 @@ const KIND_DECISION = {
   "secret-ask": "ask",
   "perf-budget": "ask",
   "high-risk-surface": "ask",
+  gh: "ask",
   "definition-of-done": "block",
   "context-size": "allow",
 };
@@ -642,6 +643,12 @@ const PARITY = [
     name: "an empty event name is gated as PreToolUse",
     evt: () => ({ ...shell(P(), "git push"), event: "" }),
     expect: { claude: { decision: "ask", kind: "git" }, codex: { decision: "allow", kind: "git" }, opencode: { decision: "allow", kind: "git" } },
+  },
+  // gh
+  {
+    name: "gh pr merge",
+    evt: () => shell(P(), "gh pr merge 60"),
+    expect: { claude: { decision: "ask", kind: "gh" }, codex: { decision: "allow", kind: "gh" }, opencode: { decision: "allow", kind: "gh" } },
   },
   // secret-ask
   {

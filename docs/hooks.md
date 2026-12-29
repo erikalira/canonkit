@@ -148,6 +148,7 @@ each harness does with each gate:
 | `secret-block`: an obvious secret written to a file | deny | deny | deny |
 | `shell-file-access`: a file read or written through `cat`/`head`/`tail`/`sed`, a redirect, `tee` or the PowerShell file cmdlets; Read, Edit and Write exist | deny | not offered | not offered |
 | `git`: confirm before `git commit` / `git push` | ask | by judgment | by judgment, plus a permission ask on the command as typed |
+| `gh`: confirm a [`gh` command that changes GitHub state](#gh-commands-that-change-github) | ask | by judgment | by judgment |
 | `secret-ask`, `high-risk-surface`, `perf-budget`: confirm an edit | ask | by judgment | by judgment |
 | `definition-of-done`: Stop without an independent reviewer | block | not offered | not offered |
 | `context-size`, `dispatch-log` | yes | not offered | not offered |
@@ -350,6 +351,62 @@ This is a tripwire for the reflex, not a sandbox. It does not see `HUSKY=0` or
 git alias (`git ci -n`), `git am -n`, PowerShell block comments (`<# ... #>`), or a
 command wrapped in `bash -c "..."`, `pwsh -Command "..."` or `cmd /c`. The last one is
 still confirmed as a commit or push, so you see the whole command.
+
+## `gh` commands that change GitHub
+
+The `gh` gate asks before a Bash or PowerShell command that changes GitHub state
+through the GitHub CLI. It is a command-pattern tripwire, **not a security
+boundary**.
+
+| `gh` group | Asks before |
+| --- | --- |
+| `pr` | `merge` |
+| `repo` | `create`/`new`, `sync`, `delete`, `edit`, `archive`, `unarchive`, `rename`, `deploy-key add`/`delete` |
+| `gist` | `create`/`new` |
+| `release` | `create`/`new`, `edit`, `delete`, `delete-asset`, `upload` |
+| `secret`, `variable` | `set`, `delete`/`remove` |
+| `workflow` | `run`, `enable`, `disable` |
+| `ssh-key`, `gpg-key` | `add` |
+| `auth` | `token`, `status --show-token` |
+| `alias` | `set`, `import` |
+| `extension`/`ext` | `install`, `upgrade` |
+| `api` | any call that can write (below) |
+
+Reads never ask (`gh pr view`, `gh run list`, `gh api` with GET), nor does text
+that only mentions a command (`grep "gh pr merge"`). `pr create`, `issue`,
+`run rerun` and `cache delete` are part of the normal flow and do not ask.
+
+- **`gh api`** asks unless the method is GET or HEAD. The method is the last
+  `-X`/`--method`; without one, any `-f`, `-F`, `--raw-field`, `--field` or
+  `--input` makes it a POST.
+- **GraphQL** passes only when every `query` field is written inline and is
+  visibly a read (starts with `{`, `query` or `fragment`, has no `mutation`). A
+  query from a file, stdin or a variable, one with a backslash or an undeclared
+  `$name`, or any `--input`, asks. Write the query inline, in single quotes.
+- `gh` is found behind env assignments, wrappers and global flags, inside
+  `bash -c`, `eval`, `pwsh -Command` and `$( )` or backtick substitutions.
+  Nesting deeper than five levels asks.
+- The gate is the last one checked, so a command that also trips another gate is
+  answered and logged by that one. It does not feed the Stop gate.
+
+**What it does not see:** `curl` or `Invoke-RestMethod` with a token, aliases and
+extensions that already exist (`gh alias list`), scripts and `python -c`,
+variables (`$GH pr merge`), `$(which gh)`, `/usr/bin/env gh`, `Start-Process gh`,
+heredocs piped into a shell, `ssh host`, `cmd /c`, GitHub tools of an MCP server,
+and Claude Code's `Monitor` tool, which runs shell commands and is not in the
+hook matcher. Like every gate, it applies only when wired and
+[fails open](#it-fails-open).
+
+In a run with nobody to answer (`claude -p`), Claude Code's documentation says a
+call that needs approval is denied. What a hook's ask does in auto mode is
+documented less precisely, so do not count on it until you have seen it in your
+setup.
+
+**What actually limits an agent is on GitHub's side.** An agent that uses your
+login can do what you can, including deleting a ruleset. For unattended runs,
+use a token without the Administration permission, or a separate machine account
+without admin or bypass rights. A "require a pull request" rule with zero
+approvals does not stop the same identity from merging its own pull request.
 
 ## Who counts as a reviewer for the Stop gate
 

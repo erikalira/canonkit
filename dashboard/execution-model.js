@@ -24,7 +24,7 @@ function normalizeEvent(e) {
     data.decision =
       e.kind === "excluded-by-config" || e.kind === "context-size"
         ? "allowed"
-        : e.kind === "high-risk-surface" || e.kind === "secret-ask" || e.kind === "perf-budget" || e.kind === "git"
+        : e.kind === "high-risk-surface" || e.kind === "secret-ask" || e.kind === "perf-budget" || e.kind === "git" || e.kind === "gh"
           ? "confirmation-requested"
           : e.kind === "secret-block" || e.kind === "git-bypass" || e.kind === "shell-file-access" || e.kind === "definition-of-done"
             ? "blocked"

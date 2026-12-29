@@ -30,6 +30,8 @@ otherwise, do nothing extra.
   `permissions` rules make OpenCode ask before a command that starts that way; a
   rewritten form (`git -c … commit`) escapes them, and `opencode run` rejects the ask.
 - **Everything else holds by judgment**, not by a hook. Before any other commit or
-  push, ask. Calls made through `execute` and MCP tools are not gated. Do not close
+  push, ask. Ask too before a `gh` command that changes GitHub state (`pr merge`,
+  `repo`, `release`, `secret`, a writing `gh api` call); this rule is not a
+  security boundary. Calls made through `execute` and MCP tools are not gated. Do not close
   a change to a HIGH-risk surface on your own review: an independent reviewer
   weighs in after the last edit ("No self-merge on HIGH risk" in `~/AGENTS.md`).
