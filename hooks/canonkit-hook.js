@@ -1536,37 +1536,51 @@ function ghReadQuery(query) {
   return [...query.matchAll(/\$(\w*)/g)].every((m) => declared.has(m[1]));
 }
 
-// Whether this `gh api` call can write. `args` is everything after `gh` but `api`.
-function ghApiWrites(args) {
-  let method = null,
-    endpoint = null;
-  const fields = [];
-  let input = false;
-  const option = (name, value) => {
-    if (name === "method") method = value.toUpperCase();
-    else if (name === "input") input = true;
-    else if (name === "field" || name === "raw-field") fields.push(value);
-  };
+// The `gh api` option at args[i] that takes a value, as { name, value, next }
+// with the index of the last token it used; null for anything else.
+function ghApiOption(args, i) {
+  const a = args[i];
+  if (a.startsWith("--")) {
+    const eq = a.indexOf("=");
+    const name = a.slice(2, eq < 0 ? undefined : eq);
+    if (!GH_API_LONG.has(name)) return null;
+    return eq < 0 ? { name, value: args[i + 1] || "", next: i + 1 } : { name, value: a.slice(eq + 1), next: i };
+  }
+  // A cluster (`-iXDELETE`): the first letter that takes a value ends it.
+  for (let k = 1; a.startsWith("-") && k < a.length; k++) {
+    const name = GH_API_SHORT[a[k]];
+    if (!name) continue;
+    if (k === a.length - 1) return { name, value: args[i + 1] || "", next: i + 1 };
+    return { name, value: a.slice(k + 1).replace(/^=/, ""), next: i };
+  }
+  return null;
+}
+
+// The method (the last one given), endpoint, field values and `--input` of a `gh api` call.
+function ghApiCall(args) {
+  const call = { method: null, endpoint: null, fields: [], input: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--") {
-      endpoint ??= args[i + 1] ?? null;
+      call.endpoint ??= args[i + 1] ?? null;
       break;
     }
-    if (a.startsWith("--")) {
-      const eq = a.indexOf("=");
-      const name = a.slice(2, eq < 0 ? undefined : eq);
-      if (GH_API_LONG.has(name)) option(name, eq < 0 ? args[++i] || "" : a.slice(eq + 1));
-    } else if (a.length > 1 && a.startsWith("-")) {
-      // A cluster (`-iXDELETE`): the first letter that takes a value ends it.
-      for (let k = 1; k < a.length; k++) {
-        const name = GH_API_SHORT[a[k]];
-        if (!name) continue;
-        option(name, k === a.length - 1 ? args[++i] || "" : a.slice(k + 1).replace(/^=/, ""));
-        break;
-      }
-    } else endpoint ??= a;
+    const option = ghApiOption(args, i);
+    if (!option) {
+      if (!a.startsWith("-")) call.endpoint ??= a;
+      continue;
+    }
+    i = option.next;
+    if (option.name === "method") call.method = option.value.toUpperCase();
+    else if (option.name === "input") call.input = true;
+    else if (option.name === "field" || option.name === "raw-field") call.fields.push(option.value);
   }
+  return call;
+}
+
+// Whether this `gh api` call can write. `args` is everything after `gh` but `api`.
+function ghApiWrites(args) {
+  const { method, endpoint, fields, input } = ghApiCall(args);
   const route = (endpoint || "").replace(/^https?:\/\/[^/]+/i, "");
   if (/^\/*graphql(?:[/?#]|$)/i.test(route)) {
     const queries = fields.filter((f) => f.startsWith("query=")).map((f) => f.slice("query=".length));
@@ -1660,19 +1674,32 @@ function nestedCommand(name, args, tool) {
   return null;
 }
 
+// A segment's words from the command on: past env assignments and wrappers,
+// past the `()` an unquoted substitution leaves there (`X=$(cat t) gh ...`), and
+// past a PowerShell assignment (`$o = gh ...`).
+function ghCommandWords(words, tool) {
+  if (tool === "PowerShell" && /^\$[\w:]+/.test(words[0] || "")) {
+    const first = words[0].replace(/^\$[\w:]+=?/, "");
+    words = [first, ...words.slice(1)].filter((w, i) => i || w);
+    if (words[0] === "=") words = words.slice(1);
+  }
+  let i = commandIndex(words);
+  while (words[i] === "()") i += 1 + commandIndex(words.slice(i + 1));
+  return words.slice(i);
+}
+
 // Whether a command line holds a `gh` call that changes GitHub state.
 function ghMutation(cmd, tool, depth = 0) {
   if (depth > GH_MAX_DEPTH) return true;
   for (const seg of shellSegments(cmd, tool, true, true)) {
     const { words } = redirectsOf(seg);
-    const i = commandIndex(words);
-    if (i >= words.length) continue;
-    const name = words[i]
+    const [command, ...args] = ghCommandWords(words, tool);
+    if (command === undefined) continue;
+    const name = command
       .split(/[\\/]/)
       .pop()
       .replace(/\.exe$/i, "")
       .toLowerCase();
-    const args = words.slice(i + 1);
     if (name === "gh" && ghWrites(args)) return true;
     const nested = nestedCommand(name, args, tool);
     if (nested && ghMutation(nested.cmd, nested.tool, depth + 1)) return true;

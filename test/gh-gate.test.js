@@ -128,9 +128,12 @@ describe("chained, wrapped and nested", () => {
       "gh api repos/{owner}/{repo}/rulesets/1 -X DELETE",
       "gh api repos/a/b/rulesets/${id} -X DELETE",
       "gh secret remove X",
+      "$o = gh pr merge 1",
+      "$o=gh pr merge 1",
     ],
     "PowerShell",
   );
+  asks(["GH_TOKEN=$(cat t) gh pr merge 1", "env A=$(date) B=1 gh pr merge 1"]);
   test("substitutions nested past the depth bound ask", () => {
     let command = "gh pr view";
     for (let i = 0; i < 8; i++) command = `echo "$(${command})"`;

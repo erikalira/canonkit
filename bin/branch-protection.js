@@ -102,6 +102,79 @@ function unverified(/** @type {string} */ where, /** @type {string} */ reason) {
 }
 
 /**
+ * What both mechanisms say about each rule, sorted into what the row reports.
+ * `rules` is the rulesets' list for the branch, or null when it was not read.
+ *
+ * @param {{type: string, ruleset_id?: unknown}[] | null} rules
+ * @param {Record<string, Bypass | null | undefined>} classic
+ * @param {(id: unknown) => Bypass} rulesetBypass
+ */
+function sortRules(rules, classic, rulesetBypass) {
+  /** @type {Record<"missing" | "bypassable" | "bypassUnknown" | "unverified" | "present", string[]>} */
+  const found = { missing: [], bypassable: [], bypassUnknown: [], unverified: [], present: [] };
+  let classicBypassable = false;
+  for (const { type, name } of RULES) {
+    /** @type {Bypass[]} */
+    const providers = [];
+    const fromClassic = classic[type];
+    if (fromClassic) providers.push(fromClassic);
+    for (const r of rules ?? []) {
+      if (r.type !== type) continue;
+      if (providers.includes("no")) break;
+      providers.push(rulesetBypass(r.ruleset_id));
+    }
+    if (!providers.length) {
+      const bothRead = rules !== null && rules.length < PAGE && fromClassic === null;
+      found[bothRead ? "missing" : "unverified"].push(name);
+      continue;
+    }
+    found.present.push(name);
+    if (providers.includes("no")) continue;
+    if (providers.includes("unknown")) found.bypassUnknown.push(name);
+    else {
+      found.bypassable.push(name);
+      classicBypassable ||= fromClassic === "yes";
+    }
+  }
+  return { ...found, classicBypassable };
+}
+
+/**
+ * @param {string} where
+ * @param {ReturnType<typeof sortRules>} found
+ * @param {boolean} admin
+ * @param {Set<string | undefined>} reasons
+ * @returns {Row}
+ */
+function reportRow(where, found, admin, reasons) {
+  const parts = [];
+  if (found.missing.length) parts.push(`missing: ${found.missing.join(", ")}`);
+  if (found.bypassable.length) {
+    const who = found.classicBypassable ? " (administrators or listed accounts can bypass)" : " (this login can bypass)";
+    parts.push(`bypassable${who}: ${found.bypassable.join(", ")}`);
+  }
+  if (found.bypassUnknown.length) parts.push(`bypass not verified: ${found.bypassUnknown.join(", ")}`);
+  if (found.unverified.length) parts.push(`not verified: ${found.unverified.join(", ")}`);
+
+  const more = [];
+  if (found.missing.length) {
+    more.push(
+      "set on the default branch: require a pull request with 0 approvals, block force pushes, restrict deletion, no bypass.",
+      "this applies to you too: direct pushes to the default branch, your own hotfixes included, will be refused.",
+    );
+  }
+  if (found.present.length) {
+    const login = admin ? " (this login is one)" : "";
+    more.push(`an administrator${login} can still remove these rules, and with 0 approvals anyone with write access`, "can merge their own pull request.");
+  }
+  if (found.unverified.length || found.bypassUnknown.length) for (const reason of reasons) more.push(`not read: ${reason}`);
+
+  // `always`: the short report names an OK row only; this one carries caveats.
+  const detail = where + (parts.join("; ") || "pull request required, force pushes and deletion blocked");
+  return { status: parts.length ? "WARN" : "OK", detail, more, always: true };
+}
+
+/**
  * @param {{ remote: string, run: Runner }} options
  * @returns {Row}
  */
@@ -142,58 +215,7 @@ export function evaluateProtection({ remote, run }) {
     return rulesets.get(id);
   };
 
-  /** @type {Record<"missing" | "bypassable" | "bypassUnknown" | "unverified" | "present", string[]>} */
-  const found = { missing: [], bypassable: [], bypassUnknown: [], unverified: [], present: [] };
-  let classicBypassable = false;
-  for (const { type, name } of RULES) {
-    /** @type {Bypass[]} */
-    const providers = [];
-    const fromClassic = classic[type];
-    if (fromClassic) providers.push(fromClassic);
-    for (const r of rules ?? []) {
-      if (r.type !== type) continue;
-      if (providers.includes("no")) break;
-      providers.push(rulesetBypass(r.ruleset_id));
-    }
-    if (!providers.length) {
-      const bothRead = rules !== null && rules.length < PAGE && fromClassic === null;
-      found[bothRead ? "missing" : "unverified"].push(name);
-      continue;
-    }
-    found.present.push(name);
-    if (providers.includes("no")) continue;
-    if (providers.includes("unknown")) found.bypassUnknown.push(name);
-    else {
-      found.bypassable.push(name);
-      classicBypassable ||= fromClassic === "yes";
-    }
-  }
-
-  const parts = [];
-  if (found.missing.length) parts.push(`missing: ${found.missing.join(", ")}`);
-  if (found.bypassable.length) {
-    const who = classicBypassable ? " (administrators or listed accounts can bypass)" : " (this login can bypass)";
-    parts.push(`bypassable${who}: ${found.bypassable.join(", ")}`);
-  }
-  if (found.bypassUnknown.length) parts.push(`bypass not verified: ${found.bypassUnknown.join(", ")}`);
-  if (found.unverified.length) parts.push(`not verified: ${found.unverified.join(", ")}`);
-  const status = parts.length ? "WARN" : "OK";
-
-  const more = [];
-  if (found.missing.length) {
-    more.push(
-      "set on the default branch: require a pull request with 0 approvals, block force pushes, restrict deletion, no bypass.",
-      "this applies to you too: direct pushes to the default branch, your own hotfixes included, will be refused.",
-    );
-  }
-  if (found.present.length) {
-    const admin = repo.body?.permissions?.admin === true ? " (this login is one)" : "";
-    more.push(`an administrator${admin} can still remove these rules, and with 0 approvals anyone with write access`, "can merge their own pull request.");
-  }
-  if (found.unverified.length || found.bypassUnknown.length) for (const reason of reasons) more.push(`not read: ${reason}`);
-
-  // `always`: the short report names an OK row only; this one carries caveats.
-  return { status, detail: where + (parts.join("; ") || "pull request required, force pushes and deletion blocked"), more, always: true };
+  return reportRow(where, sortRules(rules, classic, rulesetBypass), repo.body?.permissions?.admin === true, reasons);
 }
 
 const inNodeModules = (/** @type {string} */ p) => p.split(/[\\/]/).some((part) => part.toLowerCase() === "node_modules");

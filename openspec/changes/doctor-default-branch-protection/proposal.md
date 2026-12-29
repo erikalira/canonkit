@@ -27,7 +27,7 @@ Nothing tells a user that their default branch accepts direct pushes, force push
 
 ## Impact
 
-- New `bin/branch-protection.js`; `bin/doctor.js` and `bin/cli.js` (flag, usage).
+- New `bin/branch-protection.js`; `bin/doctor.js` and `bin/cli.js` (flag, usage), `bin/doctor-report.js` (an `OK` row with caveats stays visible).
 - Tests with an injected command runner: no `gh`, no network.
 - Docs: `README.md` doctor row, `docs/install.md`, release notes.
 - Public CLI gains `--github`. Doctor's exit code contract is unchanged.

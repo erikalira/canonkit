@@ -3,15 +3,15 @@
 Hermetic tests only: the hook gets JSON on stdin or `evaluate()` is called; `gh` is never run and nothing uses the network.
 
 ## 1. Parser and gate
-- [ ] 1.1 Table-driven tests from every spec scenario, including PowerShell events; see them fail
-- [ ] 1.2 Add the `gh` parser (wrappers, `-c` recursion, placeholders, global flags) and the ask in `hooks/canonkit-hook.js`
-- [ ] 1.3 Add `gh` to `GATE_KINDS` and the three mode maps; adapter tests
-- [ ] 1.4 Confirm the activity-log readers (dashboard) accept the new kind
+- [x] 1.1 Table-driven tests from every spec scenario, including PowerShell events; see them fail
+- [x] 1.2 Add the `gh` parser (wrappers, `-c` recursion, placeholders, global flags) and the ask in `hooks/canonkit-hook.js`
+- [x] 1.3 Add `gh` to `GATE_KINDS` and the three mode maps; adapter tests
+- [x] 1.4 Confirm the activity-log readers (dashboard) accept the new kind
 
 ## 2. Text and docs
-- [ ] 2.1 Update `reference/claude-block.md`, `codex-block.md`, `opencode-block.md`; `scripts/check-enforced.mjs` passes
-- [ ] 2.2 `docs/harness-coverage.md`: a `gh` row in both tables, a Copilot note, "not a security boundary"
-- [ ] 2.3 `docs/hooks.md`: command list, limits, token advice; release notes
+- [x] 2.1 Update `reference/routing-block.md` (Claude), `codex-block.md`, `opencode-block.md`; `scripts/check-enforced.mjs` passes
+- [x] 2.2 `docs/harness-coverage.md`: a `gh` row in both tables, a Copilot note, "not a security boundary"
+- [x] 2.3 `docs/hooks.md`: command list, limits, token advice; release notes
 
 ## 3. Verification
 - [ ] 3.1 `npm test` and `npm run validate`

@@ -28,7 +28,7 @@ The hook asks before `git commit` and `git push`, but `gh pr merge 60` and `gh a
 
 ## Impact
 
-- `hooks/canonkit-hook.js` (parser, gate kind, modes), `hooks/canonkit-codex.js`, `hooks/canonkit-opencode.js` (mode maps), `reference/*-block.md`, `scripts/check-enforced.mjs` if it needs the kind.
+- `hooks/canonkit-hook.js` (parser, gate kind, modes), `hooks/canonkit-codex.js`, `hooks/canonkit-opencode.js` (mode maps), `reference/*-block.md` (`routing-block.md` is Claude's), `dashboard/execution-model.js`. `scripts/check-enforced.mjs` needs no change.
 - Tests: `test/canonkit-hook.test.js`, `test/hook-codex.test.js`, `test/hook-opencode.test.js`.
 - Docs: `docs/harness-coverage.md`, `docs/hooks.md`, release notes.
 - `GATE_KINDS` gains a value; consumers of the activity log see a new `kind`.
