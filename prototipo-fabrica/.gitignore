@@ -1,0 +1,17 @@
+# dados de execução
+state/
+logs/
+reports/
+*.log
+.env*
+
+# cópias de trabalho do usuário e backup: nunca entram neste repositório
+/auto-shooter/
+/canonkit/
+/futlens/
+/karaoke/
+/pop-game/
+/python-tts/
+/votomatch/
+/vucofin/
+/backup-original-*/
