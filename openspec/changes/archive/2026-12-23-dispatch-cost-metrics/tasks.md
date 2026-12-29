@@ -23,3 +23,9 @@ Risk: MEDIUM (additive log-format change in a hook that runs in every project). 
   - Attempt 2026-11-18 (session 3ea4d455, background Archie dispatch): no event of any kind (`prompt`, `agent_start`, `agent_end`) was written for that session; the last line in `events.jsonl` predates the dispatch. The hook did not fire or could not write in that session; cause not diagnosed (user `settings.json` is not readable from the sandbox).
   - Verified 2026-11-28 (canonkit 3.3.0 installed with `--wire-hooks`, session 6ded5d1c): the session logged a `prompt` event. Background Quinn dispatch (sonnet, effort low) logged `agent_launch`, `agent_stop` and `agent_end` (`mode: background`, `duration_ms` 9346). `report_chars` 1403 equals the length of the SubagentHandback `message` in the subagent transcript. `complete: true`. `tokens.api_calls` 3 equals the 3 distinct assistant message ids (3 lines, 3 request ids) in the transcript. Split fields present: `cache_creation_5m` 30956, `cache_creation_1h` 0, `first_call` set. PASS.
   - Incidental: the same `agent_end` has `tool_uses: null` while the transcript holds 3 tool calls (2 Bash, 1 SubagentHandback). This is outside 3.3; not diagnosed.
+
+## 4. Resumed agents
+
+- [x] 4.1 A handback from before the latest prompt no longer counts for a resumed or continued agent (`scanTranscript`); it is waited for or flagged.
+  - Outcomes (2026-12-23): two new tests failed before the fix (`complete: true`, earlier `report_chars`) and pass after it. `npm test`: 1568 tests, 1547 pass, 0 fail, 21 skipped. `node scripts/validate.mjs`: passed with 1 warning, partial coverage (Bash syntax validation not run). `graphify update .`: rebuilt.
+- [ ] 4.2 Confirm on a real resumed dispatch that the new prompt is a `user` entry without `tool_result`, as the fix and its fixtures assume (not checked against a real transcript).

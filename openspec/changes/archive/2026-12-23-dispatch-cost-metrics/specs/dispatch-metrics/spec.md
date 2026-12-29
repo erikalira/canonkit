@@ -39,6 +39,10 @@ At a background subagent's stop, the hook SHALL wait a bounded time for the `Sub
 - **WHEN** the transcript already contains the handback at the stop
 - **THEN** the hook does not wait
 
+#### Scenario: Resumed agent with an earlier round's handback
+- **WHEN** the transcript holds a handback followed by a new prompt (a user entry that is not a tool result)
+- **THEN** that handback does not count: the hook waits for a later one and marks the line `complete: false` if none arrives, while the token totals stay cumulative
+
 ### Requirement: Brief and resume sizes are recorded as lengths
 The hook SHALL record the length of a dispatch prompt in `agent_start.brief_chars` and of a resume message in `agent_resume.message_chars`, null when absent, and SHALL NOT record their text.
 

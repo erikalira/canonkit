@@ -1,38 +1,48 @@
 # Graph Report - canonkit  (2026-12-24)
 
 ## Corpus Check
-- 241 files · ~516,832 words
+- 243 files · ~515,879 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 10 file(s) not represented in the graph (top: (none) 8, .jsonc 1, .css 1)
 
 ## Summary
-- 2909 nodes · 5785 edges · 195 communities (168 shown, 27 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 233 edges (avg confidence: 0.92)
+- 3019 nodes · 5883 edges · 193 communities (167 shown, 26 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 231 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d214c47c`
+- Built from commit: `15160aec`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - hook-wiring.js
 - eval-quality.mjs
-- main.tsx
-- eval-laya.mjs
-- InstallManifest
-- security.js
-- cli.js
-- tools.js
-- cli-install.test.js
-- ref_node_path
+- publish
+- agents.js
+- decide
 - Requirements
-- Requirements
-- validate.mjs
+- install-catalog.js
+- software_factore.md
+- dashboard/package.json
+- hooks/package.json
+- 3. Princípios arquiteturais
+- add-specialist.sh
+- install-reference.sh
+- install.sh script
+- 10. Matriz de capacidades do OpenBot
+- routing-block.md
+- PARTE IV — MVP DA FÁBRICA DE SOFTWARE
+- Q: Como avaliar de 0 a 10 a qualidade e o ROI das instrucoes instaladas pelo canonkit?
+- hook-core.test.js
+- hook-opencode.test.js
 - models-command.js
 - cli-tools.test.js
 - Requirements
 - Requirements
+- checkHarnessReferences
+- Requirements
+- canonkit
 - roster-check.js
 - validate-python.py
 - serve.js
@@ -98,16 +108,14 @@
 - graph-model.d.ts
 - eslint-no-import-cycle.mjs
 - Requirements
-- devDependencies
-- software_factore.md
-- 3. Princípios arquiteturais
-- model-discovery.test.js
-- compilerOptions
-- configFor
-- Backlog cycle
-- 10. Matriz de capacidades do OpenBot
-- PARTE IV — MVP DA FÁBRICA DE SOFTWARE
-- PARTE IX — ROADMAP INCREMENTAL
+- cli-renamed-upgrade.test.js
+- ADR 0001 — `canonkit tool`: um namespace próprio, que só integra
+- copilot-setup-steps
+- Requirement: Codex setup ties effort to the chosen model
+- Requirement: Telemetry read stays outside the recommended set
+- Requirements
+- safePath
+- Requirements
 - devops.md
 - ml-engineer.md
 - product-owner.md
@@ -133,6 +141,18 @@
 - num
 - shellFileAccess
 - Requirement: Restrictive and reversible installation lifecycle
+- check-enforced.mjs
+- config.yaml
+- canonkit-codex.js
+- canonkit-hook.test.js
+- software-engineer-screens.md
+- agentName
+- FORMER_NAMES
+- context
+- roleOf
+- Interface design
+- model-selection Specification
+- opencode-plugin.mjs
 - Branch review
 - Laya advice in practical HIGH handoffs
 - PARTE X — IMPLEMENTAÇÃO, TESTES E ENTREGA
@@ -143,8 +163,13 @@
 - Requirement: Claude Code dispatches carry the effective choice
 - README.md
 - Security policy
-- devops: operational checklists
-- Go
+- PROVENANCE.md
+- InstallManifest
+- Requirement: Read model classifies recent session activity
+- scripts
+- main
+- canonkit-opencode.js
+- doctor.js
 - Kotlin
 - Swift
 - Go
@@ -208,9 +233,17 @@
 - showAllRecent
 - stableLaneOrder
 - timelineAgents
+- globList
+- Requirement: Network authorization remains outside repository control
+- Requirement: Reinstallation migrates attributable legacy Claude hooks
+- Requirement: Unreadable choice files degrade to the agent file
+- Requirement: Codex recommended models follow the tier naming rule
+- Context tune
+- Requirement: Recommended per-harness model setup
+- Requirement: Claude Code dispatches carry the effective choice
 
 ## God Nodes (most connected - your core abstractions)
-1. `doctor()` - 72 edges
+1. `doctor()` - 69 edges
 2. `installDistribution()` - 37 edges
 3. `InstallManifest` - 31 edges
 4. `App()` - 31 edges
@@ -236,11 +269,11 @@
 ## Import Cycles
 - None detected.
 
-## Communities (195 total, 27 thin omitted)
+## Communities (193 total, 26 thin omitted)
 
-### Community 0 - "hook-wiring.js"
-Cohesion: 0.05
-Nodes (103): isCanonicalClaudeHook(), mentionsKit(), migrateClaudeHooks(), object(), installDashboard(), installDistribution(), installSkills(), syncClaudeRouting() (+95 more)
+### Community 0 - "model-discovery.js"
+Cohesion: 0.10
+Nodes (28): ADAPTERS, applyClaudePolicy(), availableModelsIn(), CLAUDE_DOCUMENTED_ALIASES, claudeModelPolicy(), discover(), HARNESSES, inside() (+20 more)
 
 ### Community 1 - "eval-quality.mjs"
 Cohesion: 0.07
@@ -254,9 +287,9 @@ Nodes (57): addSelection(), agentName(), arrangeGraph(), byRecency(), fmtDate(),
 Cohesion: 0.05
 Nodes (43): ADR 0010 — Nomes de papel como identificadores públicos dos agentes; migração sem apagar o que a pessoa escreveu, Alternativas avaliadas, Consequências aceitas, Contexto, Decisão, Lacunas registradas, Revisitar quando, contract() (+35 more)
 
-### Community 4 - "InstallManifest"
-Cohesion: 0.11
-Nodes (26): absent(), atomic(), digest(), exclusivePrivate(), InstallManifest, read(), regularPath(), removeManagedBlock() (+18 more)
+### Community 6 - "model-config.js"
+Cohesion: 0.18
+Nodes (17): APPLIED, checkEntry(), claudeCopyPath(), empty(), inspectChoicesCopy(), lstatOrNull(), probeSkill(), refreshChoicesCopy() (+9 more)
 
 ### Community 5 - "security.js"
 Cohesion: 0.08
@@ -270,25 +303,33 @@ Nodes (47): allSecurityRows(), applyInstall(), applySecurityAnswer(), askInstall
 Cohesion: 0.10
 Nodes (44): readInstallCatalog(), display(), readProjectAgents(), readRegularText(), activeTools(), chooseHarness(), CLAUDE_MD, composeSetup() (+36 more)
 
-### Community 8 - "cli-install.test.js"
-Cohesion: 0.11
-Nodes (31): formerName(), fixture(), HARNESSES, POSIX, asThreeFour(), FORMATS, manifestFile(), projectWithOverrides() (+23 more)
+### Community 9 - "hook-wiring.js"
+Cohesion: 0.09
+Nodes (63): asksByHand(), asksNotInEffect(), checkClaudeWiring(), checkCodexHook(), checkCodexHookFiles(), checkCodexHookWiring(), checkForwarder(), checkOpencodeAsks() (+55 more)
 
 ### Community 9 - "ref_node_path"
 Cohesion: 0.08
 Nodes (15): FORMER, RENAMES, roleName(), BIN, sources, REPO, SCRIPT, repo (+7 more)
 
-### Community 10 - "Requirements"
-Cohesion: 0.04
-Nodes (44): install-guided-setup Specification, Purpose, Requirement: Current and recommended values share one format, Requirement: Declining the project limits writes to the user level, Requirement: Every interactive install question uses one menu pattern, Requirement: Install output names the level of every write, Requirement: Keep current and customize preserve today's choices, Requirement: The answer governs every listed security change (+36 more)
+### Community 11 - "publish"
+Cohesion: 0.07
+Nodes (27): concurrency, cancel-in-progress, group, jobs, publish, test, name, on (+19 more)
 
-### Community 11 - "Requirements"
-Cohesion: 0.05
-Nodes (41): interface-design-workflow Specification, Purpose, Requirement: Composite-control inspection follows a reported risk, Requirement: Content states and flow outcomes are explicit, Requirement: Design decisions follow the product and existing direction, Requirement: Design handoffs are implementable and proportionate, Requirement: Interface skills are independently opt-in, Requirement: Motion preserves purpose access and stability (+33 more)
+### Community 12 - "agents.js"
+Cohesion: 0.12
+Nodes (22): ACCESS_LEVELS, accessProblem(), claudeRestriction(), describeRestriction(), READ_TOOLS, RESERVED_KEYS, reservedKeyOf(), AUTHORITIES (+14 more)
 
-### Community 12 - "validate.mjs"
-Cohesion: 0.15
-Nodes (34): checkBashScript(), filesIn(), findBash(), findPython(), frontmatterField(), frontmatterLines(), gitResult(), main() (+26 more)
+### Community 13 - "decide"
+Cohesion: 0.13
+Nodes (16): askFor(), cap(), decide(), denyFor(), gitBypass(), gitCalls(), handbackBudget(), includedPathReason() (+8 more)
+
+### Community 14 - "Requirements"
+Cohesion: 0.09
+Nodes (21): agent-naming Specification, Purpose, Requirement: A file CanonKit does not own is not overwritten, Requirement: Agents are identified by role, Requirement: Model choices under old names still apply, Requirement: Old names remain recognized in evidence, Requirement: Old specialist names are accepted by add and remove, Requirement: Upgrade retires owned old-named files (+13 more)
+
+### Community 15 - "install-catalog.js"
+Cohesion: 0.09
+Nodes (29): installDashboard(), list(), checkProjectConfig(), dashboardDistributionFiles(), FORMER_CORE_NAMES, installCatalog(), PROJECT_CORE_NAMES, RENAMED_ROLE_FILES (+21 more)
 
 ### Community 13 - "models-command.js"
 Cohesion: 0.12
@@ -326,13 +367,13 @@ Nodes (10): { contextContributors, retainedTotals, allowedRequest, localHost, se
 Cohesion: 0.08
 Nodes (15): managedSettingsDir(), answerModelPrompt(), capable(), customize(), customizePrompt(), INSTALL, interactive(), MODEL_SETUP_PROMPTS (+7 more)
 
-### Community 22 - "package.json"
-Cohesion: 0.07
-Nodes (29): author, bin, canonkit, bugs, url, dependencies, prompts, description (+21 more)
+### Community 28 - "hook-opencode.test.js"
+Cohesion: 0.11
+Nodes (13): adapter, call(), coreModule, denied(), FIXTURES, FIXTURES_DIR, HOOKS_DIR, ocEvent() (+5 more)
 
-### Community 23 - "Requirements"
-Cohesion: 0.06
-Nodes (30): agent-tool-access Specification, Purpose, Requirement: Absent access preserves current behavior, Requirement: Access is not a security boundary, Requirement: Claude Code translation, Requirement: Effective access is inspectable, Requirement: Harness field names reserved, Requirement: Other harnesses unaffected (+22 more)
+### Community 29 - "models-command.js"
+Cohesion: 0.13
+Nodes (34): choiceFor(), codexChoiceFor(), addSpecialists(), installProjectCodex(), removeCopies(), removeOldCopies(), runModels(), checkClaudeAgents() (+26 more)
 
 ### Community 24 - "Requirements"
 Cohesion: 0.06
@@ -354,13 +395,9 @@ Nodes (29): Purpose, Requirement: An explicit user choice of instruction files i
 Cohesion: 0.13
 Nodes (21): ACCESS_LEVELS, accessProblem(), claudeRestriction(), describeRestriction(), READ_TOOLS, RESERVED_KEYS, reservedKeyOf(), AUTHORITIES (+13 more)
 
-### Community 29 - "ADR 0001 — `canonkit tool`: um namespace próprio, que só integra"
-Cohesion: 0.07
-Nodes (23): ADR 0001 — `canonkit tool`: um namespace próprio, que só integra, Alternativas consideradas, Consequências aceitas, Contexto, Emenda 2026-11-12 — WSL: o resolvedor ignora binários do lado Windows, Publisher e pin — o que foi verificado (2026-10-19), Revisar quando, ADR 0002 — Hooks Git do Graphify por opt-in (+15 more)
-
-### Community 30 - "canonkit-hook.js"
-Cohesion: 0.08
-Nodes (25): CATCH_ALL_SAMPLES, CLAUDE_GATE_MODES, CMD_PREFIX, CMD_PREFIX_VALUE, CONFIG_KEYS, DEFAULT_BANDS, fs, GATE_KINDS (+17 more)
+### Community 35 - "rowText"
+Cohesion: 0.20
+Nodes (15): cell(), MARKERS, paddedRows(), renderChangeBlocks(), renderChangeRows(), rowText(), shorten(), prepareRecommendedModels() (+7 more)
 
 ### Community 31 - "Requirements"
 Cohesion: 0.07
@@ -374,25 +411,21 @@ Nodes (25): Purpose, Requirement: Absent strict keys and unconfigured projects a
 Cohesion: 0.08
 Nodes (25): Purpose, Requirement: ACL stubbing is test-only and absent from shipped code, Requirement: CLI spawns go through the shared harness, Requirement: Deterministic runtime discovery in CLI tests, Requirement: Fast tier for the inner loop, Requirement: Full suite remains the publish gate, Requirement: No wall-clock test budget, Requirement: Real ACL coverage is retained on Windows (+17 more)
 
-### Community 34 - "addSpecialists"
-Cohesion: 0.15
-Nodes (24): choiceFor(), codexAgent(), codexChoiceFor(), core(), opencodeAgent(), specialists(), summaries(), tomlString() (+16 more)
+### Community 41 - "checkHarnessReferences"
+Cohesion: 0.33
+Nodes (7): checkGeneratedAgents(), checkHarnessReferences(), checkReference(), hasBlock(), relevantRows(), opencodeAgentsDir(), installedFor()
 
-### Community 35 - "exec.js"
-Cohesion: 0.26
-Nodes (19): toolList(), binVersion(), childEnv(), commandFor(), danglingHits(), isExecutable(), isFile(), onWindows() (+11 more)
+### Community 42 - "Requirements"
+Cohesion: 0.04
+Nodes (44): install-guided-setup Specification, Purpose, Requirement: Current and recommended values share one format, Requirement: Declining the project limits writes to the user level, Requirement: Every interactive install question uses one menu pattern, Requirement: Install output names the level of every write, Requirement: Keep current and customize preserve today's choices, Requirement: The answer governs every listed security change (+36 more)
 
-### Community 36 - "doctor"
-Cohesion: 0.13
-Nodes (24): checkLog(), checkModels(), doctor(), Achado incidental (não tratado aqui), ADR 0007 — `git-ignore-sandbox-files`: esconder os placeholders do sandbox em `.git/info/exclude`, Alternativas consideradas, Consequências aceitas, Contexto (+16 more)
+### Community 43 - "canonkit"
+Cohesion: 0.12
+Nodes (17): Add, inspect and remove packs, Add project specialists, canonkit, Commands, Documentation, FAQ, How it decides: LOW vs HIGH, If no gate ever fires (+9 more)
 
-### Community 37 - "Requirement: Every segment of a write target is checked"
-Cohesion: 0.08
-Nodes (23): project-tool-safety Specification, Purpose, Requirement: Every segment of a write target is checked, Requirement: Git in the project runs without repository-chosen code, Requirement: Project files are read only when they are regular files, Requirement: Tool diagnostics identify skipped Windows binaries and sanitize paths, Requirements, Scenario: A FIFO AGENTS.md does not hang project specialist changes (+15 more)
-
-### Community 38 - "models-command.test.js"
-Cohesion: 0.11
-Nodes (15): accessOf(), assertPrivate(), fixture(), POWERSHELL, SYSTEM, win32Only, stubClaude(), stubCodex() (+7 more)
+### Community 44 - "roster-check.js"
+Cohesion: 0.19
+Nodes (19): autoLoadedAgentsFiles(), BLOCKING, blockingFiles(), findImport(), fixes(), fold(), isInside(), KNOWN (+11 more)
 
 ### Community 39 - "ref_node_os"
 Cohesion: 0.17
@@ -406,25 +439,25 @@ Nodes (22): laya-advisory-assessment Specification, Purpose, Requirement: HIGH h
 Cohesion: 0.09
 Nodes (22): Purpose, Requirement: Composite controls preserve one interaction target, Requirement: Interface and gameplay states remain distinct, Requirement: LOW changes remain proportionate, Requirement: Shared decisions have distinct owners, Requirement: Skills do not create authority or mandatory dependencies, Requirement: ux-reviewer owns UX and accessibility, Requirement: visual-designer provides UI-first visual direction (+14 more)
 
-### Community 42 - "hook-core.test.js"
+### Community 48 - "security-cli.test.js"
 Cohesion: 0.09
-Nodes (15): ADAPTER_KINDS, ADAPTERS, ENV_KEYS, { evaluate, GATE_KINDS, RECORD_KINDS }, FS_CALLBACK_WRITES, FS_PROMISE_WRITES, FS_WRITES, fx (+7 more)
+Nodes (14): managedSettingsDir(), answerModelPrompt(), capable(), customize(), customizePrompt(), INSTALL, interactive(), MODEL_SETUP_PROMPTS (+6 more)
 
 ### Community 43 - "hook-opencode.test.js"
 Cohesion: 0.11
 Nodes (13): adapter, call(), coreModule, denied(), FIXTURES, FIXTURES_DIR, HOOKS_DIR, ocEvent() (+5 more)
 
-### Community 44 - "Requirements"
-Cohesion: 0.10
-Nodes (20): environment-security-policy Specification, Purpose, Requirement: Automatic installation of supported restrictions, Requirement: Native configuration is not shell authorization, Requirement: No implicit machine provisioning, Requirement: Sandbox auto-approval requires the full effective sandbox profile, Requirement: Unapplied strict keys are reported, never claimed, Requirement: What is shown is what is written (+12 more)
+### Community 50 - "doctor"
+Cohesion: 0.14
+Nodes (22): checkAgentLeftovers(), checkModels(), doctor(), ADR 0007 — `git-ignore-sandbox-files`: esconder os placeholders do sandbox em `.git/info/exclude`, Alternativas consideradas, Consequências aceitas, Contexto, Decisão (+14 more)
 
-### Community 45 - "Requirement: Read model classifies recent session activity"
-Cohesion: 0.10
-Nodes (20): execution-observability Specification, Purpose, Requirement: Dispatch aggregation respects observed identity and time, Requirement: Gate observations separate kind from decision, Requirement: Read model classifies recent session activity, Requirement: Runtime observations preserve evidence boundaries, Requirements, Scenario: Agent type is not observed (+12 more)
+### Community 51 - "Requirement: Person chooses from the discovered list"
+Cohesion: 0.33
+Nodes (6): Requirement: Person chooses from the discovered list, Scenario: Assign a level for Claude Code, Scenario: Choices are menus of what was discovered, Scenario: Nothing is written before confirmation, Scenario: Offered during the interactive install, Scenario: Setup shows current and recommended
 
-### Community 46 - "sandbox-files.js"
-Cohesion: 0.23
-Nodes (19): plain(), addressedNames(), dropSandboxBlock(), GIT_CONFIG_LOCKS, gitConfigLockDiagnosis(), gitIgnoreSandboxFiles(), observeSandboxPlaceholders(), readExclude() (+11 more)
+### Community 52 - "cli-install.test.js"
+Cohesion: 0.13
+Nodes (24): fixture(), HARNESSES, POSIX, FAKE_MOUNTS, wsl(), backups(), claudeDir(), codexCommand() (+16 more)
 
 ### Community 47 - "scripts"
 Cohesion: 0.10
@@ -434,9 +467,9 @@ Nodes (20): scripts, dashboard:build, dashboard:typecheck, eval, eval:quality, f
 Cohesion: 0.26
 Nodes (7): context(), When no change exists, When no change exists, When no change exists, root(), status(), line()
 
-### Community 49 - "canonkit-codex.js"
-Cohesion: 0.18
-Nodes (16): CODEX_GATE_MODES, codexEnv(), codexOutput(), core(), fs, isObj(), main(), normalizeCodex() (+8 more)
+### Community 55 - "ref_node_os"
+Cohesion: 0.06
+Nodes (34): home, accessOf(), assertPrivate(), fixture(), POWERSHELL, SYSTEM, win32Only, dangling() (+26 more)
 
 ### Community 50 - "allowRead"
 Cohesion: 0.13
@@ -474,13 +507,13 @@ Nodes (16): Purpose, Requirement: A pack owns one skill copy per fixed project t
 Cohesion: 0.12
 Nodes (17): Add, inspect and remove packs, Add project specialists, canonkit, Commands, Documentation, FAQ, How it decides: LOW vs HIGH, If no gate ever fires (+9 more)
 
-### Community 59 - "managed-files.js"
-Cohesion: 0.26
-Nodes (15): checkHookFile(), applyBlock(), applyBlockLf(), esc(), readOwned(), readProjectBlock(), replaceProjectBlock(), syncBlock() (+7 more)
+### Community 65 - "managed-files.js"
+Cohesion: 0.16
+Nodes (24): installSkills(), renderRoutingBlock(), syncClaudeRouting(), syncReference(), uninstallGlobal(), checkCodexOverride(), checkHookFile(), doctorEnvironment() (+16 more)
 
-### Community 60 - "decide"
-Cohesion: 0.13
-Nodes (16): askFor(), cap(), decide(), denyFor(), gitBypass(), gitCalls(), handbackBudget(), includedPathReason() (+8 more)
+### Community 66 - "installDistribution"
+Cohesion: 0.32
+Nodes (12): core(), opencodeAgent(), discoverModels(), dropStraySpecialists(), installCodex(), installCopilot(), installDistribution(), installOpencode() (+4 more)
 
 ### Community 61 - "data-analyst.md"
 Cohesion: 0.13
@@ -506,25 +539,9 @@ Nodes (13): Analysis protocol, Anti-patterns to avoid, Audibility checklist, Aut
 Cohesion: 0.14
 Nodes (13): Authority, Boundaries, Collaboration, Context Rules, Debugging, Expected output, How to Handle Handoffs, Implementation Protocol (+5 more)
 
-### Community 67 - "tech-writer.md"
-Cohesion: 0.14
-Nodes (13): Approach, Authority, Boundaries, Collaboration, Context rules, Documentation protocol, Expected output, Installation and operational guides (+5 more)
-
-### Community 68 - "prepareSecurity"
-Cohesion: 0.31
-Nodes (14): prepareSecurity(), readProjectLocalSandbox(), uninstallProject(), checkOtherHarnessConfigs(), readClaudeSources(), securityDiagnosis(), readWindowsRoots(), windowsMountRoots() (+6 more)
-
-### Community 69 - "install-report.js"
-Cohesion: 0.25
-Nodes (11): HARNESS, harnessOfDir(), norm(), ORDER, plural(), renderInstallReport(), renderRemainingItems(), shortPath() (+3 more)
-
-### Community 70 - "canonkit-opencode.js"
-Cohesion: 0.23
-Nodes (11): core, inputOf(), isObj(), normalizeOpencode(), onExecuteBefore(), onShellCreate(), OPENCODE_GATE_MODES, opencodeDecision() (+3 more)
-
-### Community 71 - "check-enforced.mjs"
-Cohesion: 0.14
-Nodes (9): adapters, BLOCKS, { GATE_KINDS, RECORD_KINDS }, known, listed, out, REPO, requireCjs (+1 more)
+### Community 72 - "dashboard.test.js"
+Cohesion: 0.07
+Nodes (10): { contextContributors, retainedTotals, allowedRequest, localHost, server }, HOOK, { normalizeEvent, executionSnapshot }, { RECENT_ACTIVITY_WINDOW_MS }, SERVER, HERE, REPO, fake() (+2 more)
 
 ### Community 72 - "architect.md"
 Cohesion: 0.15
@@ -566,11 +583,47 @@ Nodes (9): node, eslint, chainTo(), isFile(), linter, loadTimeSpecifiers(), pars
 Cohesion: 0.15
 Nodes (12): orchestrator-compatibility Specification, Purpose, Requirement: Coverage under orchestrators is explicit, Requirement: No dependency on an orchestrator, Requirement: Orchestrator guide, Requirement: Profile prompts point to CanonKit, Requirements, Scenario: Gate under OpenBot full access (+4 more)
 
-### Community 82 - "devDependencies"
+### Community 82 - "validate.mjs"
 Cohesion: 0.15
-Nodes (13): devDependencies, eslint, prettier, react, react-dom, @types/node, @types/prompts, @types/react (+5 more)
+Nodes (34): checkBashScript(), filesIn(), findBash(), findPython(), frontmatterField(), frontmatterLines(), gitResult(), main() (+26 more)
 
-### Community 83 - "software_factore.md"
+### Community 83 - "num"
+Cohesion: 0.32
+Nodes (8): awaitHandback(), contextBands(), contextReminder(), currentContextTokens(), num(), scanTranscript(), transcriptUsage(), usageTotals()
+
+### Community 84 - "ml-engineer.md"
+Cohesion: 0.18
+Nodes (10): Authority, Boundaries, Collaboration, Context rules, Expected output, Mission, Modeling protocol, Non-negotiable principle (+2 more)
+
+### Community 85 - "Q: quais desses ajustes ainda fazem sentido?"
+Cohesion: 0.40
+Nodes (4): Answer, Outcome, Q: quais desses ajustes ainda fazem sentido?, Source Nodes
+
+### Community 86 - "Q: agora falta o passo 9 do handoff!"
+Cohesion: 0.40
+Nodes (4): Answer, Outcome, Q: agora falta o passo 9 do handoff!, Source Nodes
+
+### Community 87 - "Requirements"
+Cohesion: 0.12
+Nodes (16): Purpose, Requirement: A pack owns one skill copy per fixed project target, Requirement: An unowned destination at any target is a collision, Requirement: Downgrade guidance names every pack the newer CLI wrote, Requirement: Re-adding a legacy pack completes it without altering existing copies, Requirement: Receipts from the two-target CLI are read without migration, Requirement: Unknown receipt entries are still rejected, Requirements (+8 more)
+
+### Community 88 - "hook-codex.test.js"
+Cohesion: 0.13
+Nodes (10): bash(), codexInput(), { evaluate, GATE_KINDS }, FIXTURES, FIXTURES_DIR, HOOKS_DIR, { normalizeCodex, parsePatch, codexOutput, CODEX_GATE_MODES }, patch() (+2 more)
+
+### Community 89 - "cli.js"
+Cohesion: 0.06
+Nodes (71): specialists(), summaries(), warnIgnoredCodexModel(), actionRowText(), allSecurityRows(), applyClaudeUserPlan(), applyInstall(), applySecurityAnswer() (+63 more)
+
+### Community 90 - "ref_node_path"
+Cohesion: 0.08
+Nodes (13): BIN, sources, REPO, SCRIPT, repo, dir, ./f.js, command() (+5 more)
+
+### Community 91 - "visual-designer.md"
+Cohesion: 0.20
+Nodes (9): Analysis protocol, Authority, Boundaries, Collaboration, Context rules, Expected output, Mission, Responsibilities (+1 more)
+
+### Community 92 - "security-reviewer.md"
 Cohesion: 0.15
 Nodes (12): 1. Missão, 34. Padrões adotados, 35. Uso real como sinal, 36. Evals com modelo real, 37. Testes determinísticos, 38. Critérios para adotar uma mudança, 6. Auditoria obrigatória do repositório atual, 7. Respeitar o roadmap (+4 more)
 
@@ -578,9 +631,9 @@ Nodes (12): 1. Missão, 34. Padrões adotados, 35. Uso real como sinal, 36. Eval
 Cohesion: 0.15
 Nodes (13): 2. Estado conhecido do CanonKit, 3. Princípios arquiteturais, 4. Separação de responsabilidades, 5. Restrições inegociáveis, Agent-on-Demand, Continuous Learning, Decisão técnica direta, Governance-First (+5 more)
 
-### Community 85 - "model-discovery.test.js"
+### Community 96 - "cli-renamed-upgrade.test.js"
 Cohesion: 0.23
-Nodes (9): applyClaudePolicy(), claudeOk(), CODEX, codexOk(), HELP, NOW, ok(), REPO (+1 more)
+Nodes (12): FORMER, formerName(), RENAMES, roleName(), entryAt(), isUnowned(), retireRenamed(), asThreeFour() (+4 more)
 
 ### Community 86 - "compilerOptions"
 Cohesion: 0.17
@@ -602,9 +655,13 @@ Nodes (12): 10. Matriz de capacidades do OpenBot, 11. Investigar a configuraçã
 Cohesion: 0.17
 Nodes (12): 14. Modelo operacional inicial, 15. Preservar os agentes atuais do CanonKit, 16. Workflow de desenvolvimento, 17. Contrato mínimo de handoff, 18. Estados operacionais, 19. Seleção de provedor e uso das assinaturas, 20. Piloto de integração, Engineer A — Codex (+4 more)
 
-### Community 91 - "PARTE IX — ROADMAP INCREMENTAL"
-Cohesion: 0.17
-Nodes (12): 42. P0 — Diagnóstico e integração segura, 43. P1 — MVP operacional, 44. P2 — Primeiras mudanças Skill-First, 45. P3 — Evolução incremental do CanonKit, 46. P4 — Integração opcional automatizada, 47. P5 — Fábrica multiprojeto, 48. P6 — Automação orientada por eventos, 49. P7 — Otimização de contexto e modelos (+4 more)
+### Community 104 - "safePath"
+Cohesion: 0.33
+Nodes (7): resolveInstallProjectTarget(), safeAgentPath(), uninstallProject(), trustedRunner(), readSmall(), repositoryRoot(), safePath()
+
+### Community 105 - "Requirements"
+Cohesion: 0.09
+Nodes (23): Requirement: Codex dispatches do not depend on the CLI, Requirement: Discovery is explicit and contained, Requirement: Doctor reports drift without failing, Requirement: Inspect effective choices, Requirement: Install applies resolved choices where verified, Requirement: Need levels are the recommended path, Requirement: No shipped cross-vendor equivalence, Requirement: Project configuration stays inside the project (+15 more)
 
 ### Community 92 - "devops.md"
 Cohesion: 0.18
@@ -692,21 +749,33 @@ Nodes (5): ADR 0004 — Só harnesses que rodam o time em qualidade plena, Alter
 
 ### Community 113 - "main"
 Cohesion: 0.25
-Nodes (8): allow(), claudeEnv(), claudeOutput(), evaluate(), main(), normalizeClaude(), run(), writeLog()
+Nodes (8): Requirement: Restrictive and reversible installation lifecycle, Scenario: Broken settings in a mixed-target installation, Scenario: Dry run, Scenario: Empty settings file, Scenario: Ordinary global removal, Scenario: Project-only reversal, Scenario: Reinstallation or environment change, Scenario: User edits settings after installation
 
-### Community 114 - "num"
-Cohesion: 0.32
-Nodes (8): awaitHandback(), contextBands(), contextReminder(), currentContextTokens(), num(), scanTranscript(), transcriptUsage(), usageTotals()
+### Community 127 - "check-enforced.mjs"
+Cohesion: 0.14
+Nodes (9): adapters, BLOCKS, { GATE_KINDS, RECORD_KINDS }, known, listed, out, REPO, requireCjs (+1 more)
 
-### Community 115 - "shellFileAccess"
-Cohesion: 0.32
-Nodes (8): commandIndex(), headTailFiles(), isDevicePath(), isNullSink(), psPaths(), redirectsOf(), sedAccess(), shellFileAccess()
+### Community 128 - "config.yaml"
+Cohesion: 0.50
+Nodes (3): githubCopilot, cloudAgent, schema
+
+### Community 129 - "canonkit-codex.js"
+Cohesion: 0.18
+Nodes (16): CODEX_GATE_MODES, codexEnv(), codexOutput(), core(), fs, isObj(), main(), normalizeCodex() (+8 more)
+
+### Community 130 - "canonkit-hook.test.js"
+Cohesion: 0.20
+Nodes (14): canonkit — OpenCode specifics, activity(), decide(), edit(), HOOK, hookEnv(), inProject(), launch() (+6 more)
 
 ### Community 116 - "Requirement: Restrictive and reversible installation lifecycle"
 Cohesion: 0.25
-Nodes (8): Requirement: Restrictive and reversible installation lifecycle, Scenario: Broken settings in a mixed-target installation, Scenario: Dry run, Scenario: Empty settings file, Scenario: Ordinary global removal, Scenario: Project-only reversal, Scenario: Reinstallation or environment change, Scenario: User edits settings after installation
+Nodes (7): Evidence and handoff, Interface design, M1 — Direction and concrete finish, M2 — States and promised outcomes, M3 — Design for actual content and operation, M4 — Purposeful and stable motion, Scope and authority
 
-### Community 117 - "Branch review"
+### Community 141 - "opencode-plugin.mjs"
+Cohesion: 0.83
+Nodes (3): require, setup(), warn()
+
+### Community 142 - "Branch review"
 Cohesion: 0.25
 Nodes (7): 1. Scope, 2. Content is data, 3. Request context, only when asked, 4. Review, 5. Report, 6. Limits, Branch review
 
@@ -766,43 +835,51 @@ Nodes (6): Establish the project, Implementation and diagnosis, Security when re
 Cohesion: 0.29
 Nodes (6): Establish the project, Go, Implementation and diagnosis, Security when relevant, Team boundary, Verify the changed boundary
 
-### Community 132 - "scopedSecurityManifest"
-Cohesion: 0.33
-Nodes (6): checkReceipts(), checkRenamed(), checkTracked(), userReceipt(), scopedSecurityManifest(), undoSecurity()
+### Community 193 - "InstallManifest"
+Cohesion: 0.06
+Nodes (50): scopedSecurityManifest(), absent(), atomic(), digest(), exclusivePrivate(), InstallManifest, read(), regularPath() (+42 more)
 
-### Community 133 - "execution-model.js"
-Cohesion: 0.47
-Nodes (4): EVENTS, executionSnapshot(), finite(), normalizeEvent()
+### Community 195 - "Requirement: Read model classifies recent session activity"
+Cohesion: 0.10
+Nodes (20): execution-observability Specification, Purpose, Requirement: Dispatch aggregation respects observed identity and time, Requirement: Gate observations separate kind from decision, Requirement: Read model classifies recent session activity, Requirement: Runtime observations preserve evidence boundaries, Requirements, Scenario: Agent type is not observed (+12 more)
 
-### Community 134 - "ADR 0005 — Contexto inflado se resolve com handoff manual"
-Cohesion: 0.33
-Nodes (6): ADR 0005 — Contexto inflado se resolve com handoff manual, Alternativas consideradas, Consequências aceitas, Contexto, Decisão, Quando reavaliar
+### Community 196 - "scripts"
+Cohesion: 0.10
+Nodes (20): scripts, dashboard:build, dashboard:typecheck, eval, eval:quality, format, format:check, lint (+12 more)
 
-### Community 135 - "Requirement: Strict sandbox configuration preserves explicit requirements"
-Cohesion: 0.33
-Nodes (6): Requirement: Strict sandbox configuration preserves explicit requirements, Scenario: Diagnostics for automatic approval, Scenario: Existing strict policy on native Windows, Scenario: Marker or dependency is insufficient, Scenario: Missing dependency or unknown effective override, Scenario: Sandbox-capable platform
+### Community 197 - "main"
+Cohesion: 0.22
+Nodes (9): allow(), claudeEnv(), claudeOutput(), evaluate(), main(), normalizeClaude(), run(), writeLog() (+1 more)
 
-### Community 136 - "Requirement: Person chooses from the discovered list"
-Cohesion: 0.33
-Nodes (6): Requirement: Person chooses from the discovered list, Scenario: Assign a level for Claude Code, Scenario: Choices are menus of what was discovered, Scenario: Nothing is written before confirmation, Scenario: Offered during the interactive install, Scenario: Setup shows current and recommended
+### Community 200 - "canonkit-opencode.js"
+Cohesion: 0.23
+Nodes (11): core, inputOf(), isObj(), normalizeOpencode(), onExecuteBefore(), onShellCreate(), OPENCODE_GATE_MODES, opencodeDecision() (+3 more)
 
-### Community 137 - "Context tune"
-Cohesion: 0.33
-Nodes (5): 1. Measure the baseline, 2. Separate signal from noise, 4. What not to do, 5. Measure again and report, Context tune
+### Community 207 - "doctor.js"
+Cohesion: 0.06
+Nodes (80): compileUserSettings(), prepareSecurity(), readProjectLocalSandbox(), absentFile(), checkChoicesCopy(), checkClaudeControls(), checkClaudeVersion(), checkContainment() (+72 more)
 
-### Community 138 - "PARTE VI — GOVERNANÇA E EXECUÇÃO MULTIAGENTE"
-Cohesion: 0.33
-Nodes (6): 29. Autoridade e independência, 30. Revisão após a última alteração, 31. Paralelismo e worktrees, 32. Loops, retries e bloqueios, 33. Autorização humana, PARTE VI — GOVERNANÇA E EXECUÇÃO MULTIAGENTE
+### Community 209 - "Kotlin"
+Cohesion: 0.29
+Nodes (6): Establish the project, Framework boundaries when present, Implementation and diagnosis, Kotlin, Team boundary, Verify the changed boundary
 
-### Community 139 - "C# / .NET"
-Cohesion: 0.33
-Nodes (5): C# / .NET, Establish the project, Implementation and diagnosis, Team boundary, Verify the changed boundary
+### Community 210 - "allowRead"
+Cohesion: 0.13
+Nodes (19): Requirement: Detected runtime read exceptions in user settings, Requirement: Recommended runtime reads stay narrow, Requirement: Telemetry read exception stays narrow, Scenario: Ambiguous user settings, Scenario: Broader entry already present, Scenario: Everything already covered, Scenario: Look-alike paths, Scenario: Missing item confirmed interactively (+11 more)
 
-### Community 140 - "Game art direction"
-Cohesion: 0.33
-Nodes (5): Authority and scope, Establish the direction and viewing context, Findings and evidence, Game art direction, Review the relevant surfaces
+### Community 212 - "Requirement: Weaker repository values require confirmation"
+Cohesion: 0.29
+Nodes (7): Requirement: Weaker repository values require confirmation, Scenario: Closed input or interrupt, Scenario: Enter accepts the recommended answer, Scenario: Nothing weaker, Scenario: Weaker value in local settings, Scenario: Weaker values in the repository settings, Scenario: Weaker values without a terminal
 
-### Community 141 - "Java"
+### Community 216 - "compilerOptions"
+Cohesion: 0.17
+Nodes (11): compilerOptions, jsx, lib, module, moduleResolution, noEmit, skipLibCheck, strict (+3 more)
+
+### Community 220 - "devDependencies"
+Cohesion: 0.15
+Nodes (13): devDependencies, eslint, prettier, react, react-dom, @types/node, @types/prompts, @types/react (+5 more)
+
+### Community 226 - "Java"
 Cohesion: 0.33
 Nodes (5): Establish the project, Implementation and diagnosis, Java, Team boundary, Verify the changed boundary
 
@@ -842,51 +919,19 @@ Nodes (5): Requirement: Network authorization remains outside repository control
 Cohesion: 0.40
 Nodes (5): Requirement: Reinstallation migrates attributable legacy Claude hooks, Scenario: Existing user upgrades to native defaults, Scenario: Explicit optional hooks and subsequent removal, Scenario: Mixed or ambiguous integrations, Scenario: Project declined
 
-### Community 151 - "Requirement: Repository data boundary and limited exceptions"
-Cohesion: 0.40
-Nodes (5): Requirement: Repository data boundary and limited exceptions, Scenario: Another project is opened later, Scenario: File-tool controls are version-dependent, Scenario: Shell reads need separate restrictions, Scenario: Windows drives and links
+### Community 286 - "Requirement: Unreadable choice files degrade to the agent file"
+Cohesion: 0.50
+Nodes (4): Requirement: Unreadable choice files degrade to the agent file, Scenario: Linked project file, Scenario: Newer file version, Scenario: Sandbox hides the user file
 
-### Community 152 - "Requirement: Security changes follow the install's recommended-setup answer"
-Cohesion: 0.40
-Nodes (5): Requirement: Security changes follow the install's recommended-setup answer, Scenario: Customize keeps the explicit review, Scenario: Keep current leaves absent strict keys unset, Scenario: Recommended accepted in a terminal, Scenario: --recommended without a terminal
-
-### Community 153 - "Requirement: The approved strict network setting has trusted global scope"
-Cohesion: 0.40
-Nodes (5): Requirement: The approved strict network setting has trusted global scope, Scenario: Existing strict network setting, Scenario: Other harnesses selected, Scenario: Strict network configuration without hook wiring, Scenario: Unsupported or unknown version
-
-### Community 154 - "Requirement: Codex recommended models follow the tier naming rule"
+### Community 290 - "Requirement: Codex recommended models follow the tier naming rule"
 Cohesion: 0.40
 Nodes (5): Requirement: Codex recommended models follow the tier naming rule, Scenario: Effort not reported, Scenario: Missing tier, Scenario: Mixed versions, Scenario: Numeric comparison
 
-### Community 155 - "Incidental findings and the project backlog"
-Cohesion: 0.40
-Nodes (5): Choose the destination, Incidental findings and the project backlog, Obtain authorization and write, Prepare entries, Preserve and continue
+### Community 293 - "Context tune"
+Cohesion: 0.29
+Nodes (6): 1. Measure the baseline, 2. Separate signal from noise, 3. Silence it where the setting stays saved, in this order, 4. What not to do, 5. Measure again and report, Context tune
 
-### Community 156 - "opencode-plugin.mjs"
-Cohesion: 0.83
-Nodes (3): require, setup(), warn()
-
-### Community 157 - "Requirement: Capability-based environment selection"
-Cohesion: 0.50
-Nodes (4): Requirement: Capability-based environment selection, Scenario: Container and WSL evidence overlap, Scenario: Marker or dependency is insufficient, Scenario: Native Windows remains usable
-
-### Community 158 - "Requirement: Telemetry read stays outside the recommended set"
-Cohesion: 0.50
-Nodes (4): Requirement: Telemetry read stays outside the recommended set, Scenario: Entry removed by hand, Scenario: No terminal, --yes or dry run, Scenario: Recommended setup accepted
-
-### Community 159 - "Requirement: Codex discovery reports models and their own efforts"
-Cohesion: 0.50
-Nodes (4): Requirement: Codex discovery reports models and their own efforts, Scenario: Catalog is available without login, Scenario: Codex reports a catalog, Scenario: Debug output changes or refresh fails
-
-### Community 160 - "Requirement: Codex generated agents apply resolved choices"
-Cohesion: 0.50
-Nodes (4): Requirement: Codex generated agents apply resolved choices, Scenario: Choice is cleared, Scenario: Effective pair becomes incompatible, Scenario: User choice is installed
-
-### Community 161 - "Requirement: Codex setup ties effort to the chosen model"
-Cohesion: 0.50
-Nodes (4): Requirement: Codex setup ties effort to the chosen model, Scenario: Existing effort conflicts with a new model, Scenario: Model has fewer effort levels, Scenario: Setup is cancelled
-
-### Community 162 - "Requirement: Recommended per-harness model setup"
+### Community 297 - "Requirement: Recommended per-harness model setup"
 Cohesion: 0.50
 Nodes (4): Requirement: Recommended per-harness model setup, Scenario: Existing choices, Scenario: Recommended Claude levels, Scenario: Recommended value not discovered
 
@@ -911,24 +956,30 @@ Cohesion: 0.67
 Nodes (3): repository, type, url
 
 ## Knowledge Gaps
-- **1239 isolated node(s):** `READ_TOOLS`, `AUTHORITIES`, `NEEDS`, `MARKERS`, `DEFAULT_TARGETS` (+1234 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1430 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **27 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **1301 isolated node(s):** `READ_TOOLS`, `AUTHORITIES`, `NEEDS`, `MARKERS`, `DEFAULT_TARGETS` (+1296 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1495 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **26 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+
+## Work-memory lessons
+
+**Known dead ends** — questions that led nowhere; don't re-derive.
+- "quais desses ajustes ainda fazem sentido?" -> `scanTranscript()`, `transcriptUsage()`
+- "agora falta o passo 9 do handoff!" -> `Hooks`, `HOOK`
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `doctor()` connect `doctor` to `hook-wiring.js`, `scopedSecurityManifest`, `cli.js`, `models-command.js`, `cli-tools.test.js`, `doctor.js`, `agents.js`, `Requirements`, `Requirements`, `addSpecialists`, `Requirement: User choices have a copy the file tools can read`, `ref_node_os`, `sandbox-files.js`, `context`, `allowRead`, `canonkit`, `managed-files.js`, `prepareSecurity`, `ADR 0006 — Modelo e effort escolhidos pela pessoa, a partir do que o harness informa`, `main`, `.github/skills/openspec-explore/SKILL.md`, `.opencode/skills/openspec-explore/SKILL.md`, `renderDoctorReport`, `opsx-explore.prompt.md`, `Quickstart`, `Decisões de implementação`?**
-  _High betweenness centrality (0.195) - this node is a cross-community bridge._
-- **Are the 45 inferred relationships involving `doctor()` (e.g. with `copilotAgent()` and `opencodeAgent()`) actually correct?**
-  _`doctor()` has 45 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `doctor()` connect `doctor` to `tools.js`, `context`, `hook-wiring.js`, `agents.js`, `install-catalog.js`, `models-command.js`, `renderDoctorReport`, `checkHarnessReferences`, `canonkit`, `Requirements`, `ADR 0006 — Modelo e effort escolhidos pela pessoa, a partir do que o harness informa`, `managed-files.js`, `installDistribution`, `doctor.js`, `allowRead`, `cli.js`, `ADR 0001 — `canonkit tool`: um namespace próprio, que só integra`, `Requirements`, `.github/skills/openspec-explore/SKILL.md`, `.opencode/skills/openspec-explore/SKILL.md`, `opsx-explore.prompt.md`, `Quickstart`?**
+  _High betweenness centrality (0.185) - this node is a cross-community bridge._
+- **Are the 43 inferred relationships involving `doctor()` (e.g. with `copilotAgent()` and `opencodeAgent()`) actually correct?**
+  _`doctor()` has 43 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `READ_TOOLS`, `AUTHORITIES`, `NEEDS` to the rest of the system?**
-  _1239 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `hook-wiring.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.05317703024125042 - nodes in this community are weakly interconnected._
-- **Why does `prompts` connect `cli.js` to `cli-install.test.js`, `models-command.js`, `package.json`, `tools.js`?**
-  _High betweenness centrality (0.094) - this node is a cross-community bridge._
-- **Should `eval-quality.mjs` be split into smaller, more focused modules?**
-  _Cohesion score 0.06915113871635611 - nodes in this community are weakly interconnected._
-- **Why does `Quickstart` connect `Quickstart` to `canonkit`?**
-  _High betweenness centrality (0.074) - this node is a cross-community bridge._
+  _1301 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `model-discovery.js` be split into smaller, more focused modules?**
+  _Cohesion score 0.09803921568627451 - nodes in this community are weakly interconnected._
+- **Why does `Quickstart` connect `Quickstart` to `canonkit`, `main`?**
+  _High betweenness centrality (0.076) - this node is a cross-community bridge._
+- **Should `package.json` be split into smaller, more focused modules?**
+  _Cohesion score 0.06666666666666667 - nodes in this community are weakly interconnected._
+- **Why does `prompts` connect `cli.js` to `package.json`, `tools.js`, `cli-install.test.js`, `models-command.js`?**
+  _High betweenness centrality (0.071) - this node is a cross-community bridge._

@@ -11,4 +11,6 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Review, then sync and archive (not done in this change's implementation).
+- [x] 3.1 Review, then sync and archive (not done in this change's implementation).
+- Review: security-reviewer · 7711fb1 · approve, wording finding fixed afterwards · 2026-12-23
+- Review: qa-reviewer · working tree against 7711fb1 · approve · 2026-12-23

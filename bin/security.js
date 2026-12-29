@@ -1237,9 +1237,10 @@ export function trustedOwnedAllowRead(items, { home = os.homedir(), env = proces
 const BASH_RULE = /^Bash(?:\(.*\))?$/s;
 
 /**
- * Bash allow rules that no longer decide anything: with the strict sandbox and auto-approval, a
- * sandboxed command does not prompt. A command in sandbox.excludedCommands runs outside the sandbox,
- * where the same rules still apply, so that case is said and no rule is matched against it here
+ * Bash allow rules that mostly no longer decide anything: with the strict sandbox and auto-approval,
+ * most sandboxed commands do not prompt in Manual or acceptEdits mode. Auto mode, plan mode and the
+ * commands auto-allow still asks about can use a saved rule. A command in sandbox.excludedCommands
+ * runs outside the sandbox, where the rules still apply, so that case is said and no rule is matched against it here
  * (matching is Claude Code's). Report only: personal permissions are never edited.
  *
  * @param {SettingsSource[]} sources
@@ -1263,7 +1264,7 @@ function redundantBashApprovals(sources, sandbox, environment) {
   return sources.flatMap(({ label, data }) => {
     const count = (data?.permissions?.allow ?? []).filter((rule) => BASH_RULE.test(rule)).length;
     if (!count) return [];
-    const detail = `${label}: ${count} Bash allow rule${count === 1 ? "" : "s"}; sandboxed commands already run without a prompt, and these rules would still pre-approve commands if the sandbox were turned off.${caveat} No values displayed; doctor did not edit settings`;
+    const detail = `${label}: ${count} Bash allow rule${count === 1 ? "" : "s"}; they add no approval to most sandboxed commands in Manual or acceptEdits mode, but auto mode, plan mode and commands auto-allow still asks about can still use them, and they would still pre-approve commands if the sandbox were turned off.${caveat} No values displayed; doctor did not edit settings`;
     return [{ status: "WARN", control: "redundant-approvals", coverage: "partial", detail }];
   });
 }

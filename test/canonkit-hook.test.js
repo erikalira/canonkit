@@ -2133,6 +2133,47 @@ describe("dispatch metrics", () => {
       assert.ok(!JSON.stringify(await logged(S)).includes(REPORT));
     });
 
+    // A continued or resumed agent keeps one transcript: the earlier round's
+    // handback stays in it, followed by its tool result and the new prompt.
+    const user = (content) => JSON.stringify({ type: "user", message: { role: "user", content } });
+    const toolResult = user([{ type: "tool_result", tool_use_id: "toolu_h", content: "ok" }]);
+    const nextHandback = call("msg_4", 7, [{ type: "tool_use", name: "SubagentHandback", input: { message: "second round" } }]);
+    const rounds = [first, handback, toolResult, user("one more thing"), call("msg_3", 5, [{ type: "text", text: "y" }])];
+
+    test("an earlier round's handback does not stand in for this round's", async () => {
+      const S = "METRICS-STALE";
+      const { stop } = await launch(S, "ast1", rounds);
+      runHook({ ...stop, last_assistant_message: "Done." }, { CANONKIT_HANDBACK_WAIT_MS: "0" });
+      const end = await endOf(S);
+      assert.equal(end.complete, false);
+      assert.equal(end.report_chars, "Done.".length, "not the earlier round's report");
+      assert.equal(end.tokens.api_calls, 3, "totals stay cumulative");
+    });
+
+    test("a late handback of a resumed agent is waited for", async () => {
+      const S = "METRICS-RESUMED";
+      const { file, stop } = await launch(S, "ars1", rounds);
+      const child = spawn(process.execPath, [HOOK], { env: hookEnv({ CANONKIT_HANDBACK_WAIT_MS: "1500" }), cwd: HOME });
+      const exited = new Promise((resolve) => child.on("close", resolve));
+      child.stdin.end(JSON.stringify(stop));
+      await new Promise((r) => setTimeout(r, 350));
+      await appendFile(file, nextHandback + "\n");
+      await exited;
+      const end = await endOf(S);
+      assert.equal(end.complete, true);
+      assert.equal(end.report_chars, "second round".length);
+      assert.equal(end.tokens.api_calls, 4);
+    });
+
+    test("a tool result and a closing line after the handback keep it current", async () => {
+      const S = "METRICS-CLOSING";
+      const { stop } = await launch(S, "acl1", [first, handback, toolResult, call("msg_3", 5, [{ type: "text", text: "Done." }])]);
+      runHook(stop, { CANONKIT_HANDBACK_WAIT_MS: "0" });
+      const end = await endOf(S);
+      assert.equal(end.complete, true);
+      assert.equal(end.report_chars, REPORT.length);
+    });
+
     test("brief_chars and message_chars are lengths, null when absent, never text", async () => {
       const S = "METRICS-SIZES";
       const MSG = "RESUME-TEXT-MUST-NOT-BE-LOGGED";

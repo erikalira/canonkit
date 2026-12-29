@@ -147,6 +147,25 @@ const safeType = (v) => (typeof v === "string" && /^[\w.:-]{1,128}$/.test(v) ? v
 // target): kept short, so one long string cannot bloat the log the Stop gate reads.
 const cap = (v) => (typeof v === "string" ? v.slice(0, 200) : "");
 
+// A resumed or continued agent keeps one transcript. A user entry that is not a
+// tool result is a new prompt, so an earlier handback is not this round's.
+function isNewPrompt(e) {
+  if (!e || e.type !== "user" || !e.message) return false;
+  const c = e.message.content;
+  return !(Array.isArray(c) && c.some((b) => b && b.type === "tool_result"));
+}
+
+// Length of the last SubagentHandback report in an assistant message, else null.
+function handbackLength(m) {
+  let length = null;
+  for (const b of Array.isArray(m.content) ? m.content : []) {
+    if (b && b.type === "tool_use" && b.name === "SubagentHandback" && b.input && typeof b.input.message === "string") {
+      length = b.input.message.length;
+    }
+  }
+  return length;
+}
+
 function scanTranscript(file) {
   let text;
   try {
@@ -157,13 +176,15 @@ function scanTranscript(file) {
   const calls = new Map(); // keyed by message id: a call split over entries counts once
   let handback = null;
   for (const line of text.split("\n")) {
-    if (!line.includes('"assistant"')) continue; // skip parsing the bulk of the file
+    // Skip parsing the bulk of the file: user lines only matter after a handback.
+    if (!line.includes('"assistant"') && !(handback != null && line.includes('"user"'))) continue;
     let e;
     try {
       e = JSON.parse(line);
     } catch (_) {
       continue;
     }
+    if (isNewPrompt(e)) handback = null;
     const m = e && e.type === "assistant" && e.message;
     if (!m) continue;
     if (m.usage && typeof m.usage === "object") {
@@ -172,11 +193,7 @@ function scanTranscript(file) {
       const output = Math.max(num(prev && prev.output_tokens), num(m.usage.output_tokens));
       calls.set(key, { ...m.usage, output_tokens: output });
     }
-    for (const b of Array.isArray(m.content) ? m.content : []) {
-      if (b && b.type === "tool_use" && b.name === "SubagentHandback" && b.input && typeof b.input.message === "string") {
-        handback = b.input.message.length;
-      }
-    }
+    handback = handbackLength(m) ?? handback;
   }
   return { tokens: usageTotals(calls), handback };
 }
