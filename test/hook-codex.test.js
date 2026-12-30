@@ -164,6 +164,11 @@ describe("codex adapter: stdout and exit code", () => {
     silent(spawnAdapter(bash("echo x > notes.md")));
   });
 
+  // Codex cannot ask, so the gh gate is text there (openspec gate-gh-mutations).
+  test("Bash: a gh merge prints nothing", () => {
+    silent(spawnAdapter(bash("gh pr merge 60")));
+  });
+
   test("Bash: an ordinary command prints nothing", () => {
     silent(spawnAdapter(bash("ls -la")));
   });

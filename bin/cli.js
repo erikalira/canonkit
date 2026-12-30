@@ -1987,6 +1987,7 @@ Usage:
            [--wire-hooks]             also wire hooks for selected runtimes that support them
            [--verbose]                print every step instead of the short summary
   canonkit doctor [--verbose]         check the install; exits 1 on any FAIL (--verbose: every row in full)
+           [--github]                  also read origin's default branch protection with gh (network)
   canonkit uninstall [--claude] [--codex] [--opencode] [--copilot]
                                       remove tracked user-level entries (default: all recorded runtimes)
   canonkit reference [--claude] [--codex] [--opencode] [--copilot]
@@ -2140,6 +2141,7 @@ const KNOWN_FLAGS = [
   "--recommended",
   "--json",
   "--verbose",
+  "--github",
   "--claude",
   "--codex",
   "--opencode",
@@ -2242,6 +2244,7 @@ const FLAG_SCOPES = [
     "--verbose is only valid for: canonkit install, canonkit doctor",
   ],
   [({ command, flags }) => flags.includes("--wire-hooks") && command !== "install", "--wire-hooks is only valid for: canonkit install"],
+  [({ command, flags }) => flags.includes("--github") && command !== "doctor", "--github is only valid for: canonkit doctor"],
   [
     ({ command, flags }) => pickedTargets(flags).length > 0 && !["install", "reference", "uninstall", "models"].includes(command),
     "--claude, --codex, --opencode and --copilot are only valid for: canonkit install, canonkit reference, canonkit uninstall, canonkit models",
@@ -2617,7 +2620,7 @@ async function main(
     case "uninstall":
       return runUninstall(ctx, args);
     case "doctor":
-      return doctor({ verbose: flags.includes("--verbose") });
+      return doctor({ verbose: flags.includes("--verbose"), github: flags.includes("--github") });
     case "reference":
       return runReference(ctx, args);
     case "add":

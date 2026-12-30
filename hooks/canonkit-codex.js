@@ -41,6 +41,7 @@ const CODEX_GATE_MODES = Object.freeze({
   "secret-ask": "text",
   "perf-budget": "text",
   "high-risk-surface": "text",
+  gh: "text",
   "definition-of-done": "off",
   "context-size": "off",
   "dispatch-log": "off",

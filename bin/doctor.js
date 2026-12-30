@@ -58,6 +58,7 @@ import { readChoices, userConfigPath, inspectChoicesCopy } from "./model-config.
 import { modelDiagnosis } from "./models-command.js";
 import { renderDoctorReport } from "./doctor-report.js";
 import { sandboxPlaceholderDiagnosis, gitConfigLockDiagnosis } from "./sandbox-files.js";
+import { branchProtectionRow } from "./branch-protection.js";
 import { formerAgents, installedFor } from "./upgrade.js";
 import { diagnoseRoster, readManagedInstructionFiles } from "./roster-check.js";
 
@@ -702,7 +703,7 @@ function printReport(report, verbose) {
  * runs no code from ~/.claude — the config is resolved with this package's own
  * hook module, and the installed hook is only syntax-checked.
  */
-async function doctor({ verbose = false } = {}) {
+async function doctor({ verbose = false, github = false } = {}) {
   const env = await doctorEnvironment();
   // The order of these calls is the order of the rows.
   await checkClaudeAgents(env);
@@ -727,6 +728,8 @@ async function doctor({ verbose = false } = {}) {
   report.push(...(await securityDiagnosis()));
   report.push(...(await sandboxPlaceholderDiagnosis()));
   report.push(...(await gitConfigLockDiagnosis()));
+  // Only on --github: it runs gh and uses the network.
+  if (github) report.push({ check: "branch protection", scope: "project", ...(await branchProtectionRow()) });
   return printReport(report, verbose);
 }
 

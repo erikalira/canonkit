@@ -38,6 +38,43 @@ describe("doctor", () => {
     return s;
   };
 
+  // A fake `gh`, first on a PATH set here: the real one is never started and
+  // nothing uses the network. A shell script, so POSIX only.
+  test("--github is opt-in: without it gh is never started", { skip: process.platform === "win32" }, async () => {
+    const { root, home, project } = await scratch("doctor-github");
+    const bin = path.join(root, "bin");
+    const calls = path.join(root, "gh-calls");
+    await mkdir(bin, { recursive: true });
+    await writeFile(
+      path.join(bin, "gh"),
+      `#!/bin/sh
+echo "$*" >> '${calls}'
+case "$6" in
+  repos/o/r) echo '{"default_branch":"main","permissions":{"admin":true}}' ;;
+  */rules/*) echo '[]' ;;
+  *) echo '{"protected":false}' ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    const env = { PATH: `${bin}${path.delimiter}/usr/bin${path.delimiter}/bin` };
+    assert.equal(spawnSync("git", ["init", "-q", project]).status, 0);
+    assert.equal(spawnSync("git", ["-C", project, "remote", "add", "origin", "https://github.com/o/r.git"]).status, 0);
+
+    const offline = runIn(["doctor"], { home, cwd: project, env });
+    assert.doesNotMatch(offline.out, /branch protection/);
+    assert.equal(existsSync(calls), false, "doctor without --github started gh");
+
+    const asked = runIn(["doctor", "--github"], { home, cwd: project, env });
+    assert.match(line(asked.out, /branch protection/), /^WARN .*o\/r main: missing: pull request required, force pushes blocked, deletion blocked/);
+    assert.equal(asked.status, offline.status, "the row must not change the exit code");
+    for (const call of (await read(calls)).trim().split("\n")) assert.match(call, /^api --method GET --hostname github\.com repos\/o\/r/);
+
+    const misused = runIn(["install", "--github"], { home, cwd: project, env });
+    assert.notEqual(misused.status, 0);
+    assert.match(misused.out, /--github is only valid for: canonkit doctor/);
+  });
+
   test("a full install wired by --wire-hooks passes every check, one line each", async () => {
     const { home, project } = await ready("doctor-ok");
     const { out, status } = doctor({ home, cwd: project });

@@ -44,6 +44,7 @@ your user settings is inferred to be missing.
 | `secret-block` | enforced | absent (inferred) | Same (S, F) |
 | `shell-file-access`: deny file reads and writes through the shell | enforced | absent (inferred) | Same (S, F). A tripwire, not a sandbox (H) |
 | `git`: confirm commit and push | advisory | absent (inferred) | A hook `ask` under bypass is not documented (S, M) |
+| `gh`: confirm commands that change GitHub state | advisory | absent (inferred) | Same (S, M). Not a security boundary (H) |
 | `secret-ask` | advisory | absent (inferred) | Same (S, M) |
 | `high-risk-surface`: edits and shell writes | advisory | absent (inferred) | Same (S, M) |
 | `perf-budget`: edits, and only performance-reviewer loosens a budget | advisory | absent (inferred) | Same (S, M) |
@@ -65,6 +66,7 @@ changed hook until you trust it in `/hooks` (H).
 | `secret-block` | advisory | Same (H, R, P) |
 | `shell-file-access` | absent | Not offered in Codex (H) |
 | `git`: confirm commit and push | advisory | The Codex adapter cannot ask (H); `approvalPolicy: never` (R) |
+| `gh`: confirm commands that change GitHub state | advisory | By judgment in Codex (H). Not a security boundary |
 | `secret-ask` | advisory | By judgment in Codex (H) |
 | `high-risk-surface` | advisory | By judgment in Codex (H) |
 | `perf-budget`: including only performance-reviewer loosens a budget | advisory | By judgment in Codex (H) |
@@ -75,6 +77,10 @@ changed hook until you trust it in `/hooks` (H).
 | Sandbox and permission restrictions | absent | CanonKit writes none for Codex (H), and agents run with `danger-full-access` (R) |
 
 ## Neither runtime
+
+GitHub Copilot has no canonkit hook, so no gate applies there, the `gh` one
+included. The `gh` gate is a command-pattern tripwire, **not a security
+boundary**, in every harness ([what it does not see](hooks.md#gh-commands-that-change-github)).
 
 OpenBot does not lock files and its tasks share the workspace (A). Worktree
 isolation is an instruction, so it is advisory.

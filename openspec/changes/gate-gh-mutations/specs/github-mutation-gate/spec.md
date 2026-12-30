@@ -56,7 +56,7 @@ For the GraphQL endpoint the hook SHALL allow only a call whose inline query is 
 - **THEN** the decision is `ask`
 
 #### Scenario: Unreadable query
-- **WHEN** the query comes from `-F query=@q.graphql`, `-f query="$Q"` or `-f query="$(cat q)"`, is missing, holds a backslash or an undeclared `$name`, or any `--input` is present
+- **WHEN** the query comes from `-F query=@q.graphql`, `-f query="$Q"` or `-f query="$(cat q)"`, is missing, holds a backslash or an undeclared `$name`, any `--input` is present, or the endpoint has a `?` query string
 - **THEN** the decision is `ask`
 
 #### Scenario: Several query fields

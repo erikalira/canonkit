@@ -38,8 +38,9 @@ write_report() {
         | "\(line): \(.reason // "") (\(.attempts) tentativas)"),
       section("Decisões que dependem de você";
         select(.status == "blocked" or (.hold == true) or (.reason == "aguardando aprovação")
-          or ((.reason // "") | contains("sua decisão")) or ((.awaiting_external // []) | length) > 0)
-        | if .reason == "aguardando aprovação" then "\(line): run.sh --approve \(.project) \(.id)"
+          or ((.reason // "") | test("sua decisão|à mão")) or ((.awaiting_external // []) | length) > 0)
+        | if .status == "pr_open" and ((.reason // "") | contains("à mão")) then "\(line) \(.pr_url // ""): \(.reason)"
+          elif .reason == "aguardando aprovação" then "\(line): run.sh --approve \(.project) \(.id)"
           elif .closed == true then "\(line): PR fechado; apague o item ou o estado se quiser refazer"
           elif ((.reason // "") | contains("sua decisão")) then "\(line) \(.pr_url // ""): \(.reason)"
           elif .status == "blocked" then "\(line): revisar; run.sh --retry \(.project) \(.id)"
@@ -69,7 +70,7 @@ doctor() {
   bad() { printf 'ERRO  %s\n' "$*"; blockers=$((blockers + 1)); }
 
   if ((BASH_VERSINFO[0] >= 5)); then ok "bash $BASH_VERSION"; else bad "bash >= 5 necessário"; fi
-  for t in git jq gh claude node bwrap socat flock timeout setsid sha1sum sha256sum; do
+  for t in git jq python3 claude node bwrap socat flock timeout setsid sha1sum sha256sum; do
     if command -v "$t" >/dev/null; then
       ok "$t: $(command -v "$t")"
     else
@@ -86,7 +87,14 @@ doctor() {
     done
     claude_version_ok || bad "claude anterior a $CLAUDE_MIN_VERSION: não bloqueia acesso fora da worktree"
   fi
-  if command -v gh >/dev/null && timeout 30 gh auth status >/dev/null 2>&1; then ok "gh autenticado"; else bad "gh sem autenticação"; fi
+  local ping
+  if ping=$(broker_json ping) && [[ $(jq -r '.protocol // empty' <<<"$ping") != "$BROKER_PROTOCOL" ]]; then
+    bad "o broker instalado fala outra versão do protocolo: rode o setup.sh de novo"
+  elif [[ -n $ping ]]; then
+    ok "broker de credenciais responde (dry-run global: $(jq -r .dry_run <<<"$ping"))"
+  else
+    bad "broker de credenciais indisponível (systemctl status factory-broker.socket; você está no grupo factory-client?)"
+  fi
   if bwrap_usable; then ok "bwrap funciona"; else bad "bwrap não funciona (user namespaces/AppArmor)"; fi
   if git config --global user.name >/dev/null && git config --global user.email >/dev/null; then
     ok "identidade git configurada"
@@ -111,10 +119,14 @@ doctor() {
       else
         bad "$p: clone corrompido em $(clone_dir "$p")"
       fi
-      if command -v git >/dev/null && default_branch "$p" >/dev/null; then
-        ok "$p: remoto acessível"
+      if default_branch "$p" >/dev/null; then
+        if [[ $(jq -r --arg r "$(repo_slug "$p")" '.repos[$r].write' <<<"$ping") == true ]]; then
+          ok "$p: remoto acessível, escrita habilitada"
+        else
+          warn "$p: remoto acessível, escrita desligada (dry-run na política do broker)"
+        fi
       else
-        warn "$p: remoto $(repo_slug "$p") inacessível"
+        warn "$p: remoto $(repo_slug "$p") inacessível pelo broker (fora da lista ou App sem acesso)"
       fi
     done < <(projects_all)
   else

@@ -84,7 +84,7 @@
         "test/e2e/cli-wsl-resolvers.test.js", "test/e2e/git-ignore-sandbox-files.test.js",
         "test/e2e/security-cli.test.js", "test/e2e/stack-packs.test.js", "test/e2e/uninstall.test.js",
         "scripts/install*", "scripts/add-specialist.sh", "scripts/check-enforced.mjs", "scripts/check-roster.mjs",
-        "scripts/validate*"
+        "scripts/validate*", "prototipo-fabrica/**"
       ],
       "review_paths": ["bin/**", "scripts/**", "SECURITY.md"],
       "external_validations": [],

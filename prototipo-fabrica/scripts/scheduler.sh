@@ -20,16 +20,15 @@ task_files() { # PROJ
 
 # Fim do log do primeiro check reprovado que seja do GitHub Actions, já redigido.
 ci_log_tail() { # PROJ VIEW_JSON
-  local run
-  run=$(jq -r '[.statusCheckRollup // [] | .[]
+  local job
+  job=$(jq -r '[.statusCheckRollup // [] | .[]
     | select((.conclusion // .state // "") | IN("FAILURE","TIMED_OUT","ERROR","STARTUP_FAILURE"))
-    | (.detailsUrl // "") | capture("/actions/runs/(?<run>[0-9]+)") | .run][0] // empty' <<<"$2")
-  [[ -n $run ]] || return 0
-  timeout 60 gh run view "$run" --repo "$(repo_slug "$1")" --log-failed 2>/dev/null 8>&- 9>&- |
-    redact | tail -c 4000
+    | (.detailsUrl // "") | capture("/actions/runs/[0-9]+/job/(?<job>[0-9]+)") | .job][0] // empty' <<<"$2")
+  [[ -n $job ]] || return 0
+  broker job-log "$(repo_slug "$1")" "$job" 2>/dev/null | redact | tail -c 4000
 }
 
-# PR aberto -> concluído, encerrado ou rework. Falha do gh mantém o estado.
+# PR aberto -> concluído, encerrado ou rework. Falha na consulta mantém o estado.
 reconcile_project() {
   local p=$1 f view state status owner failing review request head reason feedback id max seen newest log_tail
   owner=$(repo_slug "$p")
@@ -47,13 +46,18 @@ reconcile_project() {
       OPEN) [[ $status == pr_open ]] || continue ;;
       *) continue ;;
     esac
+    # PR que a App não pode alterar (ex.: aberto antes, com o login do dono): só merge/fechamento
+    if [[ $(jq -r .ours <<<"$view") == false ]]; then
+      tset '.reason = "PR que a App não pode alterar: concluir à mão"'
+      continue
+    fi
     [[ $(jq -r '.headRefName // empty' <<<"$view") == "$(task_branch "$id")" ]] || continue
     head=$(jq -r '.headRefOid // empty' <<<"$view")
     failing=$(jq -r '[.statusCheckRollup // [] | .[]
       | select((.conclusion // .state // "") | IN("FAILURE","TIMED_OUT","ERROR","STARTUP_FAILURE"))
       | .name // .context // "check"] | join(", ")' <<<"$view")
     # só o dono do repositório é fonte de retorno, e cada pedido vale uma vez (feedback_seen).
-    # O autor do PR não pode pedir mudanças a si mesmo, então "/factory rework" também vale.
+    # O PR é da App: vale "pedir mudanças" do dono ou um comentário com "/factory rework".
     seen=$(json_get "$f" .feedback_seen)
     # todos os pedidos novos entram; uma aprovação posterior descarta os reviews anteriores a ela
     review=$(jq -c --arg o "$owner" --arg seen "$seen" '[.reviews // [] | .[] | select(.author.login == $o and .state != "PENDING")]
@@ -270,7 +274,7 @@ plan_project() { # PROJ
 
     # duplicidade no remoto e nos PRs; qualquer falha de consulta para o projeto
     remote=$(remote_head "$p" "$(task_branch "$id")") || { PLAN_REASON="falha ao consultar branches"; return 1; }
-    prs=$(pr_by_head "$p" "$(task_branch "$id")") || { PLAN_REASON="falha ao consultar PRs (gh)"; return 1; }
+    prs=$(pr_by_head "$p" "$(task_branch "$id")") || { PLAN_REASON="falha ao consultar PRs"; return 1; }
     if [[ $(jq length <<<"$prs") != 0 ]]; then
       PLAN_SKIPS+=("$id: já existe PR #$(jq -r '.[0].number' <<<"$prs")")
       ((DRY_RUN)) || adopt_pr "$p" "$id" "$text" "$branch" "$prs"
@@ -283,7 +287,7 @@ plan_project() { # PROJ
     hit=""
     while IFS= read -r name; do
       [[ -n $name ]] || continue
-      [[ -n $open ]] || open=$(open_prs "$p") || { PLAN_REASON="falha ao consultar PRs (gh)"; return 1; }
+      [[ -n $open ]] || open=$(open_prs "$p") || { PLAN_REASON="falha ao consultar PRs"; return 1; }
       hit=$(jq -r --arg n "$name" '[.[] | select(.headRefName | contains($n))][0].number // empty' <<<"$open")
       [[ -z $hit ]] || break
     done < <(item_openspec_names "$text")
@@ -323,6 +327,8 @@ ordered_projects() { # [APENAS]
 scheduler_dry_run() {
   local p s
   DRY_RUN=1
+  require_tools python3
+  broker_require
   while IFS= read -r p <&5; do
     if plan_project "$p"; then
       printf 'RODARIA  %-13s %s  %s\n' "$p" "$PLAN_ID" "$PLAN_REASON"
@@ -344,7 +350,8 @@ on_scheduler_signal() {
 
 scheduler_round() { # [APENAS] [WORKERS]
   local only=$1 max=${2:-} p s pid running
-  require_tools gh claude bwrap
+  require_tools python3 claude bwrap
+  broker_require
   bwrap_usable || die "bwrap não funciona: nada será executado"
   claude_version_ok || die "claude anterior a $CLAUDE_MIN_VERSION: nada será executado"
   disk_ok || die "disco livre abaixo de $(min_free_gb) GiB: nada será executado"
@@ -426,7 +433,7 @@ reset_blocked_task() { # PROJ ID ARQUIVO
   fi
   rm -f "$STATE_DIR/tasks/$p/$id".{baseline,files}
   json_update "$f" '.resume_from = "agent" | .merge_head = null | .commit = null | .validated_tree = null
-    | .handled_conflict = null'
+    | .handled_conflict = null | .unpushed = null'
 }
 
 cmd_retry() { # PROJ ID
@@ -446,7 +453,8 @@ cmd_retry() { # PROJ ID
 cmd_link() { # PROJ ID PR
   local view branch tmp items i n text=""
   [[ $3 =~ ^[0-9]+$ ]] || die "PR deve ser um número"
-  require_tools gh
+  require_tools python3
+  broker_require
   with_project_lock "$1"
   view=$(pr_view "$1" "$3") || die "não foi possível ler o PR #$3"
   branch=$(default_branch "$1") || die "não foi possível consultar o remoto"

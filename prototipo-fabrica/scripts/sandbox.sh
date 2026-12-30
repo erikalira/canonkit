@@ -137,6 +137,9 @@ agent_settings() { # PROJ ID > JSON
       $e != "$STATE_DIR/agent-cache/$p" && $e != "$cache" ]] && secret+=("$e")
   done
   for e in /mnt/[a-z]; do [[ -d $e ]] && secret+=("$e"); done
+  # broker (só a fábrica fala com ele), Docker, agentes SSH/GPG e a ponte do WSL para o Windows
+  secret+=("$(dirname "${FACTORY_BROKER_SOCKET:-/run/factory-broker/broker.sock}")" /etc/factory-broker
+    /var/lib/factory-broker /var/run/docker.sock /run/docker.sock /run/user /run/WSL)
   # nunca negar um ancestral da própria worktree (fábrica instalada dentro de ~/dev, por exemplo)
   local -a kept=()
   for e in "${secret[@]}"; do [[ $wt == "$e"/* ]] || kept+=("$e"); done
@@ -158,7 +161,8 @@ agent_settings() { # PROJ ID > JSON
     {
       sandbox: {
         enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false,
-        filesystem: {denyRead: of("S"), denyWrite: of("R"), allowRead: of("a"), allowWrite: of("w")}
+        filesystem: {denyRead: of("S"), denyWrite: of("R"), allowRead: of("a"), allowWrite: of("w")},
+        network: {allowAllUnixSockets: false}
       },
       permissions: {
         blockReadsOutsideWorkingDirectories: true,
@@ -167,12 +171,13 @@ agent_settings() { # PROJ ID > JSON
         [of("s")[] | "Read(/\(.))", "Read(/\(.)/**)", "Edit(/\(.))", "Edit(/\(.)/**)"]
         + [of("r")[] | "Edit(/\(.))", "Edit(/\(.)/**)"]
         + ["Edit(/\($wt)/**/AGENTS.md)", "Edit(/\($wt)/**/CLAUDE.md)", "Edit(/\($wt)/BACKLOG.md)"]
-        + ["WebFetch", "WebSearch"]
+        + ["WebFetch", "WebSearch", "Read(//**/*.pem)", "Edit(//**/*.pem)"]
         + [ "git commit", "git push", "git merge", "git rebase", "git reset", "git config", "git remote",
             "git -C", "git -c", "git --git-dir", "gh", "npm publish", "pnpm publish", "yarn publish",
             "cargo publish", "uv publish", "twine", "docker", "podman", "kubectl", "helm", "terraform",
             "tofu", "gcloud", "aws", "az", "ssh", "scp", "rsync", "vercel", "npx vercel", "wrangler",
-            "npx wrangler", "supabase", "npx supabase", "flyctl", "npm run deploy", "npm run release"
+            "npx wrangler", "supabase", "npx supabase", "flyctl", "npm run deploy", "npm run release",
+            "sudo", "su", "pkexec", "wsl.exe"
             | "Bash(\(.))", "Bash(\(.) *)" ]
         + ["Bash(npm run deploy:*)", "Bash(npm run db:migrate:*)"]
       )}
@@ -202,7 +207,7 @@ run_agent() {
   # SCRUB: tira credenciais dos subprocessos e faz o Claude Code ignorar excludedCommands no Linux.
   # Caches próprios por tarefa: o agente não escreve em ~/.cargo nem em ~/.npm.
   local -a environment=(env -i "HOME=$HOME" "PATH=$PATH" "USER=${USER:-$(id -un)}" LANG=C.UTF-8 TERM=dumb
-    CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 "CARGO_HOME=$cache/cargo" "RUSTUP_HOME=$HOME/.rustup"
+    CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 GH_CONFIG_DIR=/nonexistent "CARGO_HOME=$cache/cargo" "RUSTUP_HOME=$HOME/.rustup"
     "npm_config_cache=$cache/npm" "UV_CACHE_DIR=$cache/uv")
   for v in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR; do
     [[ -n ${!v:-} ]] && environment+=("$v=${!v}")

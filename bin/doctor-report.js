@@ -5,7 +5,7 @@
 
 const WIDTH = 100;
 
-/** @typedef {{status: string, check: string, detail: string, more?: string[], scope?: string}} DoctorRow */
+/** @typedef {{status: string, check: string, detail: string, more?: string[], scope?: string, always?: boolean}} DoctorRow */
 
 /**
  * @param {string} text
@@ -60,12 +60,13 @@ export function renderDoctorReport(rows) {
   sections.forEach(([title, list], i) => {
     if (i) out.push("");
     out.push(`  ${title}`);
-    const ok = list.filter((r) => r.status === "OK");
+    // `always` keeps an OK row's text in sight: what it says qualifies the OK.
+    const ok = list.filter((r) => r.status === "OK" && !r.always);
     if (ok.length) {
       out.push(`    ✓ ${ok.length} check${ok.length === 1 ? "" : "s"} passed`);
       out.push(...wrap(ok.map((r) => r.check).join(" · "), "        "));
     }
-    for (const r of list.filter((x) => x.status !== "OK")) {
+    for (const r of list.filter((x) => x.status !== "OK" || x.always)) {
       out.push("");
       out.push(...wrap(`${clip(r.detail, 220)}`, "        ", `    ${mark(r.status)} ${r.check}  `));
       for (const m of r.more ?? []) out.push(`        ${clip(m, 160)}`);

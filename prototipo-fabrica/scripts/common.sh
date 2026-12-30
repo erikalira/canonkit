@@ -8,7 +8,11 @@ DRY_RUN=0
 RUN_LOG=""
 CHILD_PID=""
 KILL_GRACE=${FACTORY_KILL_GRACE:-10}
-export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1
+export GIT_TERMINAL_PROMPT=0
+# A fábrica não tem credencial do GitHub: nem herda a do usuário, nem faz git pela rede
+# (tudo passa pelo broker; o git daqui só toca arquivos locais).
+unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN SSH_AUTH_SOCK SSH_AGENT_PID
+export GH_CONFIG_DIR=/nonexistent GIT_ALLOW_PROTOCOL=file
 
 now() { date +%s; }
 stamp() { date '+%Y-%m-%dT%H:%M:%S%z'; }
