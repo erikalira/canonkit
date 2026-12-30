@@ -43,7 +43,7 @@ The broker SHALL push only fast-forwards to `claude/factory/*` branches and SHAL
 - **THEN** the push is refused, and the factory merges the default branch, revalidates and pushes again
 
 #### Scenario: Instruction and hook files
-- **WHEN** a commit changes `.claude`, `.codex`, `.agents`, `.husky`, `.githooks`, `.canonkit`, `AGENTS.md` or `CLAUDE.md` at any depth
+- **WHEN** a commit changes `.claude`, `.codex`, `.agents`, `.husky`, `.githooks`, `.canonkit`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json` or `.gitattributes` at any depth
 - **THEN** it is refused unless the content equals reviewed content
 
 ### Requirement: Installation refuses a user that can become root

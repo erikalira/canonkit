@@ -4,6 +4,8 @@ logs/
 reports/
 *.log
 .env*
+*.pem
+__pycache__/
 
 # cópias de trabalho do usuário e backup: nunca entram neste repositório
 /auto-shooter/

@@ -5,7 +5,7 @@
  */
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, writeFile, chmod, symlink } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, readFile, writeFile, chmod, symlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { branchProtectionRow, evaluateProtection, parseRemote, trustedBin } from "../bin/branch-protection.js";
@@ -158,6 +158,18 @@ describe("results", () => {
       assert.doesNotMatch(row.detail, /missing/);
     });
   }
+  for (const [name, options] of [
+    ["rulesets are unread", { rules: http(403), isProtected: true, protection: { ...CLASSIC, enforce_admins: { enabled: false } } }],
+    ["classic protection is unread", { rules: RULES, ruleset: { current_user_can_bypass: "always" }, isProtected: true, protection: http(404) }],
+    ["the rules page is full", { rules: Array.from({ length: 34 }, () => RULES).flat(), ruleset: { current_user_can_bypass: "always" } }],
+  ]) {
+    test(`never "bypassable" while ${name}`, () => {
+      const { row } = check(options);
+      assert.equal(row.status, "WARN");
+      assert.match(row.detail, /bypass not verified: pull request required, force pushes blocked, deletion blocked/);
+      assert.doesNotMatch(row.detail, /bypassable/);
+    });
+  }
   test("a source that cannot be bypassed wins over one that can", () => {
     const protection = { ...CLASSIC, enforce_admins: { enabled: false } };
     assert.equal(check({ rules: RULES, isProtected: true, protection }).row.status, "OK");
@@ -263,5 +275,40 @@ describe("hostile PATH and remote", () => {
     const row = await branchProtectionRow({ cwd: dir, env: { PATH: "" } });
     assert.equal(row.status, "WARN");
     assert.match(row.detail, /not verified/);
+  });
+});
+
+// A repository marker and fake `git`/`gh` shell scripts on a PATH set here, so
+// nothing installed on this machine decides the result. POSIX only.
+describe("wiring", { skip: WIN }, () => {
+  let base, root, tools;
+  const script = (name, body) => writeFile(path.join(tools, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  before(async () => {
+    base = await mkdtemp(path.join(os.tmpdir(), "canonkit-bp-wire-"));
+    root = path.join(base, "project");
+    tools = path.join(base, "tools");
+    await mkdir(path.join(root, ".git"), { recursive: true });
+    await writeFile(path.join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
+    await mkdir(tools);
+  });
+  after(async () => {
+    await rm(base, { recursive: true, force: true });
+  });
+  const row = (env = {}) => branchProtectionRow({ cwd: root, env: { PATH: tools, ...env } });
+
+  test("no origin remote", async () => {
+    await script("git", "exit 2");
+    assert.deepEqual((await row()).more, ["not read: this repository has no origin remote"]);
+  });
+  test("gh absent", async () => {
+    await script("git", `echo ${REMOTE}`);
+    assert.deepEqual((await row()).more, ["not read: gh (GitHub CLI) not found on PATH outside the project"]);
+  });
+  test("gh runs without GH_DEBUG and GH_FORCE_TTY, and without prompts", async () => {
+    const seen = path.join(base, "gh-env");
+    await script("git", `echo ${REMOTE}`);
+    await script("gh", `echo "\${GH_DEBUG-unset} \${GH_FORCE_TTY-unset} \${GH_PROMPT_DISABLED-unset}" >> '${seen}'\nexit 4`);
+    await row({ GH_DEBUG: "api", GH_FORCE_TTY: "1" });
+    assert.equal((await readFile(seen, "utf8")).trim(), "unset unset 1");
   });
 });

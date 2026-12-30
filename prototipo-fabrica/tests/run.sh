@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Suíte da fábrica: repositórios temporários, remotos locais, claude e gh falsos. Sem rede.
+# Suíte da fábrica: repositórios temporários, remotos locais, claude e broker falsos. Sem rede.
+# O broker real é testado em tests/test_broker.py.
 # Uso: tests/run.sh [filtro]
 set -uo pipefail
 
@@ -23,13 +24,16 @@ fi
 new_env() {
   T=$ROOT/$1
   mkdir -p "$T"/{bin,ctl,home,remotes/erikalira,factory}
-  export HOME=$T/home FACTORY_HOME=$T/factory FACTORY_GIT_BASE=$T/remotes/ FACTORY_KILL_GRACE=2
+  export HOME=$T/home FACTORY_HOME=$T/factory FACTORY_BROKER_CLI=$T/bin/factory-gh FACTORY_KILL_GRACE=2
+  export REAL_CLIENT=$CODE/broker/factory-gh
   unset FACTORY_CONFIG XDG_CONFIG_HOME
   git config --global user.name "Teste"
   git config --global user.email "teste@example.invalid"
   git config --global init.defaultBranch main
   git config --global protocol.file.allow always
-  cp "$TESTS/fakes/claude" "$TESTS/fakes/gh" "$T/bin/"
+  cp "$TESTS/fakes/claude" "$TESTS/fakes/factory-gh" "$T/bin/"
+  # a fábrica nunca pode chamar o gh
+  printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$ROOT/gh-foi-chamado" >"$T/bin/gh"
   ((REAL_BWRAP)) || cp "$TESTS/fakes/bwrap" "$T/bin/"
   chmod +x "$T"/bin/*
   export PATH=$T/bin:$ORIG_PATH
@@ -97,6 +101,7 @@ run_test() {
   new_env "$name"
   "$name"
   local rc=$?
+  [[ $name == test_fake_checks_argv || ! -e $T/ctl/bad-argv ]] || fail "argv que o cliente real recusa: $(<"$T/ctl/bad-argv")"
   if ((rc == 77)); then
     SKIP=$((SKIP + 1)); echo "SKIP $name"
   elif ((CURRENT_OK)); then
@@ -150,6 +155,12 @@ test_agent_hardening() {
   has "$(jq -r '.sandbox.filesystem.denyWrite[]' "$settings")" "$FACTORY_HOME/state/repos/alpha/.git"
   has "$(jq -r '.permissions.deny[]' "$settings")" 'Bash(git push *)'
   has "$(jq -r '.permissions.deny[]' "$settings")" 'Bash(gh *)'
+  has "$(jq -r '.permissions.deny[]' "$settings")" 'Read(//run/factory-broker/**)'
+  has "$(jq -r '.permissions.deny[]' "$settings")" 'Read(//var/run/docker.sock)'
+  has "$(jq -r '.permissions.deny[]' "$settings")" 'Read(//**/*.pem)'
+  has "$(jq -r '.permissions.deny[]' "$settings")" 'Bash(wsl.exe *)'
+  eq "$(jq -r .sandbox.network.allowAllUnixSockets "$settings")" false
+  has "$env" GH_CONFIG_DIR=/nonexistent
 }
 
 test_agent_error() {
@@ -418,7 +429,131 @@ test_dry_run() {
   check test ! -e "$FACTORY_HOME/reports"
   eq "$(calls)" 0
   eq "$(git --git-dir="$T/remotes/erikalira/alpha.git" for-each-ref)" "$before"
-  grep -q 'pr create' "$T/ctl/gh.log" && fail "dry-run criou PR"
+  grep -qE '^(pr-create|push) ' "$T/ctl/gh.log" && fail "dry-run escreveu"
+}
+
+test_broker_down_stops() {
+  new_project alpha
+  touch "$T/ctl/broker-down"
+  factory --once
+  eq "$?" 2
+  eq "$(calls)" 0
+  has "$(<"$T/out")" "broker de credenciais indisponível"
+  factory --dry-run
+  eq "$?" 2 "dry-run sem broker"
+  check no_publish alpha
+}
+
+test_broker_dry_run_holds_push() {
+  new_project alpha
+  touch "$T/ctl/dry-run"
+  factory --once
+  eq "$(state alpha .status)" committed
+  eq "$(state alpha .hold)" true
+  has "$(state alpha .reason)" "dry-run"
+  check no_publish alpha
+  factory --once
+  eq "$(calls)" 1 "não repete enquanto em dry-run"
+  rm "$T/ctl/dry-run"
+  factory --retry alpha "$(task_id alpha)"
+  factory --once
+  eq "$(state alpha .status)" pr_open
+  eq "$(calls)" 1 "sem chamar o agente de novo"
+}
+
+test_broker_refusal_blocks() {
+  new_project alpha
+  touch "$T/ctl/deny-push"
+  factory --once
+  eq "$(state alpha .status)" blocked
+  has "$(state alpha .reason)" "push recusado"
+  check no_publish alpha
+}
+
+test_fake_checks_argv() {
+  "$FACTORY_BROKER_CLI" pr-create erikalira/alpha --base main >/dev/null 2>&1 && fail "argv inválido aceito"
+  check test -s "$T/ctl/bad-argv"
+}
+
+test_protocol_mismatch_stops() {
+  new_project alpha
+  echo 99 >"$T/ctl/protocol"
+  factory --once
+  eq "$?" 2
+  eq "$(calls)" 0
+  has "$(<"$T/out")" "outra versão do protocolo"
+}
+
+test_stale_workflows_merges_default() {
+  new_project alpha
+  chmod -R a-w "$T/remotes/erikalira/alpha.git"
+  factory --once
+  chmod -R u+w "$T/remotes/erikalira/alpha.git"
+  local first
+  first=$(state alpha .commit)
+  mkdir -p "$T/seed-alpha/.github/workflows"
+  echo 'on: push' >"$T/seed-alpha/.github/workflows/ci.yml"
+  seed_push alpha ci
+  factory --once
+  eq "$(state alpha .status)" failed
+  has "$(state alpha .reason)" "mesclar o branch padrão"
+  check no_publish alpha
+  factory --once
+  eq "$(state alpha .status)" pr_open
+  eq "$(calls)" 1 "sem conflito, sem agente"
+  check git --git-dir="$T/remotes/erikalira/alpha.git" merge-base --is-ancestor "$first" "$(remote_branches alpha)"
+  eq "$(remote_show alpha .github/workflows/ci.yml)" 'on: push'
+}
+
+test_pr_dry_run_holds() {
+  new_project alpha
+  touch "$T/ctl/dry-run-pr"
+  factory --once
+  eq "$(state alpha '"\(.status) \(.hold)"')" "pushed true"
+  has "$(state alpha .reason)" "dry-run"
+  rm "$T/ctl/dry-run-pr"
+  factory --retry alpha "$(task_id alpha)"
+  factory --once
+  eq "$(state alpha .status)" pr_open
+  eq "$(calls)" 1
+}
+
+test_pr_refusal_blocks() {
+  new_project alpha
+  touch "$T/ctl/deny-pr"
+  factory --once
+  eq "$(state alpha .status)" blocked
+  has "$(state alpha .reason)" "PR recusado"
+}
+
+test_draft_refusal_blocks() {
+  new_project alpha; factory --once
+  ci_fails
+  touch "$T/ctl/deny-pr"
+  mode review; factory --once
+  eq "$(state alpha .status)" blocked
+  has "$(state alpha .reason)" "rascunho do PR recusado"
+}
+
+test_foreign_pr_only_tracked() {
+  new_project alpha; factory --once
+  pr_set '.[0].ours = false'
+  ci_fails
+  factory --once
+  eq "$(calls)" 1 "sem rework"
+  eq "$(state alpha .status)" pr_open
+  has "$(state alpha .reason)" "concluir à mão"
+  has "$(<"$FACTORY_HOME/reports/latest.md")" "concluir à mão"
+  pr_set '.[0].state = "MERGED"'
+  factory --once
+  eq "$(state alpha .status)" completed
+}
+
+test_factory_drops_personal_credentials() {
+  local out
+  out=$(GH_TOKEN=x GITHUB_TOKEN=y SSH_AUTH_SOCK=/tmp/s FACTORY_HOME=$FACTORY_HOME bash -c \
+    'source "$1/scripts/common.sh"; printf "%s|%s|%s|%s" "${GH_TOKEN-}" "${GITHUB_TOKEN-}" "${SSH_AUTH_SOCK-}" "$GH_CONFIG_DIR"' _ "$CODE")
+  eq "$out" '|||/nonexistent'
 }
 
 test_supervised_draft() {
@@ -1083,6 +1218,7 @@ test_disk_floor() {
 
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do run_test "$t"; done
 export PATH=$ORIG_PATH
+[[ ! -e $ROOT/gh-foi-chamado ]] || { FAIL=$((FAIL + 1)); echo "FAIL a fábrica chamou o gh"; }
 echo "---"
 echo "$PASS ok, $FAIL falha(s), $SKIP skip"
 ((FAIL == 0))

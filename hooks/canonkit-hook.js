@@ -1050,6 +1050,9 @@ const CMD_PREFIX = new Set([
   "exec",
   "builtin",
   "sudo",
+  "doas",
+  "setsid",
+  "stdbuf",
   "nohup",
   "time",
   "timeout",
@@ -1065,7 +1068,7 @@ const CMD_PREFIX = new Set([
   "!",
 ]);
 // A wrapper's options whose value is the next token (`sudo -u bob`, `nice -n 10`, `timeout -s KILL`).
-const CMD_PREFIX_VALUE = new Set(["-u", "-g", "-n", "-s", "-k", "-C", "-I"]);
+const CMD_PREFIX_VALUE = new Set(["-u", "--user", "-g", "-n", "-s", "-k", "-C", "-I"]);
 
 // Commands as token lists, one per pipeline/list element. Heredoc and
 // here-string bodies are data (a commit message, usually) and are dropped; a
@@ -2178,9 +2181,10 @@ function decide(evt, env, logs) {
     } catch (_) {}
     if (mutation) {
       logGate({ kind: "gh", project, tool });
+      const hint = /\bgraphql\b/i.test(cmd) ? " A GraphQL read passes when its query is written inline in single quotes." : "";
       return askFor(
         "gh",
-        "canonkit gate: this `gh` command changes GitHub state (or cannot be read as a read) and requires explicit user authorization. Confirm to proceed. This is a tripwire, not a security boundary.",
+        `canonkit gate: this \`gh\` command changes GitHub state (or cannot be read as a read) and requires explicit user authorization. Confirm to proceed. This is a tripwire, not a security boundary.${hint}`,
       );
     }
     return allow();

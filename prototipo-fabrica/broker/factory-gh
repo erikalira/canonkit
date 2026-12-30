@@ -1,0 +1,201 @@
+#!/usr/bin/python3 -I
+"""Cliente do broker. Não tem credencial: só fala com o socket.
+
+Saída: 0 ok, 1 falha, 2 não encontrado, 3 dry-run (nada escrito), 4 recusado, 5 broker indisponível,
+6 push recusado até mesclar o branch padrão.
+"""
+import argparse
+import base64
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+
+SOCKET = os.environ.get("FACTORY_BROKER_SOCKET", "/run/factory-broker/broker.sock")
+EXIT = {"error": 1, "not_found": 2, "denied": 4, "stale_base": 6}
+
+
+class Fail(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def git(gitdir, *args, stdin=None, stdout=subprocess.PIPE):
+    command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", f"--git-dir={gitdir}", *args]
+    result = subprocess.run(command, input=stdin or b"", stdout=stdout, stderr=subprocess.PIPE, timeout=900)
+    if result.returncode != 0:
+        raise Fail(1, f"git {args[0]} falhou: {result.stderr.decode('utf-8', 'replace')[-400:]}")
+    return result.stdout
+
+
+def call(request, pack=None, on_pack=None):
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(900)
+            conn.connect(SOCKET)
+            conn.sendall(json.dumps(request).encode() + b"\n")
+            if pack:
+                conn.sendfile(pack)
+            stream = conn.makefile("rb")
+            line = stream.readline()
+            if not line:
+                raise Fail(5, "o broker encerrou a conexão")
+            reply = json.loads(line)
+            if reply.get("ok") and reply.get("pack_bytes"):
+                on_pack(stream, reply["pack_bytes"])
+    except OSError as error:
+        raise Fail(5, f"broker indisponível em {SOCKET} ({type(error).__name__})") from None
+    if not reply.get("ok"):
+        raise Fail(EXIT.get(reply.get("code"), 1), reply.get("error", "falha no broker"))
+    return reply
+
+
+def remote_refs(gitdir):
+    out = git(gitdir, "for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/origin").decode()
+    return {ref: sha for sha, ref in (line.split(" ", 1) for line in out.splitlines())}
+
+
+def fetch(repo, gitdir):
+    """Atualiza refs/remotes/origin/* (com prune) a partir do broker."""
+    with tempfile.TemporaryFile() as pack:
+        def receive(stream, size):
+            while size:
+                chunk = stream.read(min(size, 1 << 20))
+                if not chunk:
+                    raise Fail(1, "pack incompleto")
+                pack.write(chunk)
+                size -= len(chunk)
+
+        old = remote_refs(gitdir)
+        reply = call({"op": "fetch", "repo": repo, "haves": sorted(set(old.values()))[:2000]}, on_pack=receive)
+        if pack.tell():
+            pack.seek(0)
+            command = ["git", f"--git-dir={gitdir}", "index-pack", "--stdin", "--fix-thin"]
+            result = subprocess.run(command, stdin=pack, capture_output=True, timeout=900)
+            if result.returncode != 0:
+                raise Fail(1, "git index-pack falhou")
+    new = {f"refs/remotes/origin/{branch}": sha for branch, sha in reply["refs"].items()}
+    # em duas transações: "x" e "x/y" não coexistem, então a remoção tem de vir antes
+    deletes = [f"delete {ref}\n" for ref in old if ref not in new and ref != "refs/remotes/origin/HEAD"]
+    for batch in (deletes, [f"update {ref} {sha}\n" for ref, sha in new.items()]):
+        if batch:
+            git(gitdir, "update-ref", "--stdin", stdin="".join(batch).encode())
+
+
+def push(repo, gitdir, branch, sha):
+    revs = f"{sha}\n" + "".join(f"^{have}\n" for have in set(remote_refs(gitdir).values()))
+    with tempfile.TemporaryFile() as pack:
+        git(gitdir, "pack-objects", "--revs", "--thin", "--stdout", "--quiet", stdin=revs.encode(), stdout=pack)
+        size = pack.seek(0, os.SEEK_END)
+        pack.seek(0)
+        return call({"op": "push", "repo": repo, "branch": branch, "sha": sha, "pack_bytes": size}, pack=pack)
+
+
+def parse(argv):
+    parser = argparse.ArgumentParser(prog="factory-gh", allow_abbrev=False)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def command(name, *positional):
+        p = sub.add_parser(name, allow_abbrev=False)
+        for argument in positional:
+            p.add_argument(argument, **({"type": int} if argument in ("number", "job") else {}))
+        return p
+
+    command("ping")
+    command("repo", "repo")
+    command("file", "repo", "path", "ref")
+    command("head", "repo", "branch")
+    command("branches", "repo")
+    command("commits", "repo", "ref")
+    command("issues", "repo")
+    command("prs", "repo").add_argument("--head")
+    command("pr", "repo", "number")
+    command("checks", "repo", "sha")
+    command("job-log", "repo", "job")
+    command("fetch", "repo", "gitdir")
+    command("push", "repo", "gitdir", "branch", "sha")
+    p = command("pr-create", "repo")
+    for option in ("--head", "--title", "--body-file"):
+        p.add_argument(option, required=True)
+    p.add_argument("--draft", action="store_true")
+    p = command("pr-update", "repo", "number")
+    p.add_argument("--title")
+    p.add_argument("--body-file")
+    p.add_argument("--draft", action="store_true")
+    command("pr-comment", "repo", "number").add_argument("--body-file", required=True)
+    return parser.parse_args(argv)
+
+
+def text(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def run(args):
+    """Executa o comando; devolve a resposta do broker quando houve escrita."""
+    name = args.command
+
+    def out(value):
+        print(json.dumps(value, ensure_ascii=False))
+
+    if name in ("ping", "repo"):
+        out(call({"op": name, **({} if name == "ping" else {"repo": args.repo})}))
+    elif name == "file":
+        reply = call({"op": "file", "repo": args.repo, "path": args.path, "ref": args.ref})
+        sys.stdout.buffer.write(base64.b64decode(reply["content"]))
+    elif name == "head":
+        reply = call({"op": "branches", "repo": args.repo, "name": args.branch})
+        print(reply["branches"].get(args.branch, ""), end="")
+    elif name in ("branches", "issues"):
+        out(call({"op": name, "repo": args.repo})[name])
+    elif name == "commits":
+        out(call({"op": name, "repo": args.repo, "ref": args.ref})["commits"])
+    elif name == "prs":
+        request = {"op": "prs", "repo": args.repo}
+        if args.head:
+            request["head"] = args.head
+        out(call(request)["prs"])
+    elif name == "pr":
+        out(call({"op": "pr", "repo": args.repo, "number": args.number}))
+    elif name == "checks":
+        out(call({"op": "checks", "repo": args.repo, "sha": args.sha})["checks"])
+    elif name == "job-log":
+        print(call({"op": "job_log", "repo": args.repo, "job": args.job})["log"], end="")
+    elif name == "fetch":
+        fetch(args.repo, args.gitdir)
+    elif name == "push":
+        return push(args.repo, args.gitdir, args.branch, args.sha)
+    elif name == "pr-create":
+        reply = call({"op": "pr_create", "repo": args.repo, "head": args.head, "title": args.title,
+                      "body": text(args.body_file), "draft": args.draft})
+        out(reply)
+        return reply
+    elif name == "pr-update":
+        request = {"op": "pr_update", "repo": args.repo, "number": args.number}
+        if args.title is not None:
+            request["title"] = args.title
+        if args.body_file:
+            request["body"] = text(args.body_file)
+        if args.draft:
+            request["draft"] = True
+        return call(request)
+    elif name == "pr-comment":
+        return call({"op": "pr_comment", "repo": args.repo, "number": args.number, "body": text(args.body_file)})
+    return None
+
+
+def main(argv):
+    args = parse(argv)
+    try:
+        reply = run(args)
+    except Fail as error:
+        print(f"broker: {error}", file=sys.stderr)
+        return error.code
+    return 3 if reply and reply.get("dry_run") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

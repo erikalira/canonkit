@@ -14,9 +14,9 @@ Hermetic tests only: the hook gets JSON on stdin or `evaluate()` is called; `gh`
 - [x] 2.3 `docs/hooks.md`: command list, limits, token advice; release notes
 
 ## 3. Verification
-- [ ] 3.1 `npm test` and `npm run validate`
-- [ ] 3.2 `graphify update .`
-- [ ] 3.3 security-reviewer and qa-reviewer after the last edit; tech-writer drift check
+- [x] 3.1 `npm test` and `npm run validate`
+- [x] 3.2 `graphify update .`
+- [x] 3.3 security-reviewer and qa-reviewer after the last edit; tech-writer drift check
 
 ## 4. Manual, by the user
 - [ ] 4.1 Reinstall with `--wire-hooks`

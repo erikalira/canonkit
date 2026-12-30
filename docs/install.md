@@ -1351,8 +1351,10 @@ every request is a `GET` to github.com with your login, carrying the owner and
 repository names from `origin`, the default branch name and ruleset ids. No file
 content is sent. Only `github.com` over HTTPS or SSH is checked.
 
-The `branch protection` row is `OK` only when the three rules are present and
-your login cannot bypass them; otherwise it is `WARN` and keeps "missing",
+The `branch protection` row is `OK` only when the three rules are present and no
+bypass applies: your login cannot bypass a ruleset, and classic protection
+includes administrators and has no pull request bypass list. Otherwise it is
+`WARN` and keeps "missing",
 "bypassable" and "not verified" apart. "Not verified" means it could not be read
 (no `gh`, not logged in, offline, no permission, or a plan without the feature),
 not that the rule is absent. The row never changes `doctor`'s exit status.

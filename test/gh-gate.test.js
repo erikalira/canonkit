@@ -248,6 +248,25 @@ describe("reads and mentions never ask", () => {
   passes(["Write-Output 'gh repo delete'", 'Write-Output "`$(gh pr merge 1)"'], "PowerShell");
 });
 
+// The wrapper list is shared, so each new one must reach every shell gate.
+describe("wrappers: setsid, stdbuf, doas, --user", () => {
+  const wrappers = ["setsid", "setsid -f", "stdbuf -oL", "doas", "doas -u bob", "sudo --user bob", "sudo --user=bob"];
+  asks(wrappers.map((w) => `${w} gh pr merge 1`));
+  for (const w of wrappers) {
+    test(`${w}: git bypass, shell file access and shell writes`, () => {
+      const env = { denyShellFileAccess: true };
+      assert.equal(run(`${w} git commit --no-verify -m x`).kind, "git-bypass");
+      assert.equal(run(`${w} cat notes.md`, "Bash", env).kind, "shell-file-access");
+      assert.equal(run(`${w} cp a.ts src/auth/session.ts`).kind, "high-risk-surface");
+      assert.equal(run(`${w} npm test`, "Bash", env).decision, "allow");
+    });
+  }
+  test("the GraphQL ask says to single-quote the query", () => {
+    assert.match(run('gh api graphql -f query="$Q"').reason, /single quotes/);
+    assert.doesNotMatch(run("gh pr merge 1").reason, /single quotes/);
+  });
+});
+
 describe("existing gates keep precedence", () => {
   test("a HIGH-risk write in the same command keeps its gate", () => {
     const r = run("echo x > db/migrations/001.sql && gh pr merge 1");

@@ -130,7 +130,9 @@ function sortRules(rules, classic, rulesetBypass) {
     }
     found.present.push(name);
     if (providers.includes("no")) continue;
-    if (providers.includes("unknown")) found.bypassUnknown.push(name);
+    // A source that was not read in full may hold the provider nobody can bypass.
+    const partial = rules === null || rules.length >= PAGE || fromClassic === undefined;
+    if (partial || providers.includes("unknown")) found.bypassUnknown.push(name);
     else {
       found.bypassable.push(name);
       classicBypassable ||= fromClassic === "yes";

@@ -1,6 +1,6 @@
 # Hooks and gates
 
-Owner: canonkit maintainers (tech-writer). Last reviewed: 2026-11-09.
+Owner: canonkit maintainers (tech-writer). Last reviewed: 2026-12-29.
 
 The routing block describes active `[ENFORCED]` gates only when their
 hooks are registered: confirmation on `git commit`,
@@ -372,7 +372,7 @@ boundary**.
 | `extension`/`ext` | `install`, `upgrade` |
 | `api` | any call that can write (below) |
 
-Reads never ask (`gh pr view`, `gh run list`, `gh api` with GET), nor does text
+Plain reads do not ask (`gh pr view`, `gh run list`, `gh api` with GET), nor does text
 that only mentions a command (`grep "gh pr merge"`). `pr create`, `issue`,
 `run rerun` and `cache delete` are part of the normal flow and do not ask.
 
@@ -392,8 +392,9 @@ that only mentions a command (`grep "gh pr merge"`). `pr create`, `issue`,
 **What it does not see:** `curl` or `Invoke-RestMethod` with a token, aliases and
 extensions that already exist (`gh alias list`), scripts and `python -c`,
 variables (`$GH pr merge`), `$(which gh)`, `/usr/bin/env gh`, `Start-Process gh`,
-heredocs piped into a shell, `ssh host`, `cmd /c`, GitHub tools of an MCP server,
-and Claude Code's `Monitor` tool, which runs shell commands and is not in the
+heredocs piped into a shell, `ssh host`, `cmd /c`, `$'...'` quoting, `$(...)` in
+the body of an unquoted heredoc, brace expansion (`gh {pr,merge} 1`),
+`find -exec`, GitHub tools of an MCP server, and Claude Code's `Monitor` tool, which runs shell commands and is not in the
 hook matcher. Like every gate, it applies only when wired and
 [fails open](#it-fails-open).
 

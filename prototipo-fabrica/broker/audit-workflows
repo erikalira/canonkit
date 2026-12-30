@@ -1,0 +1,67 @@
+#!/usr/bin/python3 -I
+"""Lista, por repositório, workflows que rodam código de um branch empurrado com algo a perder.
+
+Heurística por texto: apoia a sua leitura, não a substitui. Uso: audit-workflows [dono/repo...]
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+CLIENT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "factory-gh")
+TRIGGER = re.compile(r"\b(push|pull_request|pull_request_target|workflow_run|create)\b")
+RISKS = [
+    ("usa secrets", re.compile(r"secrets\.|secrets\s*\[|secrets:\s*inherit")),
+    ("OIDC (id-token: write)", re.compile(r"id-token:\s*write")),
+    ("token com escrita", re.compile(r"write-all|^\s+[a-z-]+:\s*write\b|permissions:\s*\{[^}]*write", re.M)),
+    ("runner próprio", re.compile(r"self-hosted")),
+    ("pull_request_target", re.compile(r"pull_request_target")),
+]
+
+
+def findings(text):
+    text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    if not TRIGGER.search(text):
+        return []
+    found = [label for label, pattern in RISKS if pattern.search(text)]
+    if not re.search(r"^\s*permissions:", text, re.M):
+        found.append("sem bloco permissions (vale o padrão do repositório, que pode ser escrita)")
+    return found
+
+
+def run(*command):
+    return subprocess.run(command, check=True, capture_output=True, text=True, errors="replace").stdout
+
+
+def main(repos):
+    repos = repos or list(json.loads(run(CLIENT, "ping"))["repos"])
+    failed = 0
+    for repo in repos:
+        print(f"== {repo}")
+        try:
+            with tempfile.TemporaryDirectory() as gitdir:
+                run("git", "init", "--quiet", "--bare", gitdir)
+                run(CLIENT, "fetch", repo, gitdir)
+                ref = "refs/remotes/origin/" + json.loads(run(CLIENT, "repo", repo))["default_branch"]
+                paths = run("git", f"--git-dir={gitdir}", "ls-tree", "-r", "--name-only", ref, "--",
+                            ".github/workflows").splitlines()
+                clean = True
+                for path in paths:
+                    found = findings(run("git", f"--git-dir={gitdir}", "cat-file", "blob", f"{ref}:{path}"))
+                    if found:
+                        clean = False
+                        print(f"  {path}: {'; '.join(found)}")
+                if clean:
+                    print(f"  nada sinalizado em {len(paths)} workflow(s)")
+        except subprocess.CalledProcessError as error:
+            failed = 1
+            print(f"  não foi possível auditar: {error.stderr.strip()[-300:]}")
+    print("Também confira integrações fora do Actions (preview da Vercel/Render, apps instalados):")
+    print("elas executam o branch da fábrica com as variáveis de ambiente delas.")
+    return failed
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

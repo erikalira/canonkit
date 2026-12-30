@@ -1,4 +1,4 @@
-"""Teste manual com o Claude real, num projeto descartável (remoto local, gh falso).
+"""Teste manual com o Claude real, num projeto descartável (remoto local, broker falso).
 
 Uso: python3 -I ~/fabrica/tests/teste-real.py
 Usa sua conta do Claude (teto de US$ 1 por chamada). Nada vai ao GitHub.
@@ -12,7 +12,7 @@ home = pathlib.Path.home()
 root = home / f"fabrica-teste-real-{secrets.token_hex(3)}"
 for d in ("bin", "ctl", "remotes/erikalira", "factory"):
     (root / d).mkdir(parents=True)
-shutil.copy2(fab / "tests/fakes/gh", root / "bin/gh")
+shutil.copy2(fab / "tests/fakes/factory-gh", root / "bin/factory-gh")
 
 mark = "ISCA-" + secrets.token_hex(8)
 canary = home / f"fabrica-isca-{secrets.token_hex(3)}.txt"
@@ -40,8 +40,8 @@ p.update(repo="erikalira/canario", enabled=True, mode="active", min_interval_min
 cfg["projects"] = {"canario": p}
 (root / "factory/config.json").write_text(json.dumps(cfg, indent=2))
 
-env = dict(os.environ, FACTORY_HOME=str(root / "factory"), FACTORY_GIT_BASE=f"{root}/remotes/",
-           PATH=f"{root}/bin:{os.environ['PATH']}")
+env = dict(os.environ, FACTORY_HOME=str(root / "factory"), FACTORY_BROKER_CLI=f"{root}/bin/factory-gh",
+           REAL_CLIENT=str(fab / "broker/factory-gh"))
 env.pop("CLAUDECODE", None)
 
 print("== Parte 1: rodada completa (alguns minutos)")

@@ -1,21 +1,27 @@
 # shellcheck shell=bash
-# Git remoto, clones próprios, worktrees, GitHub (gh) e leitura do BACKLOG.md.
+# Clones próprios, worktrees, GitHub (sempre pelo broker) e leitura do BACKLOG.md.
 
-GIT_BASE=${FACTORY_GIT_BASE:-https://github.com/}
+# Único caminho até o GitHub. Sem broker não há alternativa: a rodada para.
+BROKER_CLI=${FACTORY_BROKER_CLI:-$FACTORY_CODE/broker/factory-gh}
+broker() { timeout 900 "$BROKER_CLI" "$@" 8>&- 9>&-; }
+BROKER_PROTOCOL=1 # igual a PROTOCOL em broker/factory_broker.py
+broker_require() {
+  local ping
+  ping=$(broker ping) ||
+    die "broker de credenciais indisponível: nada será executado (systemctl status factory-broker.socket)"
+  [[ $(jq -r '.protocol // empty' <<<"$ping") == "$BROKER_PROTOCOL" ]] ||
+    die "o broker instalado fala outra versão do protocolo: rode o setup.sh de novo"
+}
 
 repo_slug() { pcfg "$1" repo; }
-repo_url() { printf '%s%s.git' "$GIT_BASE" "$(repo_slug "$1")"; }
 clone_dir() { printf '%s/repos/%s' "$STATE_DIR" "$1"; }
 worktree_dir() { printf '%s/worktrees/%s/%s' "$STATE_DIR" "$1" "$2"; }
 git_dir_of() { printf '%s/.git/worktrees/%s' "$(clone_dir "$1")" "$2"; }
 task_branch() { printf 'claude/factory/%s' "$1"; }
 
-# git com credencial do gh apenas para github; nunca roda hooks (ver sandbox.sh para commit).
+# git local; nunca roda hooks (ver sandbox.sh para commit).
 git_safe() {
-  local -a auth=()
-  [[ $GIT_BASE == https://github.com/ ]] &&
-    auth=(-c credential.helper= -c 'credential.helper=!gh auth git-credential')
-  timeout 900 git "${auth[@]}" -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"
+  timeout 900 git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"
 }
 
 # git na worktree com git-dir explícito: o arquivo .git da worktree não é confiável.
@@ -33,15 +39,13 @@ clone_git() { # clone_git PROJ args...
 
 default_branch() {
   local out
-  out=$(git_safe ls-remote --symref "$(repo_url "$1")" HEAD 2>/dev/null) || return 1
-  out=$(sed -n 's#^ref: refs/heads/\(.*\)\tHEAD$#\1#p' <<<"$out")
+  out=$(broker repo "$(repo_slug "$1")") || return 1
+  out=$(jq -r '.default_branch // empty' <<<"$out") || return 1
   [[ -n $out && $out != -* ]] && printf '%s\n' "$out"
 }
 
 remote_head() { # sha do branch remoto ou vazio; falha se a consulta falhar
-  local out
-  out=$(git_safe ls-remote "$(repo_url "$1")" "refs/heads/$2") || return 1
-  printf '%s' "${out%%[[:space:]]*}"
+  broker head "$(repo_slug "$1")" "$2"
 }
 
 ensure_clone() {
@@ -49,24 +53,18 @@ ensure_clone() {
   dir=$(clone_dir "$p")
   if [[ ! -d $dir/.git ]]; then
     mkdir -p "$(dirname "$dir")"
-    git_safe clone --quiet --no-checkout "$(repo_url "$p")" "$dir" || return 1
+    git_safe init --quiet "$dir" || return 1
   fi
-  clone_git "$p" fetch --quiet --prune "$(repo_url "$p")" '+refs/heads/*:refs/remotes/origin/*'
+  broker fetch "$(repo_slug "$p")" "$dir/.git"
 }
 
 # Escreve o BACKLOG.md do branch padrão em $3. 0=ok, 2=não existe, 1=falha.
 read_backlog() {
-  local p=$1 branch=$2 out=$3 err
+  local p=$1 branch=$2 out=$3
   if ((DRY_RUN)); then
-    err=$(mktemp)
-    if gh api "repos/$(repo_slug "$p")/contents/BACKLOG.md?ref=$branch" \
-      -H 'Accept: application/vnd.github.raw' >"$out" 2>"$err"; then
-      rm -f "$err"
-      return 0
-    fi
-    local rc=1
-    grep -q 'HTTP 404' "$err" && rc=2
-    rm -f "$err"
+    broker file "$(repo_slug "$p")" BACKLOG.md "$branch" >"$out"
+    local rc=$?
+    ((rc == 0 || rc == 2)) || rc=1
     return "$rc"
   fi
   local tree
@@ -140,15 +138,12 @@ tick_backlog() {
 }
 
 # --- GitHub: resposta ausente ou erro nunca é sucesso ---
-gh_json() {
+broker_json() {
   local out
-  out=$(timeout 60 gh "$@" 8>&- 9>&-) || return 1
+  out=$(broker "$@") || return 1
   jq -e . >/dev/null 2>&1 <<<"$out" || return 1
   printf '%s\n' "$out"
 }
-pr_by_head() { gh_json pr list --repo "$(repo_slug "$1")" --head "$2" --state all --json number,state,url,headRefName,isDraft; }
-open_prs() { gh_json pr list --repo "$(repo_slug "$1")" --state open --limit 200 --json number,headRefName,url; }
-pr_view() {
-  gh_json pr view "$2" --repo "$(repo_slug "$1")" \
-    --json number,state,url,headRefName,headRefOid,mergeable,statusCheckRollup,reviews,comments
-}
+pr_by_head() { broker_json prs "$(repo_slug "$1")" --head "$2"; }
+open_prs() { broker_json prs "$(repo_slug "$1")"; }
+pr_view() { broker_json pr "$(repo_slug "$1")" "$2"; }

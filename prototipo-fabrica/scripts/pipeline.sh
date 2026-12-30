@@ -56,9 +56,23 @@ pr_finished() {
   esac
 }
 
-# O commit existe no remoto (branch padrão ou branch da tarefa)?
+# Recusas que repetir não resolve: 3 (dry-run) retém, 4 bloqueia. 1 = tratada; 0 = nenhuma delas.
+broker_refused() { # RC STATUS_RETIDO AÇÃO MOTIVO
+  case $1 in
+    3)
+      tset '.status = $s | .hold = true | .reason = $r | .finished = $_now' --arg s "$2" \
+        --arg r "broker em dry-run: $3 validado e não enviado; após habilitar escrita, use --retry"
+      log "[$T_PROJ/$T_ID] dry-run do broker: $3 não enviado"
+      return 1 ;;
+    4) task_block "$3 recusado pelo $4"; return 1 ;;
+  esac
+}
+
+# O commit existe no remoto (branch padrão ou branch da tarefa)? Vale também um commit que a
+# própria fábrica criou e o broker recusou até mesclar o branch padrão (.unpushed).
 on_remote() { # SHA
   local ref
+  [[ -z $(tget ".unpushed // [] | index(\"$1\")") ]] || return 0
   for ref in "refs/remotes/origin/$(tget .default_branch)" "refs/remotes/origin/$(task_branch "$T_ID")"; do
     clone_git "$T_PROJ" merge-base --is-ancestor "$1" "$ref" 2>/dev/null && return 0
   done
@@ -187,7 +201,7 @@ stage_agent() {
   on_remote "$head0" || { task_block "a worktree tem commit que não está no remoto; use --retry"; return 1; }
   tset '.base_head = $h' --arg h "$head0"
 
-  if [[ $(tget .rework) == conflict && ! -e $(git_dir_of "$p" "$id")/MERGE_HEAD ]]; then
+  if [[ $(tget .rework) == @(conflict|base) && ! -e $(git_dir_of "$p" "$id")/MERGE_HEAD ]]; then
     merge_default
     case $? in
       0) ;;
@@ -517,24 +531,24 @@ stage_push() {
     append_log "pre-push ($rc)" "$out"
     rm -f "$out"
     ((rc == 0)) || { task_block "hook pre-push reprovou"; return 1; }
-    git_push_cmd "$p" "$branch"
-    run_bounded 300 "$out" "$out.err" "${PUSH_CMD[@]}"
+    run_bounded 900 "$out" "$out.err" "$BROKER_CLI" push "$(repo_slug "$p")" "$(clone_dir "$p")/.git" "$branch" "$commit"
     rc=$?
     append_log "push ($rc)" "$out.err"
+    local why
+    why=$(head -n1 "$out.err" | redact)
     rm -f "$out" "$out.err"
+    if ((rc == 6)); then
+      # o branch padrão mudou .github: a próxima tentativa mescla, revalida e envia os dois commits
+      tset '.unpushed = ((.unpushed // []) + [$c]) | .rework = "base"
+        | .feedback = "O branch padrão mudou e precisa ser mesclado. Resolva os conflitos, se houver."' --arg c "$commit"
+      task_fail "push recusado até mesclar o branch padrão" agent
+      return 1
+    fi
+    broker_refused "$rc" committed push "$why" || return 1
     remote=$(remote_head "$p" "$branch") || remote=""
     [[ $remote == "$commit" ]] || { task_fail "push falhou (código $rc)" push; return 1; }
   fi
   tset '.status = "pushed" | .resume_from = "pr"'
-}
-
-# Sem --force: um remoto divergente faz o push falhar.
-git_push_cmd() { # define PUSH_CMD
-  PUSH_CMD=(git)
-  [[ $GIT_BASE == https://github.com/ ]] &&
-    PUSH_CMD+=(-c credential.helper= -c 'credential.helper=!gh auth git-credential')
-  PUSH_CMD+=(-c core.hooksPath=/dev/null -c core.fsmonitor=false
-    --git-dir="$(clone_dir "$1")/.git" push "$(repo_url "$1")" "refs/heads/$2:refs/heads/$2")
 }
 
 pr_is_draft() {
@@ -564,7 +578,7 @@ pr_body() {
 }
 
 stage_pr() {
-  local p=$T_PROJ id=$T_ID branch found number url body out title text open
+  local p=$T_PROJ id=$T_ID branch found number url body out title text open rc
   branch=$(task_branch "$id")
   if [[ $(pcfg "$p" allow.pr) != true ]]; then
     tset '.status = "pushed" | .hold = true | .reason = "PR não autorizado" | .finished = $_now'
@@ -581,8 +595,10 @@ stage_pr() {
     number=$(jq -r .number <<<"$open") url=$(jq -r .url <<<"$open")
     # um rework que passou a tocar caminhos sensíveis volta para rascunho
     if pr_is_draft && [[ $(jq -r .isDraft <<<"$open") != true ]]; then
-      timeout 60 gh pr ready "$number" --repo "$(repo_slug "$p")" --undo >/dev/null 2>&1 8>&- 9>&- ||
-        { task_fail "não foi possível voltar o PR para rascunho" pr; return 1; }
+      out=$(broker pr-update "$(repo_slug "$p")" "$number" --draft 2>&1)
+      rc=$?
+      broker_refused "$rc" pushed "rascunho do PR" "$(head -n1 <<<"$out" | redact)" || return 1
+      ((rc == 0)) || { task_fail "não foi possível voltar o PR para rascunho" pr; return 1; }
     fi
   elif [[ $(jq 'any(.[]; .state == "MERGED")' <<<"$found") == true ]]; then
     task_complete "PR mergeado"
@@ -599,12 +615,14 @@ stage_pr() {
     fi
     body=$STATE_DIR/tasks/$p/$id.body
     redact <<<"$text" >"$body"
-    local -a args=(pr create --repo "$(repo_slug "$p")" --base "$(tget .default_branch)" --head "$branch"
-      --title "$title" --body-file "$body")
+    # a base é sempre o branch padrão; quem decide é o broker
+    local -a args=(pr-create "$(repo_slug "$p")" --head "$branch" --title="$title" --body-file "$body")
     pr_is_draft && args+=(--draft)
-    out=$(timeout 120 gh "${args[@]}" 2>&1 8>&- 9>&-)
+    out=$(broker "${args[@]}" 2>&1)
+    rc=$?
     [[ -z $RUN_LOG ]] || redact <<<"$out" >>"$RUN_LOG"
     rm -f "$body"
+    broker_refused "$rc" pushed PR "$(head -n1 <<<"$out" | redact)" || return 1
     # o resultado do create pode ser ambíguo: a verdade é o que o GitHub lista
     found=$(pr_by_head "$p" "$branch") || { task_fail "PR não confirmado no GitHub" pr; return 1; }
     number=$(jq -r '[.[] | select(.state == "OPEN")][0].number // empty' <<<"$found")

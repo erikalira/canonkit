@@ -12,8 +12,8 @@ Hermetic tests only: the check takes a command runner and remote URL as inputs; 
 - [x] 2.2 Release notes
 
 ## 3. Verification
-- [ ] 3.1 `npm test` and `npm run validate`; `graphify update .`
-- [ ] 3.2 qa-reviewer and security-reviewer after the last edit; tech-writer drift check
+- [x] 3.1 `npm test` and `npm run validate`; `graphify update .`
+- [x] 3.2 qa-reviewer and security-reviewer after the last edit; tech-writer drift check
 
 ## 4. Manual, by the user
 - [ ] 4.1 Run `doctor --github` on one repository with a ruleset, one with classic protection and one with none; compare with the settings page, including `protected` and `ruleset_id` behavior

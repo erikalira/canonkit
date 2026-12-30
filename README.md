@@ -350,12 +350,13 @@ repeating `add` updates intact copies. Details, recovery and removal are in
 These optional gates require explicit wiring. This table is Claude Code. Codex and OpenCode, once wired, enforce only the git
 bypass block and the secret block, with the same reason text
 ([which gate does what where](https://github.com/erikalira/canonkit/blob/main/docs/hooks.md#codex-and-opencode)).
-The git, secret, HIGH-risk and performance prompts start with `canonkit gate`. The Stop gate starts with `Definition-of-done
+The git, `gh`, secret, HIGH-risk and performance prompts start with `canonkit gate`. The Stop gate starts with `Definition-of-done
 gate`. The context-size reminder is plain text.
 
 | Gate | Fires when | What to do |
 | --- | --- | --- |
 | **git commit / push** | any `git commit` or `git push`, including behind `git -C dir` or `git -c key=value` | Confirm only if you asked for it. |
+| **gh command** | listed `gh` commands that change GitHub state (`pr merge`, `repo delete`, a writing `gh api` call, ...). Claude Code only. [Full list](https://github.com/erikalira/canonkit/blob/main/docs/hooks.md#gh-commands-that-change-github). | Confirm only if you asked for it. Not a security boundary. |
 | **git hook / signing bypass (block)** | `--no-verify`, `git commit -n`, `--no-gpg-sign`, `-c core.hooksPath=...` or `-c commit.gpgsign=false` | It is denied. Fix what the hook reported. If you really mean to skip it, run the command yourself (`!` in Claude Code). Details in [docs/hooks.md](https://github.com/erikalira/canonkit/blob/main/docs/hooks.md#what-the-git-gates-read). |
 | **Secret (block)** | a private key or cloud key would be written to a file | It is denied. Move the value to an env var or a secret store. |
 | **File access through the shell (block)** | `cat`, `head`, `tail` or `sed` given a file, `sed -i`, a `>`/`>>` to a file, `tee`, or PowerShell `Get-Content`, `Set-Content`, `Add-Content`, `Out-File`. Claude Code only. | It is denied, and the reason tells the model to use Read, Edit or Write. `grep`, `find`, `ls`, filters such as `npm test \| tail -20`, `/dev/null` and `2>&1` pass. Any other gate that matches the command answers first. |
