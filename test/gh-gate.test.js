@@ -141,6 +141,58 @@ describe("chained, wrapped and nested", () => {
   });
 });
 
+describe("heredocs: an unquoted delimiter runs the body's substitutions", () => {
+  asks([
+    "cat <<EOF\n$(gh pr merge 60 --squash)\nEOF",
+    "cat <<-EOF\n\t$(gh pr merge 1)\n\tEOF",
+    "cat <<EOF\n`gh pr merge 1`\nEOF",
+    "cat <<EOF\n'$(gh pr merge 1)'\nEOF",
+    'cat <<EOF\n"\n# $(gh pr merge 1)\nEOF',
+    "cat <<EOF\n\\\\$(gh pr merge 1)\nEOF",
+    "cat <<EOF\r\n$(gh pr merge 1)\r\nEOF\r\n",
+    "cat <<EOF\n$(echo ')' && gh pr merge 1)\nEOF",
+    "cat <<EOF\n$(cat <<X\n$(gh pr merge 1)\nX\n)\nEOF",
+    "cat <<A <<'B'\n$(gh pr merge 1)\nA\nx\nB",
+    "cat <<'A' <<B\nx\nA\n$(gh pr merge 1)\nB",
+    "cat <<'EOF'\nx\nEOF\ngh pr merge 1",
+    'gh pr create --body "$(cat <<EOF\n$(gh pr merge 1)\nEOF\n)"',
+    "x=$(cat <<EOF\n$(gh pr merge 1)\nEOF)",
+    "x=$(cat <<'EOF'\ny\nEOF) && gh pr merge 1",
+    "bash -c 'cat <<EOF\n$(gh pr merge 1)\nEOF'",
+    // `<<` that starts no heredoc hides nothing after it
+    "echo '<<EOF'\ngh pr merge 1\nEOF",
+    'echo "<<EOF"\n$(gh pr merge 1)\nEOF',
+    "ls # <<EOF\ngh pr merge 1\nEOF",
+    "echo $((1<<n))\ngh pr merge 1\nn",
+    "((x <<= n))\ngh pr merge 1\nn",
+    "cat <<< EOF\ngh pr merge 1\nEOF",
+    'cat <<< "$(gh pr merge 1)"',
+    // a body line is not the terminator unless it matches exactly
+    "cat <<EOF\n  EOF\n'$(gh pr merge 1)'\nEOF",
+    "cat <<EOF\nx \\\nEOF\n'$(gh pr merge 1)'\nEOF",
+    "cat <<'EOF'\nx \\\nEOF\ngh pr merge 1",
+    // unterminated: bash still expands the body
+    "cat <<EOF\n'$(gh pr merge 1)'",
+  ]);
+  passes([
+    "cat <<EOF\ngh pr merge 1\nEOF",
+    "cat <<EOF\n\\$(gh pr merge 1) \\`gh pr merge 1\\`\nEOF",
+    "cat <<EOF\n$(date) gh pr merge 1\nEOF",
+    "cat <<'EOF'\n`gh pr merge 1`\nEOF",
+    'cat <<"EOF"\n$(gh pr merge 1)\nEOF',
+    "cat <<\\EOF\n$(gh pr merge 1)\nEOF",
+    "cat <<-'EOF'\n\t$(gh pr merge 1)\n\tEOF",
+    "cat <<'A' <<'B'\n$(gh pr merge 1)\nA\n$(gh pr merge 2)\nB",
+    "gh pr create --body \"$(cat <<'EOF'\nfix: run `gh pr merge` and $(gh repo delete) isn't run\ngh pr merge 1\nEOF\n)\"",
+    "git log -1 && x=$(cat <<'EOF'\n$(gh pr merge 1)\nEOF)",
+  ]);
+  test("a commit message in a quoted heredoc asks for git only, not gh", () => {
+    const r = run("git commit -m \"$(cat <<'EOF'\ngh pr merge 1 and `gh repo delete`\n$(gh pr merge 2)\nEOF\n)\"");
+    assert.equal(r.kind, "git");
+    assert.doesNotMatch(r.reason, /GitHub/);
+  });
+});
+
 describe("gh api method", () => {
   asks([
     "gh api -X DELETE repos/a/b/rulesets/1",

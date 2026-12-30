@@ -384,7 +384,9 @@ that only mentions a command (`grep "gh pr merge"`). `pr create`, `issue`,
   query from a file, stdin or a variable, one with a backslash or an undeclared
   `$name`, or any `--input`, asks. Write the query inline, in single quotes.
 - `gh` is found behind env assignments, wrappers and global flags, inside
-  `bash -c`, `eval`, `pwsh -Command` and `$( )` or backtick substitutions.
+  `bash -c`, `eval`, `pwsh -Command` and `$( )` or backtick substitutions,
+  including those in the body of a Bash heredoc whose delimiter is unquoted
+  (`<<EOF`); a quoted one (`<<'EOF'`) makes the body plain data.
   Nesting deeper than five levels asks.
 - The gate is the last one checked, so a command that also trips another gate is
   answered and logged by that one. It does not feed the Stop gate.
@@ -393,7 +395,7 @@ that only mentions a command (`grep "gh pr merge"`). `pr create`, `issue`,
 extensions that already exist (`gh alias list`), scripts and `python -c`,
 variables (`$GH pr merge`), `$(which gh)`, `/usr/bin/env gh`, `Start-Process gh`,
 heredocs piped into a shell, `ssh host`, `cmd /c`, `$'...'` quoting, `$(...)` in
-the body of an unquoted heredoc, brace expansion (`gh {pr,merge} 1`),
+a PowerShell `@"..."@` here-string, brace expansion (`gh {pr,merge} 1`),
 `find -exec`, GitHub tools of an MCP server, and Claude Code's `Monitor` tool, which runs shell commands and is not in the
 hook matcher. Like every gate, it applies only when wired and
 [fails open](#it-fails-open).

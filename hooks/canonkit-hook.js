@@ -1100,9 +1100,8 @@ function shellSource(cmd) {
 // keepBraces: `{` and `}` split commands only when they group one. Inside a word
 // (`${R}`, `repos/{owner}`, `xargs -I{}`) they stay, so the flags after them are
 // not cut off into another segment. Only the gh gate asks for it.
-function shellSegments(cmd, tool, markRedirects = false, keepBraces = false) {
+function shellSegments(cmd, tool, markRedirects = false, keepBraces = false, src = shellSource(cmd)) {
   const esc = tool === "PowerShell" ? "`" : "\\";
-  const src = shellSource(cmd);
   // The closing quote of a "..." whose body starts at j; a string inside a
   // `$( )` in it ("$(echo "x")") is skipped whole.
   const closeDouble = (j) => {
@@ -1608,12 +1607,173 @@ function ghWrites(args) {
   });
 }
 
+// Bash, for the gh gate only: shellSource's regex cannot tell a `<<` in quotes,
+// a comment or arithmetic from a heredoc, nor an unquoted delimiter (whose body
+// runs its substitutions) from a quoted one (whose body is data).
+const HEREDOC = /<<(-?)[ \t]*((?:'[^'\n]*'|"(?:\\.|[^"\\\n])*"|\\.|[^\s'"\\;&|()<>`])+)/y;
+
+const lineEnd = (src, p) => {
+  const n = src.indexOf("\n", p);
+  return n < 0 ? src.length : n;
+};
+
+// Where the heredoc body starting at `p` ends and where the command text
+// resumes, as [bodyEnd, resume]; null when no line terminates it.
+function heredocEnd(src, { word, tabs, quoted, inSubstitution }, p) {
+  while (p < src.length) {
+    let end = lineEnd(src, p),
+      line = src.slice(p, end);
+    // An unquoted body joins continued lines before looking for the delimiter.
+    while (!quoted && end < src.length && /\\*$/.exec(line)[0].length % 2) {
+      const next = lineEnd(src, end + 1);
+      line = line.slice(0, -1) + src.slice(end + 1, next);
+      end = next;
+    }
+    const text = (tabs ? line.replace(/^\t+/, "") : line).replace(/\r$/, "");
+    if (text === word) return [p, end + 1];
+    // Inside `$( )`, bash also takes `EOF)`.
+    if (inSubstitution && text.startsWith(`${word})`)) return [p, p + line.indexOf(word) + word.length];
+    p = end + 1;
+  }
+  return null;
+}
+
+// The bodies of the pending heredocs, the first starting at `at`: those the
+// shell expands, where the command text resumes, and whether one never ended
+// (bash reads the rest as its body).
+function heredocBodies(src, pending, at) {
+  const bodies = [];
+  for (const heredoc of pending) {
+    const found = heredocEnd(src, heredoc, at);
+    if (!heredoc.quoted) bodies.push(src.slice(at, found ? found[0] : src.length));
+    if (!found) return { bodies, at, open: true };
+    at = found[1];
+  }
+  return { bodies, at, open: false };
+}
+
+// What the `(` or `$(` at i opens, and the index of its last character.
+function openParen(src, i, top) {
+  const dollar = src[i] === "$";
+  const paren = dollar ? i + 1 : i;
+  if (top === "arithmetic" && !dollar) return { kinds: ["arithmetic"], last: paren };
+  if (src[paren + 1] === "(") return { kinds: ["arithmetic", "arithmetic"], last: paren + 1 };
+  return { kinds: [dollar ? "substitution" : "subshell"], last: paren };
+}
+
+// The index of the quote closing the '...' or $'...' opened at i.
+function closeSingle(src, i) {
+  const ansi = src[i - 1] === "$";
+  for (i++; i < src.length && src[i] !== "'"; i++) if (ansi && src[i] === "\\") i++;
+  return i;
+}
+
+// The quoting, comment or nesting that starts at i: updates `stack` and returns
+// the index of its last character (i itself when nothing does).
+function lexBash(src, i, stack) {
+  const c = src[i],
+    top = stack[stack.length - 1];
+  if (c === "\\") return i + 1;
+  if (c === "`" || c === '"') {
+    const kind = c === "`" ? "backtick" : "double";
+    if (top === kind) stack.pop();
+    else stack.push(kind);
+  } else if ((c === "$" && src[i + 1] === "(") || (c === "(" && top !== "double")) {
+    const { kinds, last } = openParen(src, i, top);
+    stack.push(...kinds);
+    return last;
+  } else if (top === "double") return i;
+  else if (c === "'") return closeSingle(src, i);
+  else if (c === "#" && (i === 0 || /[\s;&|()<>]/.test(src[i - 1]))) return lineEnd(src, i) - 1;
+  else if (c === ")") stack.pop();
+  return i;
+}
+
+// Reads Bash from `start`: `code` is the text without heredoc bodies, `bodies`
+// the ones the shell expands. With `single`, `start` is a `$(` and the reading
+// stops at `end`, the `)` that closes it. A heredoc with no terminator stays in
+// `code` as well, so a misread here asks instead of hiding a command.
+function readBash(src, start = 0, single = false) {
+  const stack = [],
+    bodies = [];
+  let pending = [],
+    code = "",
+    kept = start,
+    open = false,
+    i = start;
+  for (; i < src.length; i++) {
+    const c = src[i],
+      top = stack[stack.length - 1];
+    if (c !== "<" && c !== "\n") {
+      i = lexBash(src, i, stack);
+      if (single && c === ")" && !stack.length) break;
+    } else if (top === "double") continue;
+    else if (src.startsWith("<<<", i)) i += 2;
+    else if (src.startsWith("<<", i) && top !== "arithmetic" && !open) {
+      HEREDOC.lastIndex = i;
+      const m = HEREDOC.exec(src);
+      if (!m) i++;
+      else {
+        pending.push(heredocOf(m, top));
+        i += m[0].length - 1;
+      }
+    } else if (c === "\n" && pending.length) {
+      const read = heredocBodies(src, pending, i + 1);
+      pending = [];
+      open = read.open;
+      bodies.push(...read.bodies);
+      code += src.slice(kept, i + 1);
+      kept = read.at;
+      i = read.at - 1;
+    }
+  }
+  return { code: code + src.slice(kept), bodies, end: i };
+}
+
+// A HEREDOC match: quoting any part of the delimiter makes the body data.
+function heredocOf([, dash, raw], top) {
+  return {
+    tabs: dash === "-",
+    quoted: /['"\\]/.test(raw),
+    word: raw.replace(/'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g, (_, single, double, escaped) => single ?? double ?? escaped),
+    inSubstitution: top === "substitution",
+  };
+}
+
+// The substitutions a heredoc body with an unquoted delimiter runs: quotes and
+// `#` are literal there, only a backslash escapes.
+function heredocSubstitutions(body) {
+  const out = [];
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === "\\") i++;
+    else if (c === "$" && body[i + 1] === "(") {
+      const { end } = readBash(body, i, true);
+      out.push(body.slice(i + 2, end));
+      i = end;
+    } else if (c === "`") {
+      let j = i + 1;
+      while (j < body.length && body[j] !== "`") j += body[j] === "\\" ? 2 : 1;
+      out.push(body.slice(i + 1, j).replace(/\\`/g, "`"));
+      i = j;
+    }
+  }
+  return out;
+}
+
+// What the gh gate reads of a command: the command text, and the substitutions
+// found in heredoc bodies.
+function ghSource(cmd, tool) {
+  if (tool === "PowerShell") return { src: shellSource(cmd), inBodies: [] };
+  const { code, bodies } = readBash(String(cmd));
+  return { src: code.replace(/\\\r?\n/g, " "), inBodies: bodies.flatMap(heredocSubstitutions) };
+}
+
 // The text inside every `$( )` and backtick substitution the shell would run:
 // unquoted or in double quotes, never in single quotes or a comment.
-function substitutions(cmd, tool) {
+function substitutions(src, tool) {
   const ps = tool === "PowerShell";
   const esc = ps ? "`" : "\\";
-  const src = shellSource(cmd);
   // The index of the `)` that closes a `$(` whose body starts at j.
   const closeParen = (j) => {
     let depth = 0,
@@ -1694,7 +1854,8 @@ function ghCommandWords(words, tool) {
 // Whether a command line holds a `gh` call that changes GitHub state.
 function ghMutation(cmd, tool, depth = 0) {
   if (depth > GH_MAX_DEPTH) return true;
-  for (const seg of shellSegments(cmd, tool, true, true)) {
+  const { src, inBodies } = ghSource(cmd, tool);
+  for (const seg of shellSegments(cmd, tool, true, true, src)) {
     const { words } = redirectsOf(seg);
     const [command, ...args] = ghCommandWords(words, tool);
     if (command === undefined) continue;
@@ -1707,7 +1868,7 @@ function ghMutation(cmd, tool, depth = 0) {
     const nested = nestedCommand(name, args, tool);
     if (nested && ghMutation(nested.cmd, nested.tool, depth + 1)) return true;
   }
-  return substitutions(cmd, tool).some((inner) => ghMutation(inner, tool, depth + 1));
+  return [...substitutions(src, tool), ...inBodies].some((inner) => ghMutation(inner, tool, depth + 1));
 }
 
 // ---- PATCH TEXT (for the adapters; evaluate() never calls it) ----

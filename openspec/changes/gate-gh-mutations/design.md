@@ -38,7 +38,7 @@ Goal: a confirmation on the ordinary ways an agent writes to GitHub through `gh`
 
 ## Limits (to be written in the docs)
 
-Not seen: `curl`/`Invoke-RestMethod` with a token, pre-existing aliases (`gh alias list`) and extensions, scripts and `python -c`, variables (`$GH pr merge`), `$(which gh)`, `/usr/bin/env gh`, `Start-Process gh`, heredocs piped into a shell, `ssh host`, `cmd /c`, `$'...'` quoting, `$(...)` in an unquoted heredoc body, brace expansion (`gh {pr,merge}`), `find -exec`, MCP GitHub tools, and the `Monitor` tool, which runs shell commands and is not in the hook matcher. The hook fails open on internal errors and applies only when wired. Do not document "ask means denied" for auto mode as fact until task 4.2 has confirmed it.
+Not seen: `curl`/`Invoke-RestMethod` with a token, pre-existing aliases (`gh alias list`) and extensions, scripts and `python -c`, variables (`$GH pr merge`), `$(which gh)`, `/usr/bin/env gh`, `Start-Process gh`, heredocs piped into a shell, `ssh host`, `cmd /c`, `$'...'` quoting, `$(...)` in a PowerShell `@"..."@` here-string, brace expansion (`gh {pr,merge}`), `find -exec`, MCP GitHub tools, and the `Monitor` tool, which runs shell commands and is not in the hook matcher. The hook fails open on internal errors and applies only when wired. Do not document "ask means denied" for auto mode as fact until task 4.2 has confirmed it.
 
 **The boundary is on GitHub's side.** An agent with the owner's login can do what the owner can, including deleting a ruleset. What actually limits it: a token without the Administration permission for unattended runs, or a separate machine account without admin or bypass. A "require a pull request" rule with zero approvals does not stop the same identity from merging its own PR.
 

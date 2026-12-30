@@ -380,12 +380,15 @@ class TokenTests(Base):
         self.assertIn("422", reply["error"])
         self.github.error_message = None
         self.task()
-        self.bare.chmod(0o500)  # push falha no git
-        self.addCleanup(self.bare.chmod, 0o700)
-        (self.bare / "objects").chmod(0o500)
-        self.addCleanup((self.bare / "objects").chmod, 0o700)
+        # o remoto recusa o push (vale também como root) e devolve segredos no stderr do git
+        hook = self.bare / "hooks" / "pre-receive"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_bytes(f"#!/bin/sh\necho 'recusado {TOKEN}0002 {jwt_like}' >&2\nexit 1\n".encode())
+        hook.chmod(0o755)
         failed = self.push()
         self.assertFalse(failed["ok"])
+        self.assertIn("git push falhou", failed["error"])
+        self.assertIn("recusado *** ***", failed["error"])
         everything = json.dumps([reply, failed]) + (self.tmp / "audit.jsonl").read_text()
         key_line = pathlib.Path(self.key).read_text().splitlines()[1]
         for secret in (TOKEN, jwt_like, "PRIVATE KEY", key_line, "Authorization"):
