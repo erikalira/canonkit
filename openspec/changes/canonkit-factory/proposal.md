@@ -10,6 +10,7 @@ The software factory (unattended runs of Claude Code over a backlog, publishing 
 - The factory and broker code ship in the package. `canonkit install` never installs or starts them.
 - Project list and settings move to `~/.canonkit/factory.json`, outside the package and the repository. `prototipo-fabrica/` and its personal `config.json` are removed from the repository.
 - The broker stays a root-installed copy under its own user. `factory setup` prints the `sudo` command and never escalates by itself.
+- The factory may run as the maintainer's own user, copy the listed development env files into its clones and start local services on rootless Docker. The agent gets no Docker socket.
 - Linux and WSL only; other platforms get a clear "not supported".
 
 ## Non-goals

@@ -52,6 +52,39 @@ The agent and validation sandboxes SHALL deny writes to the configuration, the f
 - **WHEN** a task tries to write `~/.canonkit/factory.json`
 - **THEN** the write is denied
 
+### Requirement: Weaker isolation is explicit
+Under a user that has `sudo` or Windows interop, setup MUST refuse unless `--allow-weak-isolation` is given. It MUST refuse a user in `docker`, `lxd`, `incus-admin` or `disk`, or with `NOPASSWD` sudo rules.
+
+#### Scenario: Own user with sudo
+- **WHEN** setup runs for a user in `sudo` without the flag
+- **THEN** it refuses and says what the flag gives up
+
+#### Scenario: Docker group
+- **WHEN** setup runs with the flag for a user in `docker`
+- **THEN** it refuses
+
+### Requirement: Only listed development env files enter a clone
+The factory SHALL copy only the files the project lists, and MUST refuse absolute paths, `..`, symlinks and files Git does not ignore. The copies MUST NOT reach a commit and SHALL be deleted with the worktree.
+
+#### Scenario: Path outside the working copy
+- **WHEN** a project lists `../other/.env`
+- **THEN** the task stops and nothing is copied
+
+#### Scenario: Worktree removed or quarantined
+- **WHEN** a task's worktree is removed or quarantined
+- **THEN** no copied env file remains
+
+### Requirement: The agent never drives Docker
+The agent and validation sandboxes MUST NOT reach any Docker socket. Local services SHALL be started by the orchestrator, on rootless Docker, from a definition the user owns outside every clone.
+
+#### Scenario: Agent tries the rootless socket
+- **WHEN** a task connects to the user's Docker socket
+- **THEN** the connection is denied
+
+#### Scenario: Compose file in a clone
+- **WHEN** a clone holds a `docker-compose.yml`
+- **THEN** the factory does not run it
+
 ### Requirement: Unsupported platforms say so
 On a platform other than Linux or WSL every factory verb SHALL fail with the reason and change nothing.
 

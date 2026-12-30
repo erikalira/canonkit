@@ -12,7 +12,12 @@
 4. **The factory cannot loosen its own gates.** For the canonkit repository only, the broker protects, from the repository root and whatever the configuration says: `factory/**`, `bin/**`, `hooks/**`, `agents/**`, `skills/**`, `scripts/**`, `package.json` and the lockfile. Other repositories' `factory/` folders are not affected.
 5. **Root stays explicit, from a source non-root users cannot write.** Root never copies or runs anything from a path a non-root user can write. The documented commands fetch an exact version into a new root-owned directory, with a root-owned cache and `--ignore-scripts`, and verify registry integrity and signatures; the user reviews that copy and runs setup from it. Checksums printed by the source package prove nothing and are not used.
 5a. **Sandboxes deny writes** by the agent and validation steps to `factory.json`, the factory's code and other tasks' state, explicitly and with a test: other settings can otherwise leave `~/.canonkit` writable.
-6. **Separate factory user** remains the supported setup: no `sudo`, `docker` or `lxd`, no Windows interop. canonkit must be installed for that user so the agents load. Who does what: an administrator user runs the root steps with a config file they reviewed; `factory.json` in use lives in the factory user's home, and the factory user runs `setup` (copy), `doctor` and `run`. The uninstaller stays in the root-owned copy, so removing the command later strands nothing.
+6. **The factory may run as the maintainer's own user** (maintainer decision, 2026-12-29), so that it can use the local development environment. A separate factory user stays supported and is the stronger setup. Running as one's own user:
+   - That user is not in `docker`, `lxd`, `incus-admin` or `disk`; setup refuses those, with or without the flag below.
+   - `sudo` membership and Windows interop need `--allow-weak-isolation`; `doctor` and `run` say that the broker key is then protected from the sandboxed agent only, not from other code running as that user. `NOPASSWD` rules are refused.
+   - Who does what: the user runs the `sudo` steps and then `setup` (copy), `doctor` and `run`. The uninstaller stays in the root-owned copy, so removing the command later strands nothing.
+6a. **Development env files are copied into clones.** `factory.json` names, per project, a source working copy and a list of relative file paths. The orchestrator copies them into the task's worktree before `setup`. Only regular files that Git ignores are copied; absolute paths, `..` and symlinks are refused. The copies never reach a commit and are deleted when the worktree is removed or quarantined. Assumption, stated by the maintainer: these files hold development values only, no real tokens. The agent can read them, and `setup` has network.
+6b. **Local services run on rootless Docker, started by the orchestrator.** The service definition is a file the user owns outside every clone; a compose file from a clone is never run. The agent and validation sandboxes never get a Docker socket: whoever holds a rootless daemon's socket can mount the user's home into a container. Commands that drive Docker themselves (Testcontainers, `docker compose` inside a validation) are therefore not supported; those checks stay in CI or with the user.
 7. **Versions.** The broker reports a protocol version; `factory run` stops on a mismatch and says to run setup again.
 8. **Platform.** Linux and WSL. Elsewhere every verb exits non-zero with the reason. Factory tests run only on the Linux CI jobs; the rest of the matrix is unchanged.
 
@@ -26,6 +31,11 @@
 - Package grows with Linux-only Bash and Python.
 - Prototype state is not moved (worktrees hold absolute paths): finish open tasks, then start fresh.
 - The published `config.json` stays in git history.
+- Under the maintainer's own user, a sandbox escape reaches that user's SSH keys, `gh` login and other files, and the user's own `allowRead` and `network.allowedDomains` settings add to the factory's.
+
+## Open questions
+
+- Can a sandboxed validation reach a service on the host's `localhost`? On Linux the sandbox has its own network namespace, so this may need a proxy or another mechanism. Not tested; 6b depends on it.
 
 ## Rollback
 
