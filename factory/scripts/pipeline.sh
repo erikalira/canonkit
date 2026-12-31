@@ -91,12 +91,13 @@ prepare_worktree() {
 }
 
 # "caminho<TAB>hash" de tudo que difere do HEAD ou não é rastreado. Falha se o git falhar.
-dirty_list() {
+# Com o argumento "rastreados", deixa de fora os não rastreados.
+dirty_list() { # [rastreados]
   local wt path h tmp
   wt=$(worktree_dir "$T_PROJ" "$T_ID")
   tmp=$(mktemp) || return 1
   if ! wt_git "$T_PROJ" "$T_ID" diff --no-renames --name-only -z HEAD >"$tmp" ||
-    ! wt_git "$T_PROJ" "$T_ID" ls-files --others --exclude-standard -z >>"$tmp"; then
+    { [[ ${1:-} != rastreados ]] && ! wt_git "$T_PROJ" "$T_ID" ls-files --others --exclude-standard -z >>"$tmp"; }; then
     rm -f "$tmp"
     return 1
   fi
@@ -371,6 +372,9 @@ stage_validate() {
   tree=$(wt_git "$p" "$id" write-tree) || { task_block "há conflitos sem resolver"; return 1; }
 
   fp=$(git_fingerprint "$p" "$id") || { task_block "não foi possível conferir o git"; return 1; }
+  # antes x depois: o que o setup já tinha mudado não conta
+  local tracked tracked_after changed
+  tracked=$(dirty_list rastreados) || { task_block "git falhou ao conferir os arquivos antes da validação"; return 1; }
   if ! run_validations; then
     tset '.feedback = $f' --arg f "Validação falhou. $VALIDATION_TAIL"
     task_fail "validação obrigatória falhou" agent
@@ -386,6 +390,10 @@ stage_validate() {
     task_block "a validação modificou arquivos da mudança; árvore não confere"
     return 1
   fi
+  # arquivo rastreado fora da mudança: a árvore confere, mas não é o conteúdo que foi validado
+  tracked_after=$(dirty_list rastreados) || { task_block "git falhou ao conferir os arquivos depois da validação"; return 1; }
+  changed=$(sort <(printf '%s\n' "$tracked") <(printf '%s\n' "$tracked_after") | uniq -u | cut -f1 | grep . | sort -u | paste -sd' ' -)
+  [[ -z $changed ]] || { task_block "a validação modificou arquivos rastreados: $changed"; return 1; }
   local hits
   hits=$(review_hits "$p" "$id" "$base") || { task_block "não foi possível listar caminhos de revisão"; return 1; }
   tset '.status = "ready_to_commit" | .resume_from = "commit" | .validated_tree = $t
@@ -516,7 +524,10 @@ stage_push() {
   if [[ $remote != "$commit" ]]; then
     out=$STATE_DIR/tasks/$p/$id.cmd.out
     # pre-push versionado roda no sandbox; o push em si não executa hooks
-    run_hook "$p" "$id" "$(tget .base_head)" "$out" pre-push origin
+    # mesmos argumentos e stdin do git; remoto zerado = branch ainda não existe
+    local ref=refs/heads/$branch
+    HOOK_STDIN="$ref $commit $ref ${remote:-${commit//?/0}}" \
+      run_hook "$p" "$id" "$(tget .base_head)" "$out" pre-push origin "$(repo_url "$p")"
     rc=$?
     append_log "pre-push ($rc)" "$out"
     rm -f "$out"

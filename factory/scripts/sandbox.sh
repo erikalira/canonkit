@@ -88,7 +88,8 @@ run_sandboxed() {
 }
 
 # Hook de git do projeto, só se versionado no commit base (hooks não versionados são ignorados).
-# run_hook PROJ ID BASE SAÍDA NOME [ARG]   0=passou ou não existe, 125=difere do versionado
+# run_hook PROJ ID BASE SAÍDA NOME [ARG...]   0=passou ou não existe, 125=difere do versionado
+# HOOK_STDIN, se definida na chamada, vira a entrada do hook.
 run_hook() {
   local p=$1 id=$2 base=$3 out=$4 name=$5 arg=${6:-} wt src rel blob cmd rc
   wt=$(worktree_dir "$p" "$id")
@@ -100,12 +101,10 @@ run_hook() {
     # shellcheck disable=SC2016 # expansão acontece dentro do sandbox
     printf -v cmd 'PATH="$PWD/node_modules/.bin:$PATH" sh -e %q' "$rel"
     SANDBOX_EXTRA=()
-    if [[ $name == commit-msg ]]; then
-      SANDBOX_EXTRA=(--bind "$arg" "$arg")
-      printf -v cmd '%s %q' "$cmd" "$arg"
-    elif [[ -n $arg ]]; then
-      printf -v cmd '%s %q' "$cmd" "$arg"
-    fi
+    [[ $name != commit-msg ]] || SANDBOX_EXTRA=(--bind "$arg" "$arg")
+    (($# < 6)) || printf -v cmd '%s%s' "$cmd" "$(printf ' %q' "${@:6}")"
+    # run_bounded fecha o stdin, então a entrada vai dentro do comando
+    [[ -z ${HOOK_STDIN:-} ]] || printf -v cmd '%s <<<%q' "$cmd" "$HOOK_STDIN"
     run_sandboxed "$p" "$id" 0 "$(timeout_secs "$p")" "$out" "$cmd"
     rc=$?
     SANDBOX_EXTRA=()

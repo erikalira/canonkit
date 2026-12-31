@@ -341,6 +341,23 @@ test_validation_failure() {
   check no_publish alpha
 }
 
+test_validation_rewriting_tracked_file_blocks() {
+  new_project alpha
+  # o setup já sujou o arquivo: vale a diferença entre antes e depois da validação
+  cfg_edit '.projects.alpha.setup = ["echo setup >>test/a.test.js"]
+    | .projects.alpha.validation = ["echo validacao >>test/a.test.js"]'
+  factory --once
+  eq "$(state alpha .status)" blocked status
+  has "$(state alpha .reason)" "arquivos rastreados: test/a.test.js"
+  check no_publish alpha
+  new_project beta
+  cfg_edit '.projects.alpha.enabled = false
+    | .projects.beta.setup = ["echo setup >>test/a.test.js"]
+    | .projects.beta.validation = ["echo saida >build.log"]'
+  factory --once
+  eq "$(state beta .status)" pr_open "setup e saída de build não contam"
+}
+
 test_empty_validation_blocks() {
   new_project alpha
   cfg_edit '.projects.alpha.validation = []'
@@ -703,6 +720,22 @@ test_request_survives_rejected_push() { # N1
   has "$(<"$T/ctl/prompt")" preserve
 }
 
+test_pre_push_hook_gets_git_input() {
+  new_project alpha
+  # shellcheck disable=SC2016 # expansão é do hook
+  add_hook alpha pre-push 'echo "args=$*"; while read -r linha; do echo "stdin=$linha"; done'
+  factory --once
+  local ref first log
+  ref=refs/heads/claude/factory/$(task_id alpha)
+  first=$(state alpha .commit)
+  log=$(cat "$FACTORY_HOME"/logs/alpha/*.log)
+  has "$log" "args=origin $T/remotes/erikalira/alpha.git" argumentos
+  has "$log" "stdin=$ref $first $ref 0000000000000000000000000000000000000000" "branch novo"
+  ci_fails
+  factory --once
+  has "$(cat "$FACTORY_HOME"/logs/alpha/*.log)" "stdin=$ref $(state alpha .commit) $ref $first" "branch existente"
+}
+
 test_diverged_remote_blocks() { # N2
   new_project alpha
   chmod -R a-w "$T/remotes/erikalira/alpha.git"
@@ -958,6 +991,18 @@ test_max_open() { # A6
   cfg_edit '.projects.alpha.max_open = 2'
   factory --once
   eq "$(calls)" 2
+}
+
+test_max_open_counts_adopted_pr() { # state/ perdido
+  new_project alpha main $'- [ ] Um <!-- id: um -->\n- [ ] Dois <!-- id: dois -->\n'
+  factory --once
+  rm -rf "$FACTORY_HOME/state"
+  factory --dry-run
+  has "$(<"$T/out")" "max_open=1" dry-run
+  check test ! -e "$FACTORY_HOME/state"
+  factory --once
+  eq "$(calls)" 1 chamadas
+  has "$(<"$T/out")" "max_open=1"
 }
 
 test_max_open_counts_blocked() { # A6

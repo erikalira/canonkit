@@ -180,7 +180,7 @@ open_count() { # PROJ
 
 # Decide o que fazer no projeto. Define PLAN_ID, PLAN_ITEM (JSON|null), PLAN_REASON e PLAN_SKIPS.
 plan_project() { # PROJ
-  local p=$1 last interval branch tmp items='[]' rc i n=0 text id f status remote prs open name hit max_open
+  local p=$1 last interval branch tmp items='[]' rc i n=0 text id f status remote prs open name hit max_open unsaved=0
   local -a ids=()
   local open_ids=""
   PLAN_ID="" PLAN_ITEM=null PLAN_REASON="" PLAN_SKIPS=()
@@ -273,7 +273,11 @@ plan_project() { # PROJ
     prs=$(pr_by_head "$p" "$(task_branch "$id")") || { PLAN_REASON="falha ao consultar PRs (gh)"; return 1; }
     if [[ $(jq length <<<"$prs") != 0 ]]; then
       PLAN_SKIPS+=("$id: já existe PR #$(jq -r '.[0].number' <<<"$prs")")
-      ((DRY_RUN)) || adopt_pr "$p" "$id" "$text" "$branch" "$prs"
+      if ! ((DRY_RUN)); then
+        adopt_pr "$p" "$id" "$text" "$branch" "$prs"
+      elif [[ $(jq 'any(.[]; .state == "OPEN")' <<<"$prs") == true ]]; then
+        unsaved=$((unsaved + 1)) # o dry-run não grava estado, mas o PR conta no limite
+      fi
       continue
     fi
     if [[ -n $remote ]]; then
@@ -289,6 +293,11 @@ plan_project() { # PROJ
     done < <(item_openspec_names "$text")
     [[ -z $hit ]] || { PLAN_SKIPS+=("$id: PR #$hit já trata o change OpenSpec"); continue; }
 
+    # PRs adotados neste laço também ocupam o limite
+    if (($(open_count "$p") + unsaved >= ${max_open:-1})); then
+      PLAN_REASON="limite de tarefas em aberto (max_open=${max_open:-1})"
+      return 1
+    fi
     PLAN_ID=$id
     PLAN_ITEM=$(jq -c --arg b "$branch" ".[$i] + {default_branch: \$b}" <<<"$items")
     PLAN_REASON=$(jq -r ".[$i].title" <<<"$items" | cut -c1-90)
