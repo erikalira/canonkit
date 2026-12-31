@@ -133,7 +133,9 @@ Controles técnicos:
   `~/.cargo` (`CARGO_HOME` e caches são por tarefa); `permissions.deny` para git que escreve, `gh`, publicação,
   deploy, docker, `sudo`, `wsl.exe`, WebFetch e WebSearch. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` faz o Claude Code
   ignorar, no Linux (segundo a documentação; não exercitado aqui), o `excludedCommands` do seu
-  `~/.claude/settings.json`.
+  `~/.claude/settings.json`. Essa variável também troca o modo `auto` pelo `default`, sem o classificador do
+  modo auto; por isso `--allowedTools` libera a edição só na worktree da tarefa e o Bash, sempre dentro do
+  sandbox. Os `permissions.deny` continuam vencendo.
 - **Setup, validação e hooks**: dentro do `bwrap`, HOME vazio salvo toolchains (somente leitura), `.git`
   somente leitura, sem `/run` nem `/mnt`, sem credenciais, sem rede (exceto setup). Sem `bwrap` funcional, nada
   roda.

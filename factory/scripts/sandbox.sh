@@ -204,6 +204,8 @@ run_agent() {
   model=$(cfg '.global.model')
   budget=$(peff "$p" budget_usd)
   # SCRUB: tira credenciais dos subprocessos e faz o Claude Code ignorar excludedCommands no Linux.
+  # Com SCRUB o modo auto vira default (tudo que pediria aprovação é negado), por isso --allowedTools:
+  # edição só na worktree e Bash, que nunca roda fora do sandbox; os deny das settings vencem.
   # Caches próprios por tarefa: o agente não escreve em ~/.cargo nem em ~/.npm.
   local -a environment=(env -i "HOME=$HOME" "PATH=$PATH" "USER=${USER:-$(id -un)}" LANG=C.UTF-8 TERM=dumb
     CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 GH_CONFIG_DIR=/nonexistent "CARGO_HOME=$cache/cargo" "RUSTUP_HOME=$HOME/.rustup"
@@ -213,6 +215,7 @@ run_agent() {
   done
   local -a cmd=(claude -p "$prompt"
     --permission-mode auto --permission-prompts none
+    --allowedTools "Edit(/$wt/**)" Bash
     --output-format json --json-schema "$(agent_schema)"
     --settings "$settings" --strict-mcp-config)
   [[ -z $model ]] || cmd+=(--model "$model")

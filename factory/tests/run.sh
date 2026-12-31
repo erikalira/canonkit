@@ -142,6 +142,9 @@ test_agent_hardening() {
   has "$args" $'--permission-mode\nauto'
   has "$args" $'--permission-prompts\nnone'
   has "$args" --strict-mcp-config
+  # com SCRUB o modo vira default: sem isto o agente não consegue editar nem rodar testes.
+  [[ $args == *$'\n--allowedTools\nEdit(/'"$FACTORY_HOME/state/worktrees/alpha/"*$'/**)\nBash\n--output-format\n'* ]] ||
+    fail "ferramentas permitidas: $args"
   grep -q GITHUB_TOKEN <<<"$env" && fail "ambiente vazou GITHUB_TOKEN"
   has "$env" CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
   eq "$(jq -r '.sandbox | "\(.enabled) \(.failIfUnavailable) \(.allowUnsandboxedCommands)"' "$settings")" "true true false"
