@@ -16,3 +16,11 @@ Regras:
       a saída. Se não, só marque o item como feito no todo.md.
 - [ ] Fase 14 do CANONKIT_ROADMAP.md: criar SOMENTE a proposta OpenSpec
       (proposal, design, specs, tasks). Não implementar.
+- [ ] Acesso da fábrica por GitHub App: criar SOMENTE a proposta OpenSpec
+      `factory-github-app` (proposal, design, specs, tasks). Não implementar.
+      Uma opção no config.json escolhe o acesso ao GitHub: `gh` (padrão, como
+      hoje) ou a App, pelo broker que já existe em `prototipo-fabrica/broker/`.
+      Com a App, os PRs saem em nome do robô, a chave fica só com o broker e uma
+      falha dele para a rodada, sem voltar ao login do `gh`. Manter a mesma pasta
+      e o mesmo cron, sem conta separada, Docker nem systemd para a fábrica.
+      Pronto quando `openspec validate factory-github-app --strict` passar.
