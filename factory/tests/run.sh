@@ -1097,6 +1097,16 @@ test_resume_requires_open_item() {
   eq "$(calls)" 1
 }
 
+test_cron_path_finds_nvm_claude() { # node do sistema no PATH do cron e claude só no NVM
+  local bin=$HOME/.nvm/versions/node/v22.1.0/bin sys=$T/sysbin out
+  mkdir -p "$bin" "$sys"
+  printf '#!/bin/sh\n' | tee "$bin/node" "$bin/claude" "$sys/node" >/dev/null
+  chmod +x "$bin/node" "$bin/claude" "$sys/node"
+  out=$(PATH=$sys:/usr/bin:/bin bash -c 'FACTORY_HOME=$1; source "$2/scripts/common.sh"
+    setup_path; command -v claude; command -v node' _ "$FACTORY_HOME" "$CODE")
+  eq "$out" "$bin/claude"$'\n'"$sys/node" "claude do NVM, node do sistema"
+}
+
 test_guard_git_failure_blocks() {
   new_project alpha
   local out

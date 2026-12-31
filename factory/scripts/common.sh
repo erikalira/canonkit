@@ -54,11 +54,12 @@ setup_path() {
   done
   unset IFS
   PATH=$clean
-  if ! command -v node >/dev/null && [[ -d $HOME/.nvm/versions/node ]]; then
-    node_bin=$(find "$HOME/.nvm/versions/node" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)
-    [[ -z $node_bin ]] || PATH=$node_bin/bin:$PATH
+  if [[ -d $HOME/.nvm/versions/node ]]; then
+    node_bin=$(find "$HOME/.nvm/versions/node" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)/bin
+    command -v node >/dev/null || PATH=$node_bin:$PATH
   fi
-  for entry in "$HOME/.local/bin" "$HOME/.cargo/bin"; do
+  # o NVM entra por último mesmo com node do sistema: o claude pode estar só nele
+  for entry in "$HOME/.local/bin" "$HOME/.cargo/bin" "${node_bin:-}"; do
     [[ -d $entry && :$PATH: != *":$entry:"* ]] && PATH=$PATH:$entry
   done
   export PATH
