@@ -1,5 +1,7 @@
 # Proposal
 
+> Closed without implementation: replaced by `factory-cron`. No spec was synced. The prototype it describes was removed; its last version is at `cd0facc`.
+
 ## Why
 
 The software factory (unattended runs of Claude Code over a backlog, publishing pull requests through a GitHub App broker) exists as a prototype folder. It uses canonkit's agents but is installed by hand, is not versioned with them and keeps one user's project list in the repository.

@@ -19,7 +19,9 @@ Regras:
 - [ ] Acesso da fábrica por GitHub App: criar SOMENTE a proposta OpenSpec
       `factory-github-app` (proposal, design, specs, tasks). Não implementar.
       Uma opção no config.json escolhe o acesso ao GitHub: `gh` (padrão, como
-      hoje) ou a App, pelo broker que já existe em `prototipo-fabrica/broker/`.
+      hoje) ou a App, pelo broker que já existe no histórico do git
+      (`git show cd0facc:prototipo-fabrica/broker/factory_broker.py`; a pasta
+      `prototipo-fabrica/` foi removida).
       Com a App, os PRs saem em nome do robô, a chave fica só com o broker e uma
       falha dele para a rodada, sem voltar ao login do `gh`. Manter a mesma pasta
       e o mesmo cron, sem conta separada, Docker nem systemd para a fábrica.

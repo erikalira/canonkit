@@ -11,5 +11,5 @@
 
 ## 3. Closing
 - [x] 3.1 README section and release notes, minor version
-- [ ] 3.2 Close `canonkit-factory` without implementation; ask the maintainer whether `prototipo-fabrica/` goes too
+- [x] 3.2 Close `canonkit-factory` without implementation (archived, specs not synced); `prototipo-fabrica/` removed with the maintainer's approval, last version at `cd0facc`
 - [ ] 3.3 The maintainer runs `canonkit factory install` in `~/fabrica` and sees one factory line in `crontab -l`
