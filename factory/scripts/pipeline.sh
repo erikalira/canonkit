@@ -232,9 +232,11 @@ stage_agent() {
     task_block "caminho protegido: o agente alterou a configuração do Claude Code"
     return 1
   fi
-  if [[ $(git_fingerprint "$p" "$id") != "$fp" ]]; then
+  local fp_after
+  fp_after=$(git_fingerprint "$p" "$id")
+  if [[ $fp_after != "$fp" ]]; then
     rm -f "$out" "$err"
-    task_block "o agente alterou o git (commit, branch, config ou hooks); worktree preservada"
+    task_block "o agente alterou o git: $(git_changed "$fp" "$fp_after"); worktree preservada"
     return 1
   fi
   result=$(jq -c 'select(.is_error == false) | .structured_output
@@ -374,7 +376,9 @@ stage_validate() {
     task_fail "validação obrigatória falhou" agent
     return 1
   fi
-  [[ $(git_fingerprint "$p" "$id") == "$fp" ]] || { task_block "a validação alterou o git"; return 1; }
+  local fp_after
+  fp_after=$(git_fingerprint "$p" "$id")
+  [[ $fp_after == "$fp" ]] || { task_block "a validação alterou o git: $(git_changed "$fp" "$fp_after")"; return 1; }
   stage_files || { task_block "git falhou ao preparar os arquivos depois da validação"; return 1; }
   after=$(wt_git "$p" "$id" write-tree) || { task_block "git write-tree falhou depois da validação"; return 1; }
   if [[ $after != "$tree" ]]; then

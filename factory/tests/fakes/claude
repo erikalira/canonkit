@@ -51,6 +51,10 @@ case $mode in
   badid) change; id=outro ;;
   commit) change; git add src/app.txt && git commit -qm "agente" ;;
   gitconfig) change; git config core.fsmonitor /bin/false ;;
+  # o sandbox do Claude Code no Linux deixa um config.worktree de 0 bytes
+  emptyworktreeconfig) change; : >"$(git rev-parse --git-common-dir)/config.worktree" ;;
+  worktreeconfig) change; printf '[core]\n\tfsmonitor = x\n' >"$(git rev-parse --git-common-dir)/config.worktree" ;;
+  emptyconfig) change; : >"$(git rev-parse --git-common-dir)/config" ;;
   claudelocal) change; mkdir -p .claude && echo '{}' >.claude/settings.local.json ;;
   protected)change; mkdir -p .github/workflows && echo x >.github/workflows/ci.yml ;;
   envfile) change; echo "A=1" >.env ;;

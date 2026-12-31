@@ -364,7 +364,13 @@ test_secret_content() {
 test_skipped_test() { blocked_by skiptest "teste desativado"; }
 test_deleted_test() { blocked_by deltest "teste removido"; }
 test_agent_commit_blocked() { blocked_by commit "o agente alterou o git"; }
-test_agent_git_config_blocked() { blocked_by gitconfig "o agente alterou o git"; }
+test_agent_git_config_blocked() { blocked_by gitconfig "o agente alterou o git: repos/alpha/.git/config;"; }
+test_worktree_config_content_blocked() { blocked_by worktreeconfig "repos/alpha/.git/config.worktree;"; }
+test_emptied_config_blocked() { blocked_by emptyconfig "repos/alpha/.git/config;"; }
+test_empty_worktree_config_allowed() {
+  new_project alpha; mode emptyworktreeconfig; factory --once
+  eq "$(state alpha .status)" pr_open status
+}
 
 test_claude_local_settings_blocked() {
   blocked_by claudelocal "configuração do Claude Code"

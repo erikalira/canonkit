@@ -158,9 +158,11 @@ review_hits() { # PROJ ID BASE
   rm -f "$names"
 }
 
-# Impressão do que o agente não pode tocar no git (config, hooks, refs, ponteiros).
+# Impressão do que o agente não pode tocar no git (config, hooks, refs, ponteiros):
+# uma linha "NOME<tab>valor" por item, sem conteúdo de arquivo. Arquivo vazio vale como
+# ausente: o sandbox do Claude Code deixa um config.worktree de 0 bytes no Linux.
 git_fingerprint() { # PROJ ID
-  local common gitdir wt refs head f
+  local common gitdir wt refs head f v
   common=$(clone_dir "$1")/.git
   gitdir=$(git_dir_of "$1" "$2")
   wt=$(worktree_dir "$1" "$2")
@@ -169,10 +171,20 @@ git_fingerprint() { # PROJ ID
   {
     for f in "$common/config" "$common/config.worktree" "$common/info/attributes" "$common/info/exclude" \
       "$common/objects/info/alternates" "$gitdir/gitdir" "$gitdir/commondir" "$gitdir/config.worktree" "$wt/.git"; do
-      if [[ -f $f && ! -L $f ]]; then sha256sum "$f"; else echo "ausente $f"; fi
+      v=ausente
+      if [[ -L $f ]]; then v="link $(readlink "$f")"
+      elif [[ -f $f && -s $f ]]; then v=$(sha256sum <"$f"); fi
+      printf '%s\t%s\n' "${f#"$STATE_DIR/"}" "$v"
     done
-    find "$common/hooks" -mindepth 1 -printf '%p %m %y\n' 2>/dev/null | sort
-    find "$common/hooks" -type f -exec sha256sum {} + 2>/dev/null | sort
-    printf '%s\n%s\n' "$head" "$refs"
-  } | sha256sum | cut -d' ' -f1
+    {
+      find "$common/hooks" -mindepth 1 -printf '%p %m %y\n' 2>/dev/null
+      find "$common/hooks" -type f -exec sha256sum {} + 2>/dev/null
+    } | sort | sed 's/^/hooks\t/'
+    printf 'HEAD\t%s\n' "$head"
+    sed 's/^/refs\t/' <<<"$refs"
+  }
+}
+
+git_changed() { # ANTES DEPOIS > nomes dos itens que diferem
+  comm -3 <(sort <<<"$1") <(sort <<<"$2") | sed 's/^\t//' | cut -f1 | sort -u | paste -sd' '
 }
