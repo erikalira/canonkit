@@ -5,7 +5,7 @@
  */
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, readFile, writeFile, chmod, symlink } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, readFile, realpath, writeFile, chmod, symlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { branchProtectionRow, evaluateProtection, parseRemote, trustedBin } from "../bin/branch-protection.js";
@@ -284,7 +284,8 @@ describe("wiring", { skip: WIN }, () => {
   let base, root, tools;
   const script = (name, body) => writeFile(path.join(tools, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   before(async () => {
-    base = await mkdtemp(path.join(os.tmpdir(), "canonkit-bp-wire-"));
+    // Resolved like process.cwd(): on macOS the temp folder is behind a link.
+    base = await realpath(await mkdtemp(path.join(os.tmpdir(), "canonkit-bp-wire-")));
     root = path.join(base, "project");
     tools = path.join(base, "tools");
     await mkdir(path.join(root, ".git"), { recursive: true });
