@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { PACKAGE_ROOT } from "./paths.js";
 import { readWindowsRoots, resolveBin } from "./exec.js";
 
@@ -290,7 +290,7 @@ async function install(ctx, dir, home, deps, options) {
   if (!(await confirmed(options))) return 1;
 
   await writeCode(dir, code);
-  if (changed) await replaceFile(file, `${JSON.stringify(config, null, 2)}\n`, existsSync(file) ? (await lstat(file)).mode & 0o777 : 0o600);
+  if (changed) await replaceFile(file, `${JSON.stringify(config, null, 2)}\n`, existsSync(file) ? (await stat(file)).mode & 0o777 : 0o600);
   // Read again: the crontab may have changed while the question was open.
   const before = readCrontab(deps);
   const after = rewriteCrontab(before, folder, home, line).text;
