@@ -18,8 +18,8 @@ const SCRIPTS = ["lint", "typecheck", "test", "build"];
 const USAGE = "Usage: canonkit factory install [--dir <folder>] [--yes] | canonkit factory uninstall [--dir <folder>]";
 
 /** Runs a program found by `which`; argv only, never a shell. */
-function spawn(file, args, { cwd, input, env = process.env } = {}) {
-  const r = spawnSync(file, args, { cwd, input, env, encoding: "utf8", timeout: 60 * 1000, windowsHide: true });
+function spawn(file, args, { cwd, input, env = process.env, encoding = "utf8" } = {}) {
+  const r = spawnSync(file, args, { cwd, input, env, encoding, timeout: 60 * 1000, windowsHide: true });
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", error: r.error?.message ?? null };
 }
 
@@ -43,22 +43,29 @@ function cronFolder(dir) {
 
 const cronLine = (folder) => `0 */6 * * * cd "${folder}" && ./run.sh --once >/dev/null 2>>"${folder}/logs/cron.err" ${MARKER}`;
 
-/** True when this crontab line runs run.sh in `folder`, marked or added by hand. */
-function runsFactory(line, folder, home) {
+/**
+ * True for the folder's marked line, or for a hand-added line that is nothing but
+ * a schedule, `cd <folder> && ./run.sh [--once]` and redirections. Anything with
+ * more in it is someone's own command and is never claimed.
+ */
+function isFactoryLine(line, folder, home) {
   if (line.trimStart().startsWith("#")) return false;
   const homeDir = home.split(path.sep).join("/");
   const command = line.replace(/\$\{HOME\}|\$HOME\b/g, () => homeDir).replace(/(^|[\s"'=])~(?=[/\s"']|$)/g, (_, before) => before + homeDir);
   const dir = folder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const viaCd = `cd\\s+["']?${dir}/?["']?\\s*(?:&&|;)\\s*(?:bash\\s+)?(?:\\./)?run\\.sh(?![\\w.-])`;
-  const viaPath = `(?:^|[\\s"'])${dir}/run\\.sh(?![\\w.-])`;
-  return new RegExp(`${viaCd}|${viaPath}`).test(command);
+  const cd = `cd\\s+(?:"${dir}/?"|'${dir}/?'|${dir}/?)\\s*&&`;
+  if (command.trimEnd().endsWith(MARKER)) return new RegExp(cd).test(command);
+  const schedule = "(?:@\\w+|(?:[\\d*/,A-Za-z-]+\\s+){4}[\\d*/,A-Za-z-]+)";
+  const redirection = `(?:\\s*(?:\\d?>>?|&>)\\s*(?:&\\d|"[^"$\`]*"|'[^']*'|[^\\s;&|<>"'$\`()#]+))`;
+  return new RegExp(`^\\s*${schedule}\\s+${cd}\\s*\\./run\\.sh(?:\\s+--once)?${redirection}*\\s*$`).test(command);
 }
 
 /** The crontab with the folder's lines replaced by `replacement` (removed when null); other bytes kept. */
 function rewriteCrontab(text, folder, home, replacement) {
   const lines = text.split(/(?<=\n)/).filter(Boolean);
-  const mine = lines.map((line) => runsFactory(line.replace(/\n$/, ""), folder, home));
+  const mine = lines.map((line) => isFactoryLine(line.replace(/\n$/, ""), folder, home));
   const first = mine.indexOf(true);
+  const claimed = lines.filter((_, i) => mine[i]).map((line) => line.replace(/\n$/, ""));
   const out = lines.filter((_, i) => !mine[i]);
   if (replacement !== null) {
     if (first >= 0) out.splice(first, 0, `${replacement}\n`);
@@ -67,20 +74,25 @@ function rewriteCrontab(text, folder, home, replacement) {
       out.push(`${replacement}\n`);
     }
   }
-  return { text: out.join(""), found: first >= 0 };
+  return { text: out.join(""), claimed };
 }
+
+// The crontab is handled as bytes (latin1 keeps each one as a character), so lines
+// that are not UTF-8 survive; what is compared with or added to it is converted.
+const asBytes = (text) => Buffer.from(text, "utf8").toString("latin1");
+const asText = (bytes) => Buffer.from(bytes, "latin1").toString("utf8");
 
 function readCrontab({ run, which }) {
   const crontab = which("crontab");
   if (!crontab) throw new Error("Missing: crontab (install cron); nothing was changed.");
-  const r = run(crontab, ["-l"], { env: { ...process.env, LC_ALL: "C" } });
+  const r = run(crontab, ["-l"], { env: { ...process.env, LC_ALL: "C" }, encoding: "latin1" });
   if (r.status === 0) return r.stdout;
   if (r.status === 1 && /no crontab for/i.test(r.stderr)) return "";
   throw new Error(`Cannot read the crontab (${r.error ?? (r.stderr.trim() || `exit ${r.status}`)}); nothing was changed.`);
 }
 
 function writeCrontab({ run, which }, text) {
-  const r = run(/** @type {string} */ (which("crontab")), ["-"], { input: text });
+  const r = run(/** @type {string} */ (which("crontab")), ["-"], { input: Buffer.from(text, "latin1") });
   if (r.status !== 0) throw new Error(`crontab rejected the new content: ${r.error ?? (r.stderr.trim() || `exit ${r.status}`)}`);
 }
 
@@ -159,8 +171,18 @@ function projectName(folder, projects) {
 
 const isObject = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 
-/** config.json with an entry added for every repository that has none. */
-async function mergeConfig(dir, repositories) {
+function signedInLogin({ run, which }) {
+  const r = run(/** @type {string} */ (which("gh")), ["api", "user", "--jq", ".login"]);
+  const login = r.status === 0 ? r.stdout.trim() : "";
+  if (!login) throw new Error(`Cannot read the signed-in gh login (${r.error ?? (r.stderr.trim() || `exit ${r.status}`)}); nothing was changed.`);
+  return login.toLowerCase();
+}
+
+/**
+ * config.json with an entry added for every repository that has none. Someone
+ * else's repository is added turned off.
+ */
+async function mergeConfig(dir, repositories, deps) {
   const file = path.join(dir, "config.json");
   const exists = existsSync(file);
   const source = exists ? file : path.join(SOURCE, "config.default.json");
@@ -175,15 +197,19 @@ async function mergeConfig(dir, repositories) {
   const projects = (config.projects ??= {});
   const rows = [];
   let added = 0;
+  let login;
   for (const { folder, root, repo } of repositories) {
     let entry = Object.entries(projects).find(([, value]) => String(value?.repo).toLowerCase() === repo.toLowerCase());
     const isNew = !entry;
+    let foreign = false;
     if (!entry) {
-      entry = [projectName(folder, projects), newEntry(repo, await detectValidation(root))];
+      login ??= signedInLogin(deps);
+      foreign = repo.split("/")[0].toLowerCase() !== login;
+      entry = [projectName(folder, projects), { ...newEntry(repo, await detectValidation(root)), enabled: !foreign }];
       projects[entry[0]] = entry[1];
       added++;
     }
-    rows.push({ name: entry[0], repo, isNew, validation: entry[1].validation ?? [] });
+    rows.push({ name: entry[0], repo, isNew, foreign, validation: entry[1].validation ?? [] });
   }
   return { file, config, rows, changed: !exists || added > 0, empty: !Object.keys(projects).length };
 }
@@ -212,15 +238,30 @@ async function codePlan(dir) {
     const from = path.join(item.parentPath, item.name);
     const to = path.relative(SOURCE, from);
     if (item.isDirectory()) folders.push(to);
-    else if (to !== "config.default.json" && item.name !== ".gitignore") files.push({ from, to });
+    else if (to !== "config.default.json" && to !== "README.md" && item.name !== ".gitignore") files.push({ from, to });
   }
-  for (const folder of folders) {
+  // The factory's tests stay in canonkit's repository.
+  const isTest = (to) => to.split(path.sep)[0] === "tests";
+  for (const folder of folders.filter((to) => !isTest(to))) {
     const target = path.join(dir, folder);
     const info = await lstat(target).catch(() => null);
     if (info && (!info.isDirectory() || existsSync(path.join(target, ".git"))))
       throw new Error(`${target} is in the way (a link, a file or a repository); nothing was changed.`);
   }
-  return { files, folders };
+  return { files: files.filter((file) => !isTest(file.to)), folders: folders.filter((to) => !isTest(to)) };
+}
+
+/** Existing files of the folder that the install would change. */
+async function replacements(dir, writes) {
+  const changed = [];
+  for (const { to, content } of writes) {
+    const current = await readFile(path.join(dir, to)).catch((err) => {
+      if (err.code === "ENOENT") return null;
+      throw err;
+    });
+    if (current && !current.equals(content)) changed.push(to);
+  }
+  return changed;
 }
 
 async function writeCode(dir, { files, folders }) {
@@ -262,19 +303,26 @@ async function install(ctx, dir, home, deps, options) {
     return 1;
   }
   const folder = cronFolder(dir);
-  readCrontab(deps);
+  const current = readCrontab(deps);
   const code = await codePlan(dir);
-  const { file, config, rows, changed, empty } = await mergeConfig(dir, await discover(dir, deps));
+  const { file, config, rows, changed, empty } = await mergeConfig(dir, await discover(dir, deps), deps);
   if (empty) {
     console.error(`No clone with a GitHub origin in ${dir}. Clone a repository there and run this again. Nothing was changed.`);
     return 1;
   }
   const line = cronLine(folder);
+  const json = Buffer.from(`${JSON.stringify(config, null, 2)}\n`);
+  const writes = await Promise.all(code.files.map(async ({ from, to }) => ({ to, content: await readFile(from) })));
+  const overwritten = await replacements(dir, changed ? [...writes, { to: "config.json", content: json }] : writes);
 
   ctx.log(`Factory folder: ${dir}`);
   ctx.log("Repositories:");
   for (const row of rows) {
     ctx.log(`  ${row.name} (${row.repo})${row.isNew ? "  new" : ""}`);
+    if (row.foreign)
+      ctx.log(
+        `    added turned off: it is not yours, and its backlog, hooks and settings would run as you. Set projects.${row.name}.enabled to true in ${file} to include it.`,
+      );
     ctx.log(
       row.validation.length
         ? `    validation: ${row.validation.join(", ")}`
@@ -282,6 +330,10 @@ async function install(ctx, dir, home, deps, options) {
     );
   }
   ctx.log(`Cron line:\n  ${line}`);
+  for (const old of rewriteCrontab(current, asBytes(folder), asBytes(home), asBytes(line)).claimed)
+    if (asText(old) !== line) ctx.log(`Cron line that will be replaced:\n  ${asText(old)}`);
+  if (overwritten.length) ctx.log(`Files in the folder that will be replaced: ${overwritten.join(", ")}`);
+  ctx.log("Each listed repository's backlog, hooks and settings run as you.");
   ctx.log("Pull requests are opened with your gh login, and each round spends Claude usage.");
   if (ctx.dryRun) {
     ctx.log("Nothing was changed.");
@@ -290,10 +342,10 @@ async function install(ctx, dir, home, deps, options) {
   if (!(await confirmed(options))) return 1;
 
   await writeCode(dir, code);
-  if (changed) await replaceFile(file, `${JSON.stringify(config, null, 2)}\n`, existsSync(file) ? (await stat(file)).mode & 0o777 : 0o600);
+  if (changed) await replaceFile(file, json, existsSync(file) ? (await stat(file)).mode & 0o777 : 0o600);
   // Read again: the crontab may have changed while the question was open.
   const before = readCrontab(deps);
-  const after = rewriteCrontab(before, folder, home, line).text;
+  const after = rewriteCrontab(before, asBytes(folder), asBytes(home), asBytes(line)).text;
   if (after !== before) writeCrontab(deps, after);
   ctx.log("Installed. Cron runs only while this machine (or WSL) is running; stop it with canonkit factory uninstall.");
   return 0;
@@ -301,11 +353,12 @@ async function install(ctx, dir, home, deps, options) {
 
 function uninstall(ctx, dir, home, deps) {
   const folder = cronFolder(dir);
-  const { text, found } = rewriteCrontab(readCrontab(deps), folder, home, null);
-  if (!found) {
+  const { text, claimed } = rewriteCrontab(readCrontab(deps), asBytes(folder), asBytes(home), null);
+  if (!claimed.length) {
     ctx.log(`No factory cron line for ${dir}.`);
     return 0;
   }
+  for (const line of claimed) ctx.log(`Cron line that will be removed:\n  ${asText(line)}`);
   if (!ctx.dryRun) writeCrontab(deps, text);
   ctx.log(`${ctx.dryRun ? "would remove" : "Removed"} the factory cron line for ${dir}. Its files were kept.`);
   return 0;
@@ -329,4 +382,4 @@ async function factoryCommand(ctx, rest, options = {}) {
   return sub === "install" ? install(ctx, dir, home, deps, options) : uninstall(ctx, dir, home, deps);
 }
 
-export { factoryCommand, cronLine, githubSlug, rewriteCrontab };
+export { factoryCommand, githubSlug, spawn };

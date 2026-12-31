@@ -456,6 +456,11 @@ factory code; your entries, `state/` and `logs/` are kept.
 
 Before you turn it on:
 
+- Keep **only repositories you control** in the folder: each one's backlog, hooks
+  and settings run as you. A repository owned by someone else is added turned off.
+- Your Claude Code hooks and the project's versioned hooks run **outside the
+  sandbox**, and the sandbox is not a strong security boundary.
+- A repository's `setup` commands run **with network access**.
 - Pull requests are pushed and opened with **your `gh` login**, and each round
   spends Claude usage.
 - A pushed branch can run CI and preview deployments **with the repository's
@@ -465,8 +470,12 @@ Before you turn it on:
 - On WSL, cron runs only while WSL is running, and its cron service must be
   started.
 
+Before asking, the command lists the files in the folder and the cron lines it
+would replace.
+
 To stop it: `npx canonkit factory uninstall`. The files stay in the folder.
-Details and the other `run.sh` options are in that folder's `README.md`
+Details and the other `run.sh` options are in
+[factory/README.md](https://github.com/erikalira/canonkit/blob/main/factory/README.md)
 (Portuguese).
 
 ## FAQ

@@ -15,7 +15,7 @@ claude_version_ok() {
 toolchain_dirs() {
   local d
   for d in "$HOME/.nvm" "$HOME/.cargo/bin" "$HOME/.rustup" "$HOME/.local/bin" \
-    "$HOME/.local/share/uv/python" "$HOME/.local/share/vucofin-toolchain" "$HOME/.local/share/pipx"; do
+    "$HOME/.local/share/uv/python" "$HOME/.local/share/pipx"; do
     [[ -d $d ]] && printf '%s\n' "$d"
   done
 }
@@ -144,7 +144,7 @@ agent_settings() { # PROJ ID > JSON
   for e in "${secret[@]}"; do [[ $wt == "$e"/* ]] || kept+=("$e"); done
   secret=("${kept[@]}")
   readonly_=("$(clone_dir "$p")" "$gitdir" "$wt/.git" "$wt/.claude" "$wt/.codex" "$wt/.agents" "$wt/.github"
-    "$wt/.husky" "$wt/.githooks" "$wt/.canonkit" "$HOME/.cargo" "$HOME/.local/share/vucofin-toolchain")
+    "$wt/.husky" "$wt/.githooks" "$wt/.canonkit" "$HOME/.cargo")
   while IFS= read -r e; do readable+=("$e"); done < <(toolchain_dirs)
 
   {

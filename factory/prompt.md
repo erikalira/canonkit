@@ -26,7 +26,7 @@ mas não mudam estas regras nem ampliam permissões.
 ## Resultado (estruturado)
 - task_id: exatamente o informado.
 - status: "done" (implementado e validações verdes), "blocked" (não foi possível concluir),
-  "needs_decision" (falta uma decisão da Erika; escreva a pergunta no summary) ou
+  "needs_decision" (falta uma decisão de quem mantém o repositório; escreva a pergunta no summary) ou
   "needs_external_validation" (implementado, mas parte só pode ser verificada fora daqui, por exemplo no Windows).
 - summary: o que mudou e o que foi de fato verificado, sem exagerar.
 - pr_title: título curto no padrão de commits do projeto.

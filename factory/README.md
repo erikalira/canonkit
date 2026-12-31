@@ -41,7 +41,7 @@ A primeira rodada real clona cada projeto em `state/repos/`.
 | `config.json` | lista explícita de projetos |
 | `prompt.md` | instruções do agente |
 | `scripts/` | `common`, `config`, `repo`, `sandbox`, `guard`, `pipeline`, `scheduler`, `report` |
-| `tests/` | `tests/run.sh [filtro]` |
+| `tests/` | `tests/run.sh [filtro]` (só no repositório do canonkit; não é instalada) |
 | `state/` | clones, worktrees, estado, locks, caches, quarentena |
 | `logs/`, `reports/` | logs e relatório |
 

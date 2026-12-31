@@ -12,8 +12,16 @@
 - **THEN** they are unchanged after install and after uninstall
 
 #### Scenario: Line added by hand
-- **WHEN** an unmarked cron line already runs `run.sh` in the same folder
-- **THEN** it is replaced and the crontab ends with a single factory line
+- **WHEN** an unmarked cron line is only a schedule, `cd <folder> && ./run.sh [--once]` and redirections
+- **THEN** it is shown and replaced, and the crontab ends with a single factory line
+
+#### Scenario: Own command that mentions run.sh
+- **WHEN** an unmarked line runs `run.sh` with other options or does anything else too
+- **THEN** install and uninstall leave it as it is
+
+#### Scenario: Existing files would change
+- **WHEN** the folder has files whose content differs from what the command writes
+- **THEN** they are listed before the question, and the folder's `README.md` is never written
 
 #### Scenario: Crontab cannot be read
 - **WHEN** reading the crontab fails for a reason other than having none
@@ -29,6 +37,10 @@
 
 ### Requirement: Every repository in the folder is covered
 The command SHALL register in `config.json` each direct subfolder that is a Git clone with a GitHub `origin`, and MUST keep existing entries as they are.
+
+#### Scenario: Someone else's repository
+- **WHEN** a new repository's owner is not the signed-in `gh` login
+- **THEN** its entry is added with `enabled: false` and the command says how to turn it on
 
 #### Scenario: Node repository
 - **WHEN** a new repository has a lockfile and `lint` and `test` scripts

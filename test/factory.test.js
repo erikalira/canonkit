@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
-import { factoryCommand, githubSlug } from "../bin/factory.js";
+import { factoryCommand, githubSlug, spawn } from "../bin/factory.js";
 import { main } from "../bin/cli.js";
 
 const REFRESH =
@@ -21,7 +21,7 @@ async function repository(dir, folder, { origin = `git@github.com:me/${folder}.g
   return root;
 }
 
-async function setup(t, { crontab = null, missing = [], signedIn = true, crontabError = null } = {}) {
+async function setup(t, { crontab = null, missing = [], signedIn = true, crontabError = null, login = "me" } = {}) {
   const home = await mkdtemp(path.join(os.tmpdir(), "canonkit-factory-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   const dir = path.join(home, "fabrica");
@@ -31,6 +31,7 @@ async function setup(t, { crontab = null, missing = [], signedIn = true, crontab
   const run = (file, args, { cwd, input } = {}) => {
     const ok = (stdout = "") => ({ status: 0, stdout, stderr: "", error: null });
     const fail = (stderr) => ({ status: 1, stdout: "", stderr, error: null });
+    if (file === "gh" && args[0] === "api") return login ? ok(`${login}\n`) : fail("no network");
     if (file === "gh") return signedIn ? ok() : fail("not logged in");
     if (file === "git") return { ...ok(), stdout: state.origins.get(cwd) ?? "" };
     assert.equal(file, "crontab");
@@ -38,7 +39,8 @@ async function setup(t, { crontab = null, missing = [], signedIn = true, crontab
       if (crontabError) return fail(crontabError);
       return state.crontab === null ? fail("no crontab for someone\n") : ok(state.crontab);
     }
-    state.crontab = input;
+    // latin1 keeps the written bytes as they are.
+    state.crontab = input.toString("latin1");
     state.writes++;
     return ok();
   };
@@ -97,7 +99,7 @@ test("other cron lines are unchanged after install and uninstall", async (t) => 
 });
 
 test("a line added by hand is replaced, leaving a single factory line", async (t) => {
-  for (const byHand of [BY_HAND, BY_HAND.replaceAll("$HOME", "${HOME}"), "*/30 * * * * ~/fabrica/run.sh --once\n"]) {
+  for (const byHand of [BY_HAND, BY_HAND.replaceAll("$HOME", "${HOME}"), "*/30 * * * * cd ~/fabrica && ./run.sh\n"]) {
     const { state, repo, factory, line } = await setup(t, { crontab: byHand + REFRESH });
     await repo("app");
     assert.equal(await factory("install"), 0);
@@ -106,6 +108,76 @@ test("a line added by hand is replaced, leaving a single factory line", async (t
     assert.equal(state.crontab, line() + REFRESH);
     assert.equal(state.writes, 1);
   }
+});
+
+test("someone else's repository is added turned off; an unreadable login stops", async (t) => {
+  const { state, repo, factory, config } = await setup(t);
+  await repo("app", { origin: "https://github.com/Me/app" });
+  await repo("theirs", { origin: "https://github.com/them/theirs" });
+  assert.equal(await factory("install"), 0);
+  const { projects } = await config();
+  assert.equal(projects.app.enabled, true);
+  assert.equal(projects.theirs.enabled, false);
+  assert.match(state.out.join("\n"), /added turned off.*projects\.theirs\.enabled to true/);
+
+  const unread = await setup(t, { login: null });
+  await unread.repo("app");
+  const before = await snapshot(unread.dir);
+  await assert.rejects(unread.factory("install"), /signed-in gh login.*nothing was changed/);
+  assert.equal(unread.state.writes, 0);
+  assert.deepEqual(await snapshot(unread.dir), before);
+});
+
+test("the person's own lines that mention run.sh are not claimed", async (t) => {
+  const others = [
+    '0 1 * * * cd "$HOME/fabrica" && ./run.sh --report\n',
+    '0 2 * * * cd "$HOME/fabrica" && ./run.sh --once && ./notify.sh\n',
+    '0 3 * * * cd "$HOME/fabrica" && ./run.sh --once; rm -f x\n',
+    '0 4 * * * tar czf /tmp/a.tgz "$HOME/fabrica/run.sh"\n',
+    '0 5 * * * echo hi && cd "$HOME/fabrica" && ./run.sh --once\n',
+  ].join("");
+  const { state, repo, factory, line } = await setup(t, { crontab: others + BY_HAND });
+  await repo("app");
+  await factory("install");
+  assert.equal(state.crontab, others + line());
+  assert.ok(state.out.includes(`Cron line that will be replaced:\n  ${BY_HAND.trimEnd()}`));
+  await factory("uninstall");
+  assert.equal(state.crontab, others);
+  assert.ok(state.out.includes(`Cron line that will be removed:\n  ${line().trimEnd()}`));
+});
+
+test("files that differ are listed before asking; README.md and tests are never copied", async (t) => {
+  const { dir, state, repo, factory } = await setup(t);
+  await repo("app");
+  await writeFile(path.join(dir, "README.md"), "mine");
+  await writeFile(path.join(dir, "run.sh"), "old");
+  let shown = "";
+  const prompt = async () => {
+    shown = state.out.join("\n");
+    return { install: false };
+  };
+  await factory("install", { yes: false, interactive: true, prompt });
+  assert.match(shown, /will be replaced: run\.sh$/m);
+  await factory("install");
+  assert.equal(await readFile(path.join(dir, "README.md"), "utf8"), "mine");
+  await assert.rejects(stat(path.join(dir, "tests")), { code: "ENOENT" });
+});
+
+test("crontab bytes that are not UTF-8 survive, beside a non-ASCII folder name", async (t) => {
+  // latin1 strings stand for bytes here: \xe9 alone is not valid UTF-8.
+  const other = "# caf\xe9\n0 1 * * * echo caf\xe9\n";
+  const { home, state, factory } = await setup(t, { crontab: other });
+  const dir = path.join(home, "fábrica");
+  state.origins.set(await repository(dir, "app"), "git@github.com:me/app.git");
+  await factory("install", { dir });
+  await factory("install", { dir });
+  assert.equal(state.writes, 1);
+  assert.ok(state.crontab.startsWith(other));
+  assert.match(Buffer.from(state.crontab.slice(other.length), "latin1").toString("utf8"), /fábrica" && \.\/run\.sh/);
+  await factory("uninstall", { dir });
+  assert.equal(state.crontab, other);
+  const echoed = spawn(process.execPath, ["-e", "process.stdin.pipe(process.stdout)"], { input: Buffer.from(other, "latin1"), encoding: "latin1" });
+  assert.equal(echoed.stdout, other);
 });
 
 test("another folder keeps its own line", async (t) => {
