@@ -10,20 +10,6 @@ a handoff keep their details there; items without one carry them inline.
 
 ### P1
 
-- [ ] **Catch macOS temp-folder failures before the push** (2026-12-31; after
-  PR #64 is merged, on a new branch from `main`). On macOS the temp folder is
-  behind a symlink (`/var` -> `/private/var`), so a test that compares or passes
-  an unresolved `mkdtemp` path passes on Linux and fails only in CI. Fixed in
-  `1884d50`, came back with PR #63, fixed again in `37aea2f`.
-  - Make `npm test` run with a temp folder behind a symlink on Linux and macOS,
-    so the failure shows locally. Windows keeps its normal temp folder. Reverting
-    `37aea2f` locally must make the suite fail (3 tests in
-    `test/branch-protection.test.js`).
-  - Add one line to "CI test fixtures" in `AGENTS.md`: in tests, resolve the temp
-    folder with `realpath`; on macOS it is a symlink.
-  - Do not rewrite the ~35 `mkdtemp` calls without `realpath`: they pass on
-    macOS today. Fix only those the new check makes fail.
-
 ### P2
 
 ### P3

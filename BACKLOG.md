@@ -14,6 +14,17 @@ Regras:
 - [ ] Doctor lê o recibo de instalação duas vezes (todo.md, P4). Confirme em
       bin/doctor.js se ainda ocorre. Se sim, leia uma vez e reutilize, sem mudar
       a saída. Se não, só marque o item como feito no todo.md.
+- [ ] Trava contra falha de pasta temporária no macOS. Lá a pasta temporária é
+      um link (`/var` -> `/private/var`), e um teste que usa o caminho do
+      `mkdtemp` sem `realpath` passa no Linux e só falha na CI (`1884d50`,
+      `37aea2f`). Criar `test/temp-folders.test.js`, que lê os arquivos de
+      `test/` e falha, com arquivo e linha, quando surgir um `mkdtemp` ou
+      `mkdtempSync` em `os.tmpdir()` sem `realpath`. As chamadas que já existem
+      passam no macOS: não reescreva; registre a contagem atual por arquivo,
+      que só pode diminuir. Não altere scripts do package.json nem o AGENTS.md
+      (a fábrica bloqueia os dois). Pronto quando desfazer o `realpath` do
+      `37aea2f` em `test/branch-protection.test.js` fizer o teste novo falhar no
+      Linux; refaça o `realpath` antes de terminar.
 - [ ] Fase 14 do CANONKIT_ROADMAP.md: criar SOMENTE a proposta OpenSpec
       (proposal, design, specs, tasks). Não implementar.
 - [ ] Acesso da fábrica por GitHub App: criar SOMENTE a proposta OpenSpec

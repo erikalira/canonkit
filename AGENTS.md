@@ -20,6 +20,7 @@ Hermetic tests, required HIGH-risk reviews and the rule for loosening a performa
 ## CI test fixtures
 
 Before treating a local test pass as merge readiness, check whether its fixtures depend on tools installed on `PATH` or on operating-system capabilities. Set those conditions explicitly in the test; keep a separate test for the real missing-tool behavior. The CI matrix runs Node 22 and 24 on Ubuntu, macOS, and Windows. A pass on one developer machine does not establish a pass across that matrix.
+In tests, resolve the temp folder with `realpath` (`await realpath(await mkdtemp(...))`): on macOS it is behind a symlink, so an unresolved path passes on Linux and fails only in CI.
 
 <!-- agent-team-config:complements:start -->
 # Project tools
