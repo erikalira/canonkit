@@ -12,10 +12,11 @@ claude_version_ok() {
 
 # Diretórios de toolchain visíveis (somente leitura) com o HOME escondido.
 # De ~/.cargo e ~/.local/share/uv só entram subpastas sem credenciais.
+# ~/.local/share/<nome>-toolchain é a convenção para ferramentas de um projeto.
 toolchain_dirs() {
   local d
   for d in "$HOME/.nvm" "$HOME/.cargo/bin" "$HOME/.rustup" "$HOME/.local/bin" \
-    "$HOME/.local/share/uv/python" "$HOME/.local/share/pipx"; do
+    "$HOME/.local/share/uv/python" "$HOME/.local/share/pipx" "$HOME/.local/share/"*-toolchain; do
     [[ -d $d ]] && printf '%s\n' "$d"
   done
 }
@@ -145,7 +146,8 @@ agent_settings() { # PROJ ID > JSON
   secret=("${kept[@]}")
   readonly_=("$(clone_dir "$p")" "$gitdir" "$wt/.git" "$wt/.claude" "$wt/.codex" "$wt/.agents" "$wt/.github"
     "$wt/.husky" "$wt/.githooks" "$wt/.canonkit" "$HOME/.cargo")
-  while IFS= read -r e; do readable+=("$e"); done < <(toolchain_dirs)
+  # o agente lê as toolchains e nunca escreve nelas, mesmo que as settings do usuário permitam
+  while IFS= read -r e; do readable+=("$e") readonly_+=("$e"); done < <(toolchain_dirs)
 
   {
     printf 's\t%s\n' "${secret[@]}"

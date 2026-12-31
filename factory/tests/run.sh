@@ -774,14 +774,16 @@ test_secret_url_in_large_text() { # S2: texto grande não pode esconder o segred
 
 test_agent_settings_exact() { # S2 S3 S4
   new_project alpha
-  mkdir -p "$HOME/.cargo/bin" "$HOME/.nvm"
+  local tools=$HOME/.local/share/demo-toolchain
+  mkdir -p "$HOME/.cargo/bin" "$HOME/.nvm" "$HOME/.local/bin" "$tools"
   factory --once
   local s=$T/ctl/settings.json wt cache e
   wt=$FACTORY_HOME/state/worktrees/alpha/$(task_id alpha)
   cache=$FACTORY_HOME/state/agent-cache/alpha/$(task_id alpha)
-  for e in "$wt/.git" "$wt/.claude" "$HOME/.cargo"; do
+  for e in "$wt/.git" "$wt/.claude" "$HOME/.cargo" "$HOME/.local/bin" "$tools"; do
     listed "$s" .sandbox.filesystem.denyWrite "$e" || fail "denyWrite sem $e"
   done
+  listed "$s" .sandbox.filesystem.allowRead "$tools" || fail "toolchain de projeto sem leitura"
   for e in "Edit(/$wt/.git)" "Edit(/$wt/.claude)" "Edit(/$wt/.claude/**)"; do
     listed "$s" .permissions.deny "$e" || fail "deny sem $e"
   done
