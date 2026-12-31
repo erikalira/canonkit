@@ -420,9 +420,63 @@ Which gate does what in each runtime:
 | `add <name>...` / `remove <name>...` | specialists or stack-pack skills in the current project |
 | `list` | the roster and what is installed where |
 | `tool add\|remove\|list` | integrate [graphify or openspec](https://github.com/erikalira/canonkit/blob/main/docs/tools.md) in the current project |
+| `factory install\|uninstall` | schedule the [software factory](#software-factory-scheduled-pull-requests) for the clones in one folder |
 
 `--dry-run` works on every command that writes: it reports what would change and
 writes nothing.
+
+## Software factory: scheduled pull requests
+
+Opt in, on Linux or WSL. `canonkit install` never installs or schedules it.
+
+```bash
+npx canonkit factory install            # ~/fabrica; --dir <folder> for another one
+```
+
+Every 6 hours, a cron line runs one round: for each GitHub clone in the folder,
+Claude Code takes at most one open `- [ ]` task from `BACKLOG.md` on the default
+branch, works in its own copy under `state/` (never in your clone), validates and
+opens a pull request. It never merges. A repository without `BACKLOG.md` is
+skipped.
+
+```markdown
+# Backlog
+
+- [ ] Fix the date shown in the report
+      Indented lines add detail to the task.
+```
+
+It needs `cron`, `git`, `jq`, `gh` (signed in), `claude` and `bwrap`. The command
+shows the repositories and the cron line and asks first; `--yes` skips the
+question. Each repository gets an entry in `config.json`, with `npm ci` and the
+`lint`, `typecheck`, `test` and `build` scripts for an npm project. Any other
+repository is added with no validation commands and is skipped until you fill
+them in. Run the command again after cloning another repository, or to update the
+factory code; your entries, `state/` and `logs/` are kept.
+
+Before you turn it on:
+
+- Keep **only repositories you control** in the folder: each one's backlog, hooks
+  and settings run as you. A repository owned by someone else is added turned off.
+- Your Claude Code hooks and the project's versioned hooks run **outside the
+  sandbox**, and the sandbox is not a strong security boundary.
+- A repository's `setup` commands run **with network access**.
+- Pull requests are pushed and opened with **your `gh` login**, and each round
+  spends Claude usage.
+- A pushed branch can run CI and preview deployments **with the repository's
+  secrets** before anyone reviews it.
+- Protect each default branch (require a pull request, block force pushes).
+  `canonkit doctor --github` reports it.
+- On WSL, cron runs only while WSL is running, and its cron service must be
+  started.
+
+Before asking, the command lists the files in the folder and the cron lines it
+would replace.
+
+To stop it: `npx canonkit factory uninstall`. The files stay in the folder.
+Details and the other `run.sh` options are in
+[factory/README.md](https://github.com/erikalira/canonkit/blob/main/factory/README.md)
+(Portuguese).
 
 ## FAQ
 

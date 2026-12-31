@@ -1,0 +1,17 @@
+{
+  "global": {
+    "max_workers": 2,
+    "timeout_minutes": 180,
+    "max_attempts": 3,
+    "backoff_minutes": 30,
+    "log_retention_days": 30,
+    "aging_weight_per_hour": 0.5,
+    "model": null,
+    "budget_usd": null,
+    "max_files": 200,
+    "max_file_kb": 1024,
+    "max_total_kb": 5120,
+    "min_free_gb": 5
+  },
+  "projects": {}
+}

@@ -1207,8 +1207,12 @@ hook files or settings.
 | `tool list` | pin, installed version and whether it is active in this project |
 | `git-ignore-sandbox-files [--remove] [--dry-run]` | opt in: make git ignore the Claude Code sandbox's 0-byte placeholder files, in this clone's `.git/info/exclude` (see [below](#sandbox-placeholders-per-clone)) |
 
+| `factory install [--dir <folder>] [--yes]` | opt in, Linux and WSL: copy the software factory to `~/fabrica` (or `<folder>`), register the GitHub clones in it and add one cron line that runs it every 6 hours (see [the README](../README.md#software-factory-scheduled-pull-requests)) |
+| `factory uninstall [--dir <folder>]` | remove that cron line and keep every file |
+
 `--dry-run` works on all of them: it reports what would change without writing
-anything. `--yes` and `--harness` exist only on `tool add` (see [tools.md](tools.md)).
+anything. `--harness` exists only on `tool add`, `--yes` on `tool add` (see
+[tools.md](tools.md)) and `factory install`.
 
 ## Sandbox placeholders, per clone
 

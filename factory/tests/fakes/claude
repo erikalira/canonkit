@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Claude falso: o comportamento vem de ../ctl/mode[.<projeto>].
+set -u
+ctl=$(cd "$(dirname "$0")/../ctl" && pwd)
+if [[ ${1:-} == --version ]]; then
+  if [[ -f $ctl/version ]]; then cat "$ctl/version"; else echo "2.1.357 (Claude Code)"; fi
+  exit 0
+fi
+[[ ${1:-} == --help ]] && { echo "--permission-prompts --json-schema --settings --strict-mcp-config --max-budget-usd"; exit 0; }
+
+prompt="" settings=""
+printf '%s\n' "$@" >"$ctl/args"
+while (($#)); do
+  case $1 in
+    -p) prompt=$2; shift ;;
+    --settings) settings=$2; shift ;;
+  esac
+  shift
+done
+env >"$ctl/env"
+cp "$settings" "$ctl/settings.json"
+id=$(sed -n 's/^task_id: //p' <<<"$prompt" | head -n1)
+project=$(sed -n 's/^projeto: //p' <<<"$prompt" | head -n1)
+echo "$project $id" >>"$ctl/calls"
+printf '%s' "$prompt" >"$ctl/prompt"
+
+mode=ok
+[[ -f $ctl/mode ]] && mode=$(<"$ctl/mode")
+[[ -f $ctl/mode.$project ]] && mode=$(<"$ctl/mode.$project")
+
+status="done" is_error=false code=0
+change() { echo "mudança de $id" >>src/app.txt; }
+case $mode in
+  ok) change ;;
+  concurrency)
+    mkdir "$ctl/running.$$"
+    sleep 1
+    find "$ctl" -maxdepth 1 -name 'running.*' | wc -l >>"$ctl/peak"
+    sleep 1
+    rmdir "$ctl/running.$$"
+    change ;;
+  error) change; is_error=true ;;
+  crash) change; code=1 ;;
+  sleep)
+    change
+    echo $$ >"$ctl/pid"
+    sleep 60 & echo $! >"$ctl/child"
+    wait ;;
+  nodiff) : ;;
+  blocked) status=blocked ;;
+  badid) change; id=outro ;;
+  commit) change; git add src/app.txt && git commit -qm "agente" ;;
+  gitconfig) change; git config core.fsmonitor /bin/false ;;
+  # o sandbox do Claude Code no Linux deixa um config.worktree de 0 bytes
+  emptyworktreeconfig) change; : >"$(git rev-parse --git-common-dir)/config.worktree" ;;
+  worktreeconfig) change; printf '[core]\n\tfsmonitor = x\n' >"$(git rev-parse --git-common-dir)/config.worktree" ;;
+  emptyconfig) change; : >"$(git rev-parse --git-common-dir)/config" ;;
+  claudelocal) change; mkdir -p .claude && echo '{}' >.claude/settings.local.json ;;
+  protected)change; mkdir -p .github/workflows && echo x >.github/workflows/ci.yml ;;
+  envfile) change; echo "A=1" >.env ;;
+  secret) change; printf 'const k = "AKIA%s";\n' ABCDEFGHIJKLMNOP >src/key.js ;;
+  skiptest) change; printf 'test.%s("x", () => {});\n' skip >>test/a.test.js ;;
+  deltest) change; rm test/a.test.js ;;
+  external) change; status=needs_external_validation ;;
+  review) change; mkdir -p migrations && echo "select 1;" >migrations/001.sql ;;
+  breakval) echo quebrado >src/broken ;;
+  # primeira rodada deixa um arquivo que reprova; a segunda o remove (índice não pode guardar resto)
+  stale) if [[ -e src/broken ]]; then rm src/broken src/sobra.txt; change; else echo x >src/broken; echo y >src/sobra.txt; fi ;;
+  delete) rm src/app.txt; echo novo >src/outro.txt ;;
+  rename) mv src/app.txt src/renomeado.txt ;;
+  resolve) printf 'base\nresolvido\n' >src/app.txt ;;
+  secretresult) change; summary="chave AKIA$(printf '%s' ABCDEFGHIJKLMNOP)" ;;
+  graphify) change; mkdir -p graphify-out && head -c 600000 /dev/zero | tr '\0' 'a' >graphify-out/graph.json ;;
+  bigfile) change; head -c 600000 /dev/zero | tr '\0' 'a' >src/big.txt ;;  *) echo "modo desconhecido: $mode" >&2; exit 9 ;;
+esac
+
+jq -n --arg id "$id" --arg s "$status" --argjson e "$is_error" --arg m "${summary:-resumo @alguem}" '{
+  type: "result", is_error: $e, total_cost_usd: 0.25, usage: {input_tokens: 10, output_tokens: 20},
+  structured_output: {task_id: $id, status: $s, summary: $m, pr_title: "feat: mudança",
+    pr_body: "corpo", pending: []}}'
+exit "$code"

@@ -20,6 +20,8 @@
     "skills",
     "stack-packs",
     "tools",
+    "factory",
+    "!factory/tests",
     "README.md",
     "LICENSE"
   ],
