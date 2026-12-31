@@ -1,6 +1,6 @@
 # Tasks
 
-Proposal only; nothing here is approved for implementation.
+Superseded by `factory-cron`; closed without implementation.
 
 ## 1. Before implementing
 - [ ] 1.1 `github-app-broker` validated on a real host and test repository

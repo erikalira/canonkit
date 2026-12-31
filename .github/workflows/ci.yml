@@ -60,6 +60,14 @@ jobs:
       - name: Complete validation (including Bash syntax checks)
         run: npm run validate:full
 
+      # The factory needs Linux (setsid, flock, GNU tools); jq and shellcheck
+      # come with the runner image. It uses its own fake claude, gh and bwrap.
+      - name: Factory tests
+        if: runner.os == 'Linux'
+        run: |
+          shellcheck -x -S warning factory/run.sh factory/scripts/*.sh
+          factory/tests/run.sh
+
   # The hook blocks a secret written through the agent; this catches one that
   # reached the history any other way. The whole history, not only the PR's
   # commits: a key is still exposed in an old commit after a later one deletes it.

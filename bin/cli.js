@@ -148,6 +148,7 @@ import { removeManagedBlock } from "./install-manifest.js";
 import { STACK_PACK_IDS, StackPackStore } from "./stack-packs.js";
 import { renderRemainingItems, renderInstallReport } from "./install-report.js";
 import { doctor } from "./doctor.js";
+import { factoryCommand } from "./factory.js";
 
 // What install wrote before OpenCode was a target, and still writes when no
 // flag or menu says otherwise. OpenCode is opt-in: writing its global
@@ -2005,6 +2006,10 @@ Usage:
   canonkit models refresh             ask each harness which models and efforts it offers
   canonkit models setup [--project]   choose a model and effort per need level (and agent)
   canonkit models show [--json]       print each agent's effective model and effort, and why
+  canonkit factory install [--yes]    run the software factory on the GitHub clones in one folder,
+           [--dir <folder>]           every 6 hours by cron (default ~/fabrica; Linux and WSL)
+  canonkit factory uninstall [--dir <folder>]
+                                      remove that cron line; every file is kept
 
 Options:
   --dry-run       report what would change without writing (or running) anything
@@ -2208,12 +2213,26 @@ function validateProjectSelections(selected, catalog) {
   return null;
 }
 
+// `--dir <folder>` is lifted out like `--harness`; null is a missing value.
+function liftDir(argv) {
+  const kept = [];
+  let dir;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--dir=")) dir = a.slice("--dir=".length);
+    else if (a === "--dir") dir = i + 1 < argv.length && !argv[i + 1].startsWith("-") ? argv[++i] : null;
+    else kept.push(a);
+  }
+  return { kept, dir };
+}
+
 function parseArgs(rawArgv) {
-  const { kept: afterHarness, harness } = liftHarness(rawArgv);
+  const { kept: afterDir, dir } = liftDir(rawArgv);
+  const { kept: afterHarness, harness } = liftHarness(afterDir);
   const { kept: argv, selected, present: selectionFlags } = liftProjectSelections(afterHarness);
   const flags = argv.filter((a) => a.startsWith("-"));
   const [command, ...rest] = argv.filter((a) => !a.startsWith("-"));
-  return { command, rest, flags, harness, selected, selectionFlags };
+  return { command, rest, flags, harness, selected, selectionFlags, dir };
 }
 
 const pickedTargets = (flags) => TARGETS.filter((t) => flags.includes(`--${t}`));
@@ -2245,6 +2264,7 @@ const FLAG_SCOPES = [
   ],
   [({ command, flags }) => flags.includes("--wire-hooks") && command !== "install", "--wire-hooks is only valid for: canonkit install"],
   [({ command, flags }) => flags.includes("--github") && command !== "doctor", "--github is only valid for: canonkit doctor"],
+  [({ command, dir }) => dir !== undefined && command !== "factory", "--dir is only valid for: canonkit factory"],
   [
     ({ command, flags }) => pickedTargets(flags).length > 0 && !["install", "reference", "uninstall", "models"].includes(command),
     "--claude, --codex, --opencode and --copilot are only valid for: canonkit install, canonkit reference, canonkit uninstall, canonkit models",
@@ -2635,6 +2655,8 @@ async function main(
       return runSandboxFiles(ctx, args);
     case "models":
       return runModels(ctx, args);
+    case "factory":
+      return factoryCommand(ctx, rest, { dir: args.dir, yes: flags.includes("--yes"), interactive, prompt });
     default:
       console.error(`Unknown command: ${command}\n`);
       console.error(usage());
